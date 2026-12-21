@@ -790,3 +790,44 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Comandos locais quando o usuário tiver seu dump `rows.json` do extractor: executar a ferramenta com `--family main` para o boot ELF, e com `--family ov01` para o overlay. O JSON de relatório pode conter textos extraídos da mídia; manter fora do Git e compartilhar apenas contagens/IDs e motivos, se necessário.
 - Não foram usados ISO, patch ou dumps reais nesta sessão. Os testes de CI usam linhas sintéticas e fontes de código do fork; nenhum relatório real PT-BR foi produzido e nenhuma substituição foi testada no jogo.
 - Próxima sequência: (1) inspecionar o restante dos arquivos `games/x1/src/main` por `X1_TEXT_CELL`, arrays/structs, arrays de caracteres e chamadas de tags/fontes; (2) fechar as chaves ainda sem correspondência estrutural; (3) depois implementar um adaptador de codificação field/battle/ASCII para `zgc::encode_game_text`, com round-trip de controles, glyphs, acentos, placeholders e limites; (4) só então produzir overrides via `text_import`.
+
+
+### 21/12/2026 — validação da ponte MAIN e separação dos textos do port
+
+#### CI e estado Git consolidados
+- O commit de código `57c821d83222cb5e68fba4789de94114d09c7cef` foi validado pela GitHub Actions [#50868560654](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50868560654), com conclusão **success** em 21/12/2026:
+  - `Test X1 overlay-to-table mapping`: success (24 testes Python).
+  - `Check the PowerShell 5.1 diagnostic script`: success.
+  - `Configure`, `Build`, `Test synthetic disc converters`, `Release archive` e `Keep the release archive`: success.
+- `Release archive` e `Keep the release archive` são etapas do pipeline de CI para construir/guardar o artefato de teste; nenhuma GitHub Release pública foi criada.
+- Branch `work/ptbr-compat`: 113 commits à frente de `main`, 0 atrás, no momento desta revisão. `main` e o upstream não foram alterados.
+
+#### Estado atual do mapeamento
+- O bridge `tools/translation/x1_ovl_table_bridge.py` agora lê 14 fontes C do MAIN e combina:
+  1. ponteiros de arrays estáticos (incluindo arrays sem tamanho explícito e `char *` mutável);
+  2. registros simples de `X1_TEXT_ARRAY_CELL(identifier, key)`;
+  3. registros simples de `X1_TEXT_POINTER_CELL(identifier[index], key)`;
+  4. o mapa recuperado de endereços do ELF MAIN em `x1_main_elf_text_addresses.json`.
+- Foram identificados **66 arrays de ponteiros** com células de texto nas 14 fontes. O parser recusa donos repetidos com conteúdo conflitante e não infere posições omitidas de arrays com tamanho simbólico quando a inicialização só informa um prefixo.
+- O parser de registros de células aceita somente argumentos simples: identificador, ou identificador com índice numérico de uma dimensão. Membros aninhados como `objeto.campo[índice]` e matrizes multidimensionais continuam deliberadamente sem associação automática, até ser demonstrado o endereço/stride do dono no executável.
+- A cobertura por endereço continua sendo 547 endereços / 545 chaves distintas. A união dos IDs recuperados por endereço com as referências `X1_TEXT_MAIN_*` encontradas nas fontes C examinadas cobre 678 das 685 entradas de `main.en.txt`. As 18 chaves adicionais identificadas por ponteiro/registro, fora do mapa de endereço, são:
+  - `menu_tec_speed_limited_value`, `menu_tec_speed_unlimited_value`;
+  - `menu_ether_msg_0_0036_dc00_ether`, `menu_ether_msg_0_0036_dc00_use`, `menu_ether_msg_0_0036_dc00_set`, `menu_ether_msg_0_0036_dc00_use_e_pts`, `menu_ether_msg_0_0036_dc00_evolve`, `menu_ether_msg_0_0036_dc00_transfer`;
+  - `menu_shop_quit_text_2`, `menu_item_msg00_1_0036_d698`, `menu_1_msg_12`;
+  - `game_disk_change_mes00_1`, `game_disk_change_mes01_2`, `game_disk_change_mes02_3`;
+  - `game_pause_disp_pause_0`, `game_pause_disp_msg1_1`, `game_pause_disp_msg2_2`.
+- A interseção/união dos métodos deve ser lida como cobertura de identificadores e candidatos de correspondência, não como prova de que 678 rows reais do extractor foram mapeadas. Alguns IDs são registrados em arrays/structs do port, e os caminhos de membro aninhados acima ainda não entram no relatório.
+- Os sete IDs que completam as 685 entradas não pertencem ao ELF retail. Foram confirmados em `games/x1/port/x1_autosave.c`, por chamadas a `x1_text(X1_TEXT_MAIN_AUTOSAVE_...)`: `autosave_slot_label`, `autosave_slot_empty`, `autosave_slot_locked`, `autosave_age_now`, `autosave_age_minutes`, `autosave_age_hours` e `autosave_age_days`. Eles alimentam a interface da função de autosave acrescentada pelo port. Não devem ser procurados ou associados a endereços de texto do executável original.
+- A suíte atual tem 24 testes Python para as regras do bridge, incluindo tamanho/ordem de arrays, 18 chaves adicionais, mapeamento de endereço + índice, chaves repetidas, placeholders sem célula e células de salvamento/pausa/troca de disco/Menu 1.
+
+#### Próxima fronteira: fonte correta durante exportação/importação
+- `ZGameTextRow` em `base/include/zohar/zgame.h` contém `file`, `id`, `context`, `text` e `source`, mas não um campo de fonte/tipo de face. O CSV de mod usa quatro colunas (`id,context,original,text`).
+- `games/x1/convert/x1_text_forms.cpp` chama atualmente uma única `font()` tanto para `text_export` como para `text_import`. Essa configuração é a fonte proporcional de campo, com seus controles e escapes de glyph; ela não expressa por si só as três gramáticas do extractor.
+- O extractor separa:
+  - `field`: codificação de campo e faces `font0`/`font1` (as faces diferem em alguns glyphs; a face de cenas depende do recurso/cena);
+  - `battle`: impressora própria da batalha, com grade 10×18 e escapes `#XX`;
+  - `ascii`: fonte estreita de tags, com controles próprios (`0x01` sem operando e `0x03` com um byte de avanço), sem acentos.
+- A implementação comum `zgc::GameTextFont` suporta controles, EUC-JP e uma tabela de escapes de glyphs, mas o import/export de X1 ainda passa apenas a fonte de campo. Não presumir que um texto exportado como `battle` ou `ascii` seja fielmente reencodado pela fonte de campo.
+- Hipótese a validar antes de implementar: um adaptador local poderia usar o `txcodec.py` do extractor (font/face corretos) para transformar cada texto traduzido nos bytes finais e serializar esses bytes como tags hexadecimais `{XX YY ...}` no CSV do mod. O `zgc::encode_game_text` copia os bytes dentro dessas tags e o `text_import` existente ainda executaria validação de placeholders/conversões e tamanho de célula. Isso é apenas uma proposta: ainda não foi implementada nem testada de ponta a ponta.
+- Alternativa mais invasiva: adicionar metadados de fonte/face ao contrato das linhas ou resolver a fonte por tabela/ID no módulo X1. Isso exigiria manter coerência no export, parser CSV, import, docs e consumidores da API; não fazer a alteração antes de decidir como a informação chega de forma estável a cada linha.
+- Testes necessários antes de aceitar qualquer solução: round-trip de bytes para `field/font0`, `field/font1`, `battle` e `ascii`; acentos/glyphs e substituições; controles específicos de cada fonte; `%d/%s` preservados na mesma ordem; tags e delimitadores; limites das células; e recusa explícita de caracteres não desenháveis. Nenhum ISO/patch real ou tradução PT-BR foi importado nesta sessão.
