@@ -128,6 +128,9 @@ install(DIRECTORY "${PROJECT_SOURCE_DIR}/app/ui/" DESTINATION ui COMPONENT ${ZOH
     FILES_MATCHING PATTERN "*.rml" PATTERN "*.rcss" PATTERN "*.ttf" PATTERN "*.wav")
 
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" DESTINATION . RENAME LICENSE.txt COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
+# Optional local-build metadata for RecompLauncher (Developer tools -> Add a build). This does not
+# submit the project to RecompLauncher's public catalog.
+install(FILES "${PROJECT_SOURCE_DIR}/recomplauncher.json" DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
 configure_file("${PROJECT_SOURCE_DIR}/app/package/README.txt.in" "${CMAKE_BINARY_DIR}/package-files/README.txt" @ONLY)
 install(FILES "${CMAKE_BINARY_DIR}/package-files/README.txt" DESTINATION . COMPONENT ${ZOHAR_PACKAGE_COMPONENT})
 
