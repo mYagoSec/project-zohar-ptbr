@@ -161,6 +161,7 @@ Two parts of the module are used outside a session. The launcher and `zconv` cal
 | [Text](text.md) | The text tables and how they fill the game's text cells |
 | [Button symbols](button-symbols.md) | The console's or the Xbox buttons in texts, glyphs and pictures |
 | [Translations](translations.md) | Replacing the text and the font for another language |
+| [Translation diagnostics](translation-diagnostics.md) | A local PowerShell report for the texts, data tables, fonts and selected image twins of a modified Episode I disc |
 | [Data tables](data-tables.md) | The records of the game's data files as tables a mod edits: the battle data, shops, menus, field boxes and the terminal, field by field |
 | [Minigames](minigames.md) | The card game, the casino and the shooting game |
 | [Terminal, mail and database](terminal.md) | The terminal screens of overlay 2 |
