@@ -67,6 +67,7 @@ The directory's packed bit is a read hint, not proof that the payload is ARX. Th
 | `arx_pack` | Packs data by the same rules, for tests and tools |
 
 The game also expands ARX data while it runs, for the packed members of scene archives (`src/main/xgl_timer0.c`).
+
 ## Identification
 
 A disc is recognised by its structure, not by hashes. `identify(disc, identity)` reads the name of the disc's boot program and looks it up in the table of the game's releases (`kReleases` in `x1_convert.cpp`). A release is one product code in one region, and the name of its boot program is that code spelt as a file name: `SLUS_204.69` for SLUS-20469. A disc whose boot program is in the table is a disc of the game, whatever data it holds. The table and the sources of its codes:
