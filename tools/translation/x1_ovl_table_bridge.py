@@ -259,7 +259,13 @@ def build_report(
                              "reason": "record index is outside the source table"})
             continue
 
-        fields = _row_fields(row.get("ctx"))
+        context = row.get("ctx")
+        context_owner = context.split(";", 1)[0].strip() if isinstance(context, str) else ""
+        if context_owner != owner:
+            unmapped.append({**base, "record_index": index, "status": "unmapped",
+                             "reason": "group owner and context owner do not agree"})
+            continue
+        fields = _row_fields(context)
         if not fields:
             unmapped.append({**base, "record_index": index, "status": "unmapped",
                              "reason": "txfam_ovl context has no recognized record field"})
