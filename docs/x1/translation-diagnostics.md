@@ -43,7 +43,7 @@ This report is an initial triage that does not require uploading an ISO, patch, 
 
 ## Importing the executable's translated strings
 
-The local bridge and font-aware adapter provide a controlled route for the two program-text families mapped so far. They do not edit the disc or create a pack.
+The local bridge and font-aware adapter provide a controlled route for MAIN, OV01 and the explicitly registered OV11 gallery captions. They do not edit the disc or create a pack.
 
 1. In a local checkout of the external Xenosaga I extractor, dump the rows from the user's own disc to a temporary file:
 
@@ -79,7 +79,7 @@ The adapter preserves the base CSV's IDs, contexts and original texts, and repla
 
 Review every unresolved mapping and refusal. Hidden/locked rows and codec warnings are refused unless the corresponding opt-in flags are explicitly passed; those flags are not a bulk "fix" and must only be used after the individual rows have been reviewed. Then run `zmod diff` and `zmod check` on the edited tree, and fix every rejected row before using the mod. `zmod check` remains the authority for Zohar IDs, placeholders/conversions, glyph support and fixed-size cells.
 
-Coverage is intentionally limited at this stage to MAIN and OV01. Other executable overlays, event-scene text, the remaining data tables, fonts/glyphs and translated images/textures require their own mapping/asset work. The current automated tests use synthetic bridge/codec fixtures and a C++ raw-byte-tag round trip; they do not prove that a real dump from the user's patched disc has been imported or displayed in-game.
+Coverage is intentionally limited at this stage to MAIN, OV01 and the 60 explicitly registered gallery caption cells in OV11. The other 9 casino table rows, other executable overlays, event-scene text, binary data tables, fonts/glyphs and translated images/textures require separate verified mapping/asset work. The current automated tests use synthetic bridge/codec fixtures and a C++ raw-byte-tag round trip; they do not prove that a real dump from the user's patched disc has been imported or displayed in-game.
 
 
 ### Current overlay boundary

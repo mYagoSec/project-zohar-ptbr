@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Correlate Episode I OV01 strings with Project Zohar text-table keys.
+"""Correlate selected Episode I executable strings with Project Zohar text-table keys.
 
 The input is the JSON row dump produced by Godsibb's Xenosaga I extractor:
     python txfam_ovl.py dump --iso YOUR_LOCAL_DISC.iso --out rows.json

@@ -79,14 +79,17 @@ class EthNameTableTests(unittest.TestCase):
         self.assertTrue(all(key is not None for key in entries))
         self.assertEqual(entries[0], "viewer_text_shion_1")
         self.assertEqual(entries[1], "viewer_text_image_illustration_by_kunihiko_tanaka")
-        self.assertEqual(entries[58], "viewer_text_shion_cg")
+        self.assertEqual(entries[56], "viewer_text_shion_cg")
+        self.assertEqual(entries[57], "viewer_text_cg_image_of_shion_a")
+        self.assertEqual(entries[58], "viewer_text_kos_mos_cg")
         self.assertEqual(entries[59], "viewer_text_cg_image_of_kos_mos")
         self.assertTrue(set(entries).issubset(self.ov11_valid_keys))
 
     def test_ov11_gallery_rows_map_by_flattened_record_and_field_position(self):
         rows = []
         for index, source_text in ((0, "Shion PT"), (1, "Descrição PT"),
-                                   (58, "Shion CG PT"), (59, "KOS-MOS CG PT")):
+                                   (56, "Shion CG PT"), (57, "Descrição Shion CG PT"),
+                                   (58, "KOS-MOS CG PT"), (59, "Descrição KOS-MOS CG PT")):
             address = 0x00A0BA20 + index * 4
             rows.append({
                 "id": f"ovl:OV11.OVL:{address:x}",
@@ -103,7 +106,8 @@ class EthNameTableTests(unittest.TestCase):
         mapped = [item["zohar_key"] for item in report["mappings"]]
         self.assertEqual(mapped, [
             "viewer_text_shion_1", "viewer_text_image_illustration_by_kunihiko_tanaka",
-            "viewer_text_shion_cg", "viewer_text_cg_image_of_kos_mos",
+            "viewer_text_shion_cg", "viewer_text_cg_image_of_shion_a",
+            "viewer_text_kos_mos_cg", "viewer_text_cg_image_of_kos_mos",
         ])
         self.assertEqual(report["counts"]["mapped"], 4)
         self.assertEqual(report["counts"]["pointer_array_rows"], 4)
