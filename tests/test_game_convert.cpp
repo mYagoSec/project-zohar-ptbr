@@ -245,10 +245,11 @@ int main(int argc, char **argv) {
             bad_options.skip_checks = true;
             x2::ConvertReport bad_report;
             ZTEST_CHECK_EQ(x2::convert_disc(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
-            ZTEST_CHECK(has(bad_report.error.c_str(), "reason=expanded size mismatch"));
-            ZTEST_CHECK(has(bad_report.error.c_str(), "header_unpacked=" + std::to_string(plain.size()).c_str()));
-            ZTEST_CHECK(has(bad_report.error.c_str(), "directory_unpacked=" +
-                            std::to_string(plain.size() + 4).c_str()));
+            ZTEST_CHECK(bad_report.error.find("reason=expanded size mismatch") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_unpacked=" + std::to_string(plain.size())) !=
+                        std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(plain.size() + 4)) !=
+                        std::string::npos);
             zd_close(bad_disc);
         }
     }
