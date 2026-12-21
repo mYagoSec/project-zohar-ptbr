@@ -933,3 +933,19 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
   - `xrg_event.c`: 41 nomes em `s_aWepTbl_0`, registros `XrgEventWeaponEntry` de 8 bytes, ponteiro `weapon_name` no offset 0.
   As 77 chaves correspondentes existem em `ov12.en.txt`; para transformá-las em índices do extractor, a tabela precisa preservar slots vazios entre registros (8 palavras por registro em `s_aWepPicTbl_0`, 2 palavras por registro em `s_aWepTbl_0`). Ainda não habilitar OV12 antes de implementar testes para o cálculo de stride e para a concordância entre inicializadores e registros explícitos.
 - Próxima tarefa: concluir a CI #50927582732 e registrar seu resultado exato; depois implementar o parser OV12 com slots esparsos, validação de layout/quantidade de registros e testes. Manter buffers OV10 e structs OV02 aninhados fora do escopo até investigação específica.
+
+
+#### Fechamento da CI OV02 — resultado final confirmado
+
+- A GitHub Actions [#50927582732](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50927582732), executada para o commit de código `0122cba134fb1951f8deb10cfa4cb5f972b7c2be`, terminou em **success**.
+- Resultados confirmados no log:
+  - bridge X1: **28 testes**, todos passaram;
+  - adaptador font-aware: **17 testes**, todos passaram;
+  - sintaxe PowerShell 5.1: success;
+  - Configure Windows: success;
+  - Build Windows x86_64: success;
+  - CTest: **9 testes selecionados, 0 falhas**. `test_text_forms` e `test_zr_image_replace_default` foram marcados `Skipped`. O primeiro continua dependendo dos packs de dados locais do usuário; a CI não realizou o round-trip das tabelas reais do usuário.
+- O arquivo `zohar-0.4.1-windows-x86_64.zip` foi gerado. O artefato `zohar-windows-x86_64`, ID `17491743417`, foi enviado e retido com **32.964.389 bytes**. O job `release` terminou como `skipped`; nenhuma Release pública foi criada.
+- Portanto, o código OV02 está validado pela CI no mesmo nível sintético/Windows descrito acima. Isso não substitui dump real do usuário, codec real, `zmod diff`/`zmod check` ou teste em jogo.
+
+- O commit documental `dfc938d4cc1fd49e5dcca1048de6e400686e3bc1` havia registrado o workflow como em andamento; esta seção supersede aquele estado. A branch de código validada continua sendo `0122cba` e, após esse registro documental, o HEAD de `work/ptbr-compat` é o novo commit deste handoff.
