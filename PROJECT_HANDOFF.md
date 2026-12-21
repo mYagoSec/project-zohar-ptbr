@@ -85,8 +85,8 @@ Na verificação de **21/12/2026**:
 - O commit anterior relevante, `621647e8724b1f28a4fe2bc509e228e24e83d421`, corrige um problema em que as telas de Save/Load do Episode II e a verificação de dados do Episode I podiam ficar presas em “Checking save data”.
 - A release 0.4.1 inclui essa correção do Episode II. A release 0.4.0 trouxe melhorias amplas de desempenho, frame pacing, carregamento e outras áreas.
 - A branch `main` do nosso fork estava no mesmo commit upstream `edad942ec37448c0740d9e282a8aaea24f88583e`.
-- Nossa branch `work/ptbr-compat` está **48 commits à frente e 0 atrás** de `main`, sem divergência pendente nessa comparação.
-- O último commit de implementação antes do bloco de documentação era `317df0f73385892fbdab03e14d2cc8f260a5de41`. O HEAD atual da branch, `bb2cb380f97d8356643190a2cd651a4f1f50991e`, registra a documentação permanente.
+- A comparação mais recente confirmou que `work/ptbr-compat` está à frente de `main` e **0 commits atrás**, sem atualizações do upstream pendentes. A contagem exata de commits à frente varia com os commits de manutenção deste fork e deve ser consultada novamente em cada sessão.
+- O último commit de implementação antes do bloco de documentação era `317df0f73385892fbdab03e14d2cc8f260a5de41`. Os commits posteriores desta etapa documentaram o projeto e ajustaram o workflow para priorizar Windows x86_64.
 
 Isso é um registro histórico, não uma afirmação permanente. Refaça a verificação upstream em cada nova sessão.
 
