@@ -186,8 +186,8 @@ try {
 
     $infoSummary = New-Object System.Collections.Generic.List[string]
     foreach ($gamePath in @("data/font0.tex", "data/font1.tex", "text/main.en.txt", "text/ov01.en.txt")) {
-        $args = @("info") + $commonArgs + @($gamePath)
-        $info = @(& $resolvedZmod @args 2>&1)
+        $infoArgs = @("info") + $commonArgs + @($gamePath)
+        $info = @(& $resolvedZmod @infoArgs 2>&1)
         $code = $LASTEXITCODE
         $first = ($info | ForEach-Object { "$_" } | Select-Object -First 1)
         if ([string]::IsNullOrWhiteSpace($first)) { $first = "(sem saída)" }
@@ -258,7 +258,7 @@ try {
     if (-not [string]::IsNullOrWhiteSpace($reportDirectory) -and -not (Test-Path -LiteralPath $reportDirectory)) {
         [void][IO.Directory]::CreateDirectory($reportDirectory)
     }
-    [IO.File]::WriteAllText($ReportPath, $fullReport, (New-Object System.Text.UTF8Encoding($true)))
+    [IO.File]::WriteAllText($ReportPath, $fullReport, [System.Text.UTF8Encoding]::new($true))
     Write-Output $fullReport
     Write-Host ""
     Write-Host "Relatório salvo em: $ReportPath"
