@@ -76,6 +76,7 @@ int main(int argc, char **argv) {
         std::vector<uint8_t> plain = wordy(words, static_cast<uint32_t>(words)), expanded;
         std::vector<uint8_t> packed = zgc::arx_pack(plain.data(), plain.size());
         ZTEST_CHECK(zgc::arx_is_packed(packed.data(), packed.size()));
+        ZTEST_CHECK(zgc::arx_header_matches_game(packed.data(), packed.size()));
         ZTEST_CHECK_EQ(zgc::arx_expanded_size(packed.data()), plain.size());
         ZTEST_CHECK_EQ(zgc::arx_packed_size(packed.data()), packed.size());
         ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded));
@@ -205,10 +206,16 @@ int main(int argc, char **argv) {
                          voice = wordy(2500, 6);
     std::vector<uint8_t> model_packed = zgc::arx_pack(model.data(), model.size());
     std::vector<uint8_t> voice_packed = zgc::arx_pack(voice.data(), voice.size());
+    /* A minimal raw XTX whose own size is valid, but whose directory record retains the packed
+     * bit and a stale expanded size. The game's extract() copies this payload unchanged. */
+    std::vector<uint8_t> raw_xtx = {'X', 'T', 'X', 0, 16, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0};
     Group g0, g1, g2;
     g0.add("font1.tex", font, -1);
     dir_record(g0.directory, 0, "chr");
     g0.add("pc01.chr", model_packed, static_cast<int>(model.size()));
+    dir_record(g0.directory, 1, "char");
+    dir_record(g0.directory, 0, "citi");
+    g0.add("bar_m.xtx", raw_xtx, static_cast<int>(model.size()));
     g0.write(dir / "disc", 0);
     dir_record(g1.directory, 0, "mov");
     g1.add("op.pss", movie, -1);
@@ -227,7 +234,7 @@ int main(int argc, char **argv) {
     /* A boot program of no release of the game, whose data the catalog does not name. */
     ZTEST_CHECK(!id.release && !id.complete && !id.missing.empty());
     ZTEST_CHECK(id.variant.empty() && !id.difference.empty());
-    ZTEST_CHECK_EQ(id.file_count[0] + id.file_count[1] + id.file_count[2], 5);
+    ZTEST_CHECK_EQ(id.file_count[0] + id.file_count[1] + id.file_count[2], 6);
 
     x1::ConvertOptions options;
     options.output_dir = (dir / "out").string();
@@ -246,8 +253,12 @@ int main(int argc, char **argv) {
     report = {};
     ZTEST_CHECK_EQ(x1::convert_main_pack(disc, options, report), Z_OK);
     ZTEST_CHECK_EQ(report.files_resumed, 2);
-    ZTEST_CHECK_EQ(report.files_written, 3);
-    ZTEST_CHECK_EQ(progress_calls, 3);
+    ZTEST_CHECK_EQ(report.files_written, 4);
+    ZTEST_CHECK_EQ(progress_calls, 4);
+    ZTEST_CHECK_EQ(report.files_expanded, 2);
+    ZTEST_CHECK(report.notes.size() == 1 &&
+                report.notes[0].find("data\\char\\citi\\bar_m.xtx") != std::string::npos &&
+                report.notes[0].find("kept stored bytes unchanged") != std::string::npos);
     zd_close(disc);
 
     /* A directory size that disagrees with the ARX header reports both sizes and the result. */
@@ -336,39 +347,43 @@ int main(int argc, char **argv) {
         }
     }
 
-    /* A directory entry marked packed whose payload is not ARX reports its actual signature. */
+    /* A payload that passes the game's magic/flags test but lacks the complete 34-word ARX
+     * header remains a hard error; raw fallback must not hide a truncated ARX stream. */
     {
-        const std::filesystem::path bad_disc_dir = dir / "disc_bad_header";
-        const std::filesystem::path bad_payload_file = bad_disc_dir / "ARCHIVE.01";
+        const std::filesystem::path bad_disc_dir = dir / "disc_truncated_header";
+        const std::filesystem::path bad_directory_file = bad_disc_dir / "ARCHIVE.00";
         std::filesystem::copy(dir / "disc", bad_disc_dir, std::filesystem::copy_options::recursive);
-        std::ifstream payload_input(bad_payload_file, std::ios::binary);
-        std::vector<uint8_t> payload((std::istreambuf_iterator<char>(payload_input)),
-                                     std::istreambuf_iterator<char>());
-        payload_input.close();
-        const size_t model_offset = ((font.size() + 2047) / 2048) * 2048;
-        ZTEST_CHECK(payload.size() >= model_offset + 4);
-        if (payload.size() >= model_offset + 4) {
-            payload[model_offset + 0] = 'N';
-            payload[model_offset + 1] = 'O';
-            payload[model_offset + 2] = 'P';
-            payload[model_offset + 3] = 'E';
-            write_file(bad_payload_file, payload);
+        std::ifstream directory_input(bad_directory_file, std::ios::binary);
+        std::string directory_data((std::istreambuf_iterator<char>(directory_input)),
+                                   std::istreambuf_iterator<char>());
+        directory_input.close();
+        const size_t name_at = directory_data.find("pc01.chr");
+        ZTEST_CHECK(name_at != std::string::npos);
+        if (name_at != std::string::npos) {
+            const size_t stored_at = name_at + std::strlen("pc01.chr") + 3;
+            const uint32_t truncated_size = 16;
+            for (size_t i = 0; i < 4; i++)
+                directory_data[stored_at + i] = static_cast<char>(truncated_size >> (8 * i));
+            write_file(bad_directory_file,
+                       std::vector<uint8_t>(directory_data.begin(), directory_data.end()));
         }
 
-        std::filesystem::create_directories(dir / "out_bad_header");
+        std::filesystem::create_directories(dir / "out_truncated_header");
         int bad_error = 0;
         ZdDisc *bad_disc = zd_open(bad_disc_dir.string().c_str(), &bad_error);
         ZTEST_CHECK(bad_disc != nullptr);
         if (bad_disc) {
             x1::ConvertOptions bad_options;
-            bad_options.output_dir = (dir / "out_bad_header").string();
+            bad_options.output_dir = (dir / "out_truncated_header").string();
             bad_options.skip_checks = true;
             x1::ConvertReport bad_report;
             ZTEST_CHECK_EQ(x1::convert_main_pack(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
             ZTEST_CHECK(bad_report.error.find("reason=ARX decode failed: invalid header") != std::string::npos);
-            ZTEST_CHECK(bad_report.error.find("prefix=4e 4f 50 45") != std::string::npos);
-            ZTEST_CHECK(bad_report.error.find("header_packed=invalid") != std::string::npos);
-            ZTEST_CHECK(bad_report.error.find("header_unpacked=invalid") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("prefix=41 52 58 00") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_packed=" + std::to_string(model_packed.size())) !=
+                        std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_unpacked=" + std::to_string(model.size())) !=
+                        std::string::npos);
             ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(model.size())) !=
                         std::string::npos);
             ZTEST_CHECK(bad_report.error.find("expanded=failed") != std::string::npos);
@@ -395,12 +410,13 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(read_all("data\\mov\\op.pss") == movie);
     ZTEST_CHECK(read_all("data\\sce\\ev01.evt") == script);
     ZTEST_CHECK(read_all("data\\snd\\v.vds") == voice);
+    ZTEST_CHECK(read_all("data\\char\\citi\\bar_m.xtx") == raw_xtx);
     ZfsFile *movie_file = zfs_open(fs, "data\\mov\\op.pss");
     ZTEST_CHECK(movie_file && (zfs_flags(movie_file) & ZPK_ENTRY_RAW));
     zfs_close(movie_file);
     std::vector<uint8_t> manifest = read_all(".manifest");
     std::string manifest_text(manifest.begin(), manifest.end());
-    ZTEST_CHECK(manifest_text.find("entry_count = 5") != std::string::npos);
+    ZTEST_CHECK(manifest_text.find("entry_count = 6") != std::string::npos);
     ZTEST_CHECK(manifest_text.find("boot_file = \"TEST_000.01\"") != std::string::npos);
     zfs_destroy(fs);
 
