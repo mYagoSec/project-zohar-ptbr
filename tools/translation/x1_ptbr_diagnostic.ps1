@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
     Gera um relatório textual de diagnóstico da tradução PT-BR do Xenosaga Episode I.
