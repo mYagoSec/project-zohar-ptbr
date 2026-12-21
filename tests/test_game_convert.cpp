@@ -246,6 +246,8 @@ int main(int argc, char **argv) {
             x2::ConvertReport bad_report;
             ZTEST_CHECK_EQ(x2::convert_disc(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
             ZTEST_CHECK(bad_report.error.find("reason=expanded size mismatch") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_packed=" + std::to_string(packed.size())) !=
+                        std::string::npos);
             ZTEST_CHECK(bad_report.error.find("header_unpacked=" + std::to_string(plain.size())) !=
                         std::string::npos);
             ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(plain.size() + 4)) !=
