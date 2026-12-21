@@ -53,12 +53,23 @@ On `work/ptbr-compat`:
 - Commit `88da17e9a9e324cc32b15b30fa6b0b63e5d97229`: added a second synthetic conversion test that corrupts the ARX stream with a reserved invalid code and checks that the decode-failure diagnostic is distinct from the size-mismatch diagnostic.
 - Commits `3004549dbbfeded2131b5a4268f93b8cfc88cfe5` and `c7574a758cb47e6d9c9bd5d73340cfec5e0d272c`: extended the shared synthetic disc fixture to encode packed entries and added an Episode II conversion test for a valid ARX stream whose directory size is wrong.
 - Commits `6cb3350c23b49b1d23a98ef0c681458f48bed269`, `096f1b345ac5154348b24921760c12a77184f179`, `061b0bb7ce90e4476261362592707a45bea19731`, `17dd0ba3809a44c993bf62bd3347d0749ac5338b` and `518c78b01457890ba6796c14716e714a42bf8755`: introduced a shared `ArxError` classification and propagated it to both converters. The decoder now distinguishes invalid headers, output sizes above 64 MiB, invalid prefix codes and streams truncated beyond allowed padding. Tests cover these cases; Episode I's integration test now expects the specific invalid-prefix-code reason.
+- Commits `36ff0c3cd8e5e99f2b1c27152c01711644a3b97c`, `71211a7abb54c78aac4d03a707c874973a61a25e`, `f303cecd256cbbe32d324d8c3d1bbf42a48467d1`, `1f7180d1bc948fc2313409bff4510e3b9e53c38d`, `9c2d50a5c7204e599911efea4c554f7dce6cad4f` and `1320fe1f11fac56b4b3c1f228d128547896ea6e1`: expose and report the ARX header's declared packed size alongside the archive directory's stored size, and test the value in both Episode I and Episode II conversion fixtures.
 
 The converter still rejects the failing file. No validation has been removed and no damaged data is silently accepted. The test has been added but still needs to be run in a build/CI environment.
 
 ## Episode II converter note
 
 `games/x2/convert/x2_convert.cpp` also uses the shared ARX decoder. Its behavior is not identical to Episode I: the Episode II converter attempts expansion only when `zgc::arx_is_packed()` recognizes the payload, otherwise it stores the data as-is. Commit `8c49fab1b340530bcdce0f3160421299e457712b` adds the same detailed failure diagnostics to Episode II while preserving that distinction. There is not yet a dedicated synthetic Episode II regression test for this error path.
+
+## XTX/render-pack audit
+
+After the main pack converts, Episode I builds `render.zpk` by parsing XTX texture sets and decoding their uploads into texture twins. The parser is shared code:
+- `engine/include/engine/zgc_xtx.h` and `engine/convert/zgc_xtx.cpp`
+- `games/x1/convert/x1_xtx.h` is Episode I's include of the shared parser.
+- `tests/test_x1_gsmem.cpp` already covers valid XTX round-trip/load behavior and rejects bad magic, header/file-size disagreement, truncated files, out-of-range tables/rectangles, overflowing packet lengths, insufficient pixel payloads, zero dimensions, misaligned VRAM offsets and invalid transfer headers.
+- `tests/test_x1_texture_twin.cpp` covers conversion of synthetic texture sets to render twins.
+
+No XTX validation has been relaxed. The current confirmed failure happens earlier in the main-pack ARX expansion. If that is resolved and the render-pack builder then reports a problem for `data\\char\\citi\\bar_m.xtx`, capture that separate error before changing the XTX parser.
 
 ## Investigation plan
 
@@ -90,6 +101,8 @@ No workflow run has been dispatched from this conversation, so these steps and t
 - `work/ptbr-compat` created from that same upstream commit.
 - Episode I detailed ARX diagnostics and synthetic regression tests (directory/header size mismatch, invalid prefix code, truncated stream, invalid header and excessive output size) are committed.
 - Episode II now reports detailed ARX diagnostics and has a synthetic end-to-end size-mismatch test; its existing packed-header detection behavior is unchanged. The shared decoder identifies its exact failure class.
+- ARX diagnostics also report the packed size declared by the ARX header, allowing comparison with the archive directory's stored size.
+- The XTX parser and render-twin tests were audited; no XTX validation has been weakened.
 - Optional local RecompLauncher manifest and package installation rule are committed. It is not a catalog submission and is not listed publicly.
 - Manual Actions builds now have a safe build-only default, run converter and package-audit tests, and retain a downloadable build artifact.
 - Root cause of `bar_m.xtx` remains unknown until the new diagnostic is run against the user's disc.
