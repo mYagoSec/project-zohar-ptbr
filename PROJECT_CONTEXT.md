@@ -56,7 +56,7 @@ The converter still rejects the failing file. No validation has been removed and
 
 ## Episode II converter note
 
-`games/x2/convert/x2_convert.cpp` also uses the shared ARX decoder and currently emits the same generic size-mismatch error. Its behavior is not identical to Episode I: the Episode II converter attempts expansion only when `zgc::arx_is_packed()` recognizes the payload, otherwise it stores the data as-is. Preserve that distinction when adding diagnostics or compatibility handling for Episode II.
+`games/x2/convert/x2_convert.cpp` also uses the shared ARX decoder. Its behavior is not identical to Episode I: the Episode II converter attempts expansion only when `zgc::arx_is_packed()` recognizes the payload, otherwise it stores the data as-is. Commit `8c49fab1b340530bcdce0f3160421299e457712b` adds the same detailed failure diagnostics to Episode II while preserving that distinction. There is not yet a dedicated synthetic Episode II regression test for this error path.
 
 ## Investigation plan
 
@@ -72,7 +72,8 @@ The converter still rejects the failing file. No validation has been removed and
 
 - Fork created; `main` is at the upstream `0.4.1` commit.
 - `work/ptbr-compat` created from that same upstream commit.
-- First diagnostic improvement and two regression tests (directory/header size mismatch, invalid ARX stream) are committed to the work branch.
+- Episode I detailed ARX diagnostics and two synthetic regression tests (directory/header size mismatch, invalid ARX stream) are committed.
+- Episode II now reports the same diagnostic details when it chooses to expand an ARX payload; its existing packed-header detection behavior is unchanged.
 - Optional local RecompLauncher manifest and package installation rule are committed. It is not a catalog submission and is not listed publicly.
 - Root cause of `bar_m.xtx` remains unknown until the new diagnostic is run against the user's disc.
 - The diagnostic test and RecompLauncher local-build registration still need to be run/verified.
