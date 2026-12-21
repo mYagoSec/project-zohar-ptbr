@@ -36,8 +36,8 @@ class EthNameTableTests(unittest.TestCase):
         referenced = {
             key
             for records in self.tables.values()
-            for record in records.values()
-            for key in [record]
+            for record in records
+            for key in record.values()
             if key is not None
         }
         self.assertTrue(referenced)
