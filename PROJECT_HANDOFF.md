@@ -693,3 +693,64 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Contagens diferem das tabelas de referência documentadas para a versão inglesa: 12.264 vs. 12.268 linhas de text tables; 4.898 vs. 5.081 registros de data tables. A discrepância maior é `field/event-items.csv` (72 local vs. 255 na documentação), que explica os 183 registros de diferença no total de data tables. Registrar para investigação da versão/dados/parser; não concluir ainda que estejam faltando 183 itens.
 - GitHub Actions run #50802138180 terminou em `success`: job Windows x86_64 completo, incluindo a checagem PowerShell 5.1, Configure, Build, teste sintético de conversores de disco e criação/validação do arquivo de release. A etapa release separada foi skipped. Isso valida o build/etapas do workflow, mas não é teste do jogo no PC do usuário nem validação visual de todos os recursos.
 - Próxima sequência: (1) revisar como extrair texto visível do boot ELF e de eventuais overlays sem enviar arquivos brutos; (2) mapear os IDs do port para os dados traduzidos; (3) criar um mod PT-BR incremental para text tables; (4) investigar a diferença dos registros de event-items; (5) continuar a cobertura de twins/imagens e glyphs. Não solicitar ISO ou patch ao usuário.
+
+### 21/12/2026 — sincronização upstream X2/X3 e ponte local de textos OV01
+
+#### Estado Git confirmado
+
+- Branch trabalhada: `work/ptbr-compat`.
+- HEAD desta anotação: `3c89e506d3ef2e63e15aa3bd064fea4dc6e573b4`.
+- `main` permanece em `edad942ec37448c0740d9e282a8aaea24f88583e`; comparação mais recente: **98 commits à frente, 0 atrás**. Nenhuma alteração foi feita em `main`.
+- Upstream `OpokXeno/project-zohar` foi revisto até `93fcacb9dc84c976522e223a1f2bb8d5d715a753`; a release mais recente verificada continua sendo `0.4.1`. Tags e commits recentes foram consultados antes da sincronização.
+- O fork já continha a correção upstream X1 `b8a2e73` para a ordem da sombra da fonte. Foi criado o commit `a0669bbf0fa217d85994b6435e05d6b2939c64ae` para portar seletivamente os ajustes upstream relevantes para X2/X3, sem rebase, sem force-push e sem alterar o repositório original:
+  - X2: `base/include/zohar/zr.h`, `base/render/services/zr_frame.cpp`, `games/x2/include/ov01/m_ef_draw.h`, `games/x2/src/ov01/m_ef_create_smp_01.c`, `games/x2/src/ov01/m_ef_thunder25.c`, `games/x2/src/ov01/m_ef_thunder31.c`.
+  - X3: `games/x3/include/x3_font.h`, `games/x3/port/x3_font.c`, `games/x3/src/main/seft.c`.
+  - Testes compartilhados: `tests/CMakeLists.txt`, `tests/test_x2_mef_draw.c`, `tests/test_x3_sef_frame_line.c`, `tests/test_zr_image_replace.cpp`.
+- O commit `e1364f75c6d9b0e4f6da445bc0712213e929f5a0` adicionou `test_zr_image_replace_default` ao filtro CTest do workflow Windows. A execução [#50829583626](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50829583626) terminou em **success**, incluindo Configure, Build, os testes sintéticos selecionados e a criação do arquivo de distribuição. A etapa separada de publicação de release ficou `skipped`; nenhuma GitHub Release pública foi criada.
+- Os testes nativos X2/X3 importados do upstream dependem de `ZOHAR_GAME_LINK_TESTS`, que está desativado no runner Windows. Não considerar esses dois executáveis de teste como validados pela CI Windows; os respectivos fontes e registros de teste foram portados, mas precisam de runner/configuração com essa linkagem para execução real.
+
+#### Descoberta de extração e correspondência
+
+- O executável original `SLUS_204.69` e os overlays ficam na raiz da ISO, fora dos grupos usados para montar `main.zpk`. O Zohar usa esses dados para identificar a edição, mas não executa o ELF original: menus e batalha no port vêm das tabelas próprias do projeto, como `games/x1/text/main.en.txt`, `ov01.en.txt`, `ov02.en.txt`, `ov10.en.txt`, `ov11.en.txt`, `ov12.en.txt` e `ssd.en.txt`.
+- Foi estudado o formato de dump de strings do projeto público [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor), versão `v1.4.0`. O extractor é executado localmente pelo dono da mídia; nenhum código-fonte, texto extraído, ISO, patch ou asset desse projeto externo foi copiado para este fork. O novo utilitário do Zohar apenas consome o JSON local produzido pelo comando documentado pelo extractor:
+  `python txfam_ovl.py dump --iso SUA_ISO_LOCAL.iso --out rows.json`.
+- O mapa público de linhas contém informações úteis para vincular strings a seus donos e campos: `id`, `grp`, `ord`, `ctx`, `src`, além de marcações de oculto/bloqueado. O índice de registro pode ser recuperado de `ord` usando o stride de `0x100000`, e o contexto identifica campos como `name`, `description` e `initial`.
+- No código do fork, `games/x1/src/ov01/data_eth_name_get.c` mantém dez arrays estruturados `EthName`:
+  - `ethNameTbl[79]`, `itmNameTbl[72]`, `sklNameTbl[67]`, `accNameTbl[180]`, `wepNameTbl[114]`, `bltNameTbl[178]`, `nrmNameTbl[44]`, `spcNameTbl[53]`, `engNameTbl[40]` e `frmNameTbl[40]`.
+  - Cada registro representa `name`, `description` e `initial`; quando o campo é um `X1_TEXT_CELL(X1_TEXT_OV01_...)`, o identificador corresponde à chave de `games/x1/text/ov01.en.txt`.
+  - A auditoria estática encontrou 2.460 referências `X1_TEXT_CELL`, 1.231 identificadores únicos nesses arrays e 1.254 chaves na tabela `ov01.en.txt`; todas as chaves referenciadas pelos dez arrays existem na tabela atual. Há campos que usam a constante japonesa externa `x1_ethNameJpText`, sem chave PT/EN individual para mapear por este método.
+- Isso demonstra uma rota de mapeamento determinística para nomes e descrições de habilidades, ethers, itens, acessórios, armas, munições, partes de AGWS e técnicas especiais. Ainda não demonstra que a ISO local contém a versão PT dessas strings nem que elas já podem ser importadas diretamente.
+
+#### Implementação adicionada ao fork
+
+- `tools/translation/x1_ovl_table_bridge.py`: ferramenta local, somente de relatório, que lê o JSON do extractor e relaciona strings do `OV01` aos IDs de `ov01.en.txt` por tabela, índice e campo estruturado. Aceita `--rows-json`, `--out`, e opções para apontar fontes/tabela alternativas.
+- `tools/translation/test_x1_ovl_table_bridge.py`: testes sintéticos para as dez tabelas, existência das chaves, mapeamento dos três campos, campos ambíguos, ponteiros compartilhados entre tabelas, conflitos de texto, linhas de outros overlays e índices inválidos.
+- A ponte recusa associações quando grupo e contexto discordam, quando o contexto indica outra tabela proprietária (ou lista de donos truncada), quando mais de um campo aponta para IDs diferentes, quando há conflito de texto para uma mesma chave, quando o índice sai do array ou quando a chave não existe na tabela. Marcações de oculto/bloqueado continuam no relatório; não são promovidas silenciosamente.
+- O relatório gerado contém os textos de entrada e deve permanecer local. Não adicionar `rows.json`, relatórios, arquivos de ISO, patch, dumps ou assets ao Git. O utilitário não abre nem altera a ISO e não cria um mod automaticamente.
+- `.github/workflows/ci.yml` agora prepara Python 3.11 e executa `python tools/translation/test_x1_ovl_table_bridge.py`. Commits da ponte e endurecimento:
+  - `fb86c9c` — primeira implementação.
+  - `ebc2767` — correção da enumeração de chaves dos testes.
+  - `2af8554` — validação de concordância entre proprietário e contexto.
+  - `4322213` — rejeição de donos/campos compartilhados ambíguos.
+  - `3c89e50` — teste de ponteiro compartilhado entre tabelas.
+- No momento desta anotação, a execução [#50833258424](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50833258424), no HEAD `3c89e506d3ef2e63e15aa3bd064fea4dc6e573b4`, está em andamento. Já estão confirmados como **success** os passos `Test X1 overlay-to-table mapping`, `Check the PowerShell 5.1 diagnostic script` e `Configure`; o passo `Build` ainda está em andamento. Não classificar a execução inteira como aprovada até consultar seu resultado final. As execuções dos commits intermediários foram canceladas por pushes posteriores e não contam como validação.
+
+#### Limites e problemas conhecidos
+
+- A ponte atual cobre somente os dez arrays `EthName` do `OV01`. Ainda não mapeia as strings do ELF `SLUS_204.69` (menus e HUD principal), `enemyNameTbl`, outras tabelas/ponteiros de batalha, títulos da fonte ASCII, strings de outros overlays ou demais famílias.
+- O formato de texto legível do extractor não deve ser copiado cegamente para o formato legível do Zohar. As fontes de campo, batalha e ASCII têm regras diferentes; o extractor pode usar escapes de glifos próprios e o Zohar tem seu próprio `zgc::decode_game_text` / `encode_game_text`. Ainda é necessário um adaptador testado para controles, glyphs, acentos, placeholders e limites de bytes.
+- O `text_import()` existente no Zohar é o destino preferencial depois da conversão: ele valida IDs, codificação/glyphs, placeholders como `%d`/`%s` e o tamanho de células fixas antes de produzir overrides. A ferramenta atual não chama essa API e não gera mod.
+- Não foi lida a ISO/patch do usuário nesta sessão; não foi produzido um dump real de strings PT-BR, nem validada uma substituição de texto em jogo. Não foi solicitado nem recebido qualquer binário protegido.
+- O resultado estático de 1.231 IDs confirma cobertura de chaves na fonte C, não cobertura completa da localização nem dos arquivos modificados pelo patch. Não inferir que todos os itens ou textos estejam traduzidos.
+- A diferença anterior de `field/event-items.csv` (72 registros no diagnóstico local contra 255 na documentação de referência) continua sem explicação conclusiva e permanece pendente separadamente.
+
+#### Próxima ordem de trabalho
+
+1. Confirmar o resultado final da execução #50833258424 e registrar se Build, CTest e empacotamento passaram.
+2. Expandir o mapeamento para o ELF `SLUS_204.69` e `main.en.txt` (menus, textos de sistema e HUD), depois `enemyNameTbl` e demais ponteiros/tabelas de batalha do `OV01`. Continuar recusando associações não comprovadas.
+3. Comparar com atenção as categorias de fonte do extractor (field/battle/ASCII) e implementar conversão para a representação legível de `zgc::encode_game_text`, com casos de teste para controle codes, glyph escapes, acentos, placeholders e bytes máximos. Não importar strings cuja fonte/codificação não esteja identificada.
+4. Gerar overrides PT-BR por meio do mecanismo nativo `text_import`/ZMOD, inicialmente só para as linhas mapeadas sem ambiguidade; preservar validações e produzir um relatório local de recusas.
+5. Só então validar a camada PT-BR com os dados locais do usuário. Se for necessário um dump, ele será gerado no PC do usuário e não haverá pedido de upload de ISO/patch; solicitar apenas um resumo textual pequeno quando indispensável.
+6. Depois de consolidar Episode I, investigar formatos equivalentes dos Episodes II e III. Manter a compatibilidade das correções upstream já portadas.
+
+- Permanecem em vigor todas as restrições do projeto: somente `mYagoSec/project-zohar-ptbr` / `work/ptbr-compat`; não alterar `main` ou `OpokXeno/project-zohar`; não fazer merge, force-push, rebase, release ou mudança de base sem aprovação; não incluir ISOs, patches ou dados protegidos; integração RecompLauncher estritamente local; prioridade exclusiva à cobertura PT-BR, sem desenvolver CRT, shaders, overlays visuais ou integração RetroArch.
