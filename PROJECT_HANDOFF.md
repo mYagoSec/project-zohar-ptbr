@@ -534,3 +534,12 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Commits de código/documentação desta etapa: `a08da001c16ca6986665bcf5ea86b350b34d61e8` (API da regra do runtime), `0a5ce3f92a66cb5809810258833d0d8d5033ada4` (implementação ARX), `b15925ca89a9d056819c15070665244e75461fba` (fallback no conversor X1), `78783e819ff4d5720290eddf86a5fcfbca60f749` (testes), `a978b12a6aa71532cf4991c19f4b12fef3ba266c` (documentação) e `500d59b72d0c4fad6bffbce84d362f4ef9aff389` (comentário do relatório).
 - **Validação ainda pendente:** os arquivos foram atualizados na branch, mas nenhum build/teste foi executado depois dessas alterações. A próxima execução manual deve ser somente `windows-x86_64`, com `publish=false`; a etapa de Actions não pode ser declarada aprovada até o log confirmar build e CTest. Depois, repetir a mesma ISO original do teste e observar se o fallback permite continuar além de 14%.
 - Próxima tarefa: validar a nova revisão no Windows Actions; se passar, entregar o artefato ao usuário e coletar o resultado da conversão e qualquer falha subsequente no render pack.
+
+
+### 21/12/2026 — revisão final da regra ARX e verificações de fluxo de log
+
+- Conferido o wrapper `game_convert_disc` em `games/x1/convert/x1_convert.cpp`: todas as `ConvertReport.notes` são enviadas a `zlog_write(zlog_channel("convert"), ZLOG_WARN, ...)`. Portanto, o fallback de um payload não-ARX fica registrado como aviso durante `zconv convert`, não apenas guardado internamente.
+- Conferida a camada comum `app/convert/conversion.cpp`: ela verifica os packs escritos antes de construir/aceitar o render pack. O conteúdo cru guardado com o tamanho armazenado é lido e verificado pelo ZPK como qualquer outra entrada.
+- Adicionado teste unitário específico para a outra condição da regra original: assinatura `ARX` com quarto word diferente de zero deve falhar em `arx_header_matches_game` e `arx_is_packed`. Commit: `65989f1cf26c27e677e14b51faf88166a954a90d`.
+- Ajuste de formatação em `docs/x1/conversion.md`: commit `39067aef1cb12514cb4a269050c2d073b8d2724f`.
+- HEAD atual desta etapa deverá ser confirmado após esta entrada. A comparação com `main` deve permanecer somente adiante e sem commits atrás. **Ainda não houve build/CTest após as alterações ARX desta etapa; toda a validação permanece pendente da próxima CI manual Windows x86_64.**
