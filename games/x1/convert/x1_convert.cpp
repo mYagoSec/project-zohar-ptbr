@@ -290,10 +290,27 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
                 stored.resize(f.stored_size);
                 result = groups[g].read(f, 0, stored.data(), stored.size());
                 size_t past_end = 0;
-                if (result == Z_OK && (!zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end) ||
-                                       expanded.size() != f.unpacked_size)) {
-                    report.error = "packed file does not expand to its directory size: " + f.path;
-                    result = Z_ERROR_CORRUPT;
+                if (result == Z_OK) {
+                    bool valid_arx_header = zgc::arx_is_packed(stored.data(), stored.size());
+                    uint32_t header_unpacked_size =
+                        valid_arx_header ? zgc::arx_expanded_size(stored.data()) : 0;
+                    bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end);
+                    if (!expanded_ok || expanded.size() != f.unpacked_size) {
+                        report.error = "packed file does not expand to its directory size: " + f.path +
+                                       " (reason=" +
+                                       (expanded_ok ? std::string("expanded size mismatch")
+                                                    : std::string("ARX stream could not be expanded")) +
+                                       ", stored=" + std::to_string(f.stored_size) +
+                                       ", header_unpacked=" +
+                                       (valid_arx_header ? std::to_string(header_unpacked_size) : std::string("invalid")) +
+                                       ", directory_unpacked=" + std::to_string(f.unpacked_size) +
+                                       ", expanded=" + (expanded_ok ? std::to_string(expanded.size())
+                                                                  : std::string("failed"));
+                        if (expanded_ok && past_end)
+                            report.error += ", zero_words_read=" + std::to_string(past_end);
+                        report.error += ")";
+                        result = Z_ERROR_CORRUPT;
+                    }
                 }
                 if (result == Z_OK && past_end)
                     report.notes.push_back(f.path + ": the packed data end " + std::to_string(past_end * 4) +
