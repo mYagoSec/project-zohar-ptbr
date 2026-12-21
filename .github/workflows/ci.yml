@@ -7,6 +7,10 @@ on:
   push:
     branches:
       - work/ptbr-compat
+    paths-ignore:
+      - PROJECT_HANDOFF.md
+      - PROJECT_CONTEXT.md
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       target:
