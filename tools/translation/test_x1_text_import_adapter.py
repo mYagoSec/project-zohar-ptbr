@@ -1,7 +1,10 @@
 """Tests for the local X1 font-aware import CSV adapter."""
 
 from pathlib import Path
+import contextlib
 import csv
+import io
+import json
 import tempfile
 import unittest
 
@@ -78,6 +81,7 @@ class ImportAdapterTests(unittest.TestCase):
         self.assertEqual(by_id["main_key"]["original"], "English")
         self.assertEqual(by_id["main_key"]["context"], "main menu")
         self.assertEqual(by_id["untouched"]["text"], "Leave me")
+        self.assertEqual(summary["target_table"], "menus.csv")
         self.assertEqual(summary["encoded_rows"], 3)
         self.assertEqual(summary["refused_rows"], 0)
         self.assertEqual(
@@ -148,7 +152,7 @@ class ImportAdapterTests(unittest.TestCase):
         _, summary = adapter.prepare_rows(rpt, self.rows, self.by_id, self.codec)
         self.assertEqual(summary["encoded_rows"], 0)
         self.assertEqual(summary["refused_rows"], 3)
-        self.assertIn("lossy/unsupported", summary["refused"][0]["reason"])
+        self.assertIn("warning requires review", summary["refused"][0]["reason"])
         self.assertIn("hidden/locked", summary["refused"][1]["reason"])
 
     def test_flags_and_warnings_require_explicit_opt_in(self):
@@ -164,10 +168,12 @@ class ImportAdapterTests(unittest.TestCase):
         self.assertEqual(summary["refused_rows"], 0)
         self.assertEqual(summary["warning_rows"], 1)
 
-    def test_face_is_passed_through_for_field_text(self):
+    def test_program_table_face_is_fixed_to_font1(self):
         rpt = report([mapping("main_key", "PT", "field")])
-        adapter.prepare_rows(rpt, self.rows, self.by_id, self.codec, face="font0")
-        self.assertEqual(self.codec.calls[0], ("PT", "field", "c0", "font0"))
+        adapter.prepare_rows(rpt, self.rows, self.by_id, self.codec)
+        self.assertEqual(self.codec.calls[0], ("PT", "field", "c0", "font1"))
+        with self.assertRaisesRegex(ValueError, "use font1"):
+            adapter.prepare_rows(rpt, self.rows, self.by_id, self.codec, face="font0")
 
     def test_mismatched_family_or_bad_schema_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -184,6 +190,67 @@ class ImportAdapterTests(unittest.TestCase):
             self.assertEqual(list(parsed[0]), list(adapter.REQUIRED_COLUMNS))
             self.assertEqual(parsed[0]["original"], "English")
             self.assertEqual(parsed[0]["text"], "English")
+
+
+    def test_default_report_path_is_outside_generated_mod_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "PTBR-Mod" / "text" / "menus.csv"
+            report_path = adapter.default_report_path(output)
+            self.assertEqual(report_path.parent, Path(tmp))
+            self.assertFalse(adapter._is_within(report_path, output.parent.parent))
+
+    def test_cli_writes_refusal_report_even_when_no_row_can_be_encoded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "clean" / "text" / "menus.csv"
+            base.parent.mkdir(parents=True)
+            adapter.write_csv(base, self.rows)
+            bridge = root / "bridge.json"
+            bridge.write_text(
+                json.dumps(report([mapping("main_key", "UNENCODABLE", "field")])),
+                encoding="utf-8",
+            )
+            codec_path = root / "extractor" / "txcodec.py"
+            codec_path.parent.mkdir(parents=True)
+            codec_path.write_text(
+                "FIELD = 'field'\\n"
+                "BATTLE = 'battle'\\n"
+                "ASCII = 'ascii'\\n"
+                "FONT0 = 'font0'\\n"
+                "FONT1 = 'font1'\\n"
+                "def from_display(text, font=FIELD, ctl='c0', face=FONT1):\\n"
+                "    if text == 'UNENCODABLE':\\n"
+                "        raise ValueError('unsupported test glyph')\\n"
+                "    return text.encode('ascii'), []\\n",
+                encoding="utf-8",
+            )
+            output = root / "PTBR-Mod" / "text" / "menus.csv"
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                result = adapter.main([
+                    "--report", str(bridge),
+                    "--base-csv", str(base),
+                    "--out-csv", str(output),
+                    "--txcodec", str(codec_path),
+                ])
+            report_path = adapter.default_report_path(output)
+            self.assertEqual(result, 1)
+            self.assertFalse(output.exists())
+            self.assertTrue(report_path.is_file())
+            summary = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(summary["encoded_rows"], 0)
+            self.assertEqual(summary["refused_rows"], 1)
+            self.assertIn("unsupported test glyph", summary["refused"][0]["reason"])
+            self.assertIn(str(report_path), stderr.getvalue())
+
+    def test_cli_rejects_report_inside_generated_mod_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = root / "clean" / "menus.csv"
+            output = root / "PTBR-Mod" / "text" / "menus.csv"
+            unsafe_report = root / "PTBR-Mod" / "text" / "adapter-report.json"
+            with self.assertRaisesRegex(ValueError, "outside the generated mod tree"):
+                adapter.validate_report_path(base, output, unsafe_report)
 
     def test_base_csv_duplicates_and_bad_header_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
