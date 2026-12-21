@@ -107,6 +107,10 @@ uint32_t arx_expanded_size(const uint8_t *data) {
     return word_at(data, 1);
 }
 
+uint32_t arx_packed_size(const uint8_t *data) {
+    return word_at(data, 2);
+}
+
 const char *arx_error_name(ArxError error) {
     switch (error) {
     case ArxError::None:
