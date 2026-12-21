@@ -336,6 +336,46 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* A directory entry marked packed whose payload is not ARX reports its actual signature. */
+    {
+        const std::filesystem::path bad_disc_dir = dir / "disc_bad_header";
+        const std::filesystem::path bad_payload_file = bad_disc_dir / "ARCHIVE.01";
+        std::filesystem::copy(dir / "disc", bad_disc_dir, std::filesystem::copy_options::recursive);
+        std::ifstream payload_input(bad_payload_file, std::ios::binary);
+        std::vector<uint8_t> payload((std::istreambuf_iterator<char>(payload_input)),
+                                     std::istreambuf_iterator<char>());
+        payload_input.close();
+        const size_t model_offset = ((font.size() + 2047) / 2048) * 2048;
+        ZTEST_CHECK(payload.size() >= model_offset + 4);
+        if (payload.size() >= model_offset + 4) {
+            payload[model_offset + 0] = 'N';
+            payload[model_offset + 1] = 'O';
+            payload[model_offset + 2] = 'P';
+            payload[model_offset + 3] = 'E';
+            write_file(bad_payload_file, payload);
+        }
+
+        std::filesystem::create_directories(dir / "out_bad_header");
+        int bad_error = 0;
+        ZdDisc *bad_disc = zd_open(bad_disc_dir.string().c_str(), &bad_error);
+        ZTEST_CHECK(bad_disc != nullptr);
+        if (bad_disc) {
+            x1::ConvertOptions bad_options;
+            bad_options.output_dir = (dir / "out_bad_header").string();
+            bad_options.skip_checks = true;
+            x1::ConvertReport bad_report;
+            ZTEST_CHECK_EQ(x1::convert_main_pack(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
+            ZTEST_CHECK(bad_report.error.find("reason=ARX decode failed: invalid header") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("prefix=4e 4f 50 45") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_packed=invalid") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_unpacked=invalid") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(model.size())) !=
+                        std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("expanded=failed") != std::string::npos);
+            zd_close(bad_disc);
+        }
+    }
+
     std::string verify_error;
     ZTEST_CHECK_EQ(verify_pack(report.pack_path, ConvertControl{}, verify_error), Z_OK);
     ZfsSystem *fs = zfs_create(1);
