@@ -843,3 +843,28 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Não tratar a CI como prova de tradução PT-BR completa nem de teste em jogo. Ela valida build Windows, testes sintéticos e os contratos auxiliares.
 - Estado Git na consolidação: HEAD `c663b48d132503fd22f1c0b0cc5dd58afb920963`; `work/ptbr-compat` = 116 commits à frente / 0 atrás de `main`. `main` e o upstream seguem inalterados.
 - Próximo bloco de trabalho: endurecer o adaptador para gravar o relatório mesmo quando nenhuma linha é codificável, deixar padrão de saída explicitamente fora de `text/`, adicionar teste C++ explícito para tags hexadecimais com múltiplos bytes, então executar o fluxo com um dump e CSV-base reais antes de ampliar para as estruturas de menu/structs restantes.
+
+### 21/12/2026 — endurecimento do adaptador X1 e regressão de tags multibyte
+
+#### Implementação concluída
+- O mapeamento de destino foi conferido no código de exportação/importação do X1 e na documentação: família `main` → `text/menus.csv`; família `ov01` → `text/battle.csv`. O adaptador mantém apenas essas duas famílias nesta etapa.
+- O fluxo de tabelas de programa agora fixa a face `font1`. A face `font0` fica reservada para diálogos/eventos de cena e é recusada pelo adaptador MAIN/OV01. A conversão continua usando `ctl="c0"`, correspondente ao modo usado pelo dump do extractor.
+- O adaptador valida que o relatório de bridge seja um objeto e que `counts`, quando presente, seja outro objeto. As mensagens de codec agora descrevem genericamente um warning que exige revisão, sem classificar todo warning como perda de caracteres.
+- O relatório JSON é gravado antes da decisão de produzir o CSV. Mesmo quando zero linhas são codificáveis, ele é preservado com todas as recusas, o comando termina com código 1 e não cria um novo CSV.
+- O caminho padrão do relatório fica fora da árvore gerada do mod. `--report-out` também é validado e recusado quando aponta para dentro da árvore do mod ou coincide com os CSVs de entrada/saída.
+- Os testes Python do adaptador passaram a cobrir: face fixa em font1, saída padrão fora da árvore de mod, rejeição de caminho de relatório inseguro, e execução da CLI em que nenhuma linha é codificável mas o relatório ainda precisa ser produzido. A comparação de caminhos usa `os.path.samefile` para suportar aliases 8.3 do Windows.
+- `tests/test_text_forms.cpp` agora codifica a tag completa `{0c 80 80 80 50 54}` e confere que os seis bytes resultantes são exatamente `0c 80 80 80 50 54`. O teste foi adicionado à seleção de CTest no workflow Windows.
+- `docs/x1/translation-diagnostics.md` documenta o procedimento local: dump do extractor, relatórios MAIN/OV01, CSV-base de `zmod extract`, geração dos dois CSVs e validação posterior com `zmod diff`/ `zmod check`. Também instrui manter dump e relatórios locais, fora do mod e do Git.
+
+#### CI e estado Git
+- A GitHub Actions [#50895795975](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50895795975), para o commit de código `4bdceb456057392e15ce77b79a811935db589369`, terminou em **success**.
+- Passaram: 24 testes do bridge; 15 testes do adaptador; verificação do script PowerShell 5.1; Configure; Build completo Windows x86_64; CTest dos conversores sintéticos; criação do arquivo Windows e upload do artefato `zohar-windows-x86_64`.
+- O CTest executou 9 testes selecionados, com **0 falhas**. `test_text_forms` foi marcado `Skipped` porque os packs de dados convertidos do usuário não estavam presentes. O novo `check_codec()` é chamado no início de `main()`, antes da guarda que retorna o código 77 por falta desses dados; portanto a regressão de tag multibyte foi exercitada, mas o round-trip de todas as tabelas reais continua sem execução.
+- `test_zr_image_replace_default` também foi marcado `Skipped`; os outros testes selecionados passaram.
+- O job `release` ficou `skipped`: o artefato de CI foi guardado, mas **nenhuma GitHub Release pública foi criada**.
+- No momento desta consolidação, `work/ptbr-compat` está **127 commits à frente e 0 atrás** de `main`; a base de `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`. `main` do fork e o upstream não foram alterados.
+
+#### Limites que continuam explícitos
+- A CI usa relatórios e codecs sintéticos. O adaptador ainda não foi executado com um dump real do disco/patch local do usuário e com o `txcodec.py` real do extractor; `zmod diff`, `zmod check` e a confirmação dentro do jogo continuam pendentes para essa tradução.
+- O trabalho cobre agora um caminho técnico de importação para MAIN e OV01, não a tradução completa do Episode I. Outras overlays, textos de cenas, tabelas binárias, fontes/glyphs e imagens/texturas continuam sendo frentes separadas.
+- Próximo bloco: ampliar o mapeamento estrutural/verificável das famílias de texto restantes e das tabelas de dados do X1, sem fuzzy matching e sem declarar cobertura real com base apenas em contagens de IDs.
