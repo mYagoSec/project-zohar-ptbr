@@ -213,15 +213,15 @@ class ImportAdapterTests(unittest.TestCase):
             codec_path = root / "extractor" / "txcodec.py"
             codec_path.parent.mkdir(parents=True)
             codec_path.write_text(
-                "FIELD = 'field'\\n"
-                "BATTLE = 'battle'\\n"
-                "ASCII = 'ascii'\\n"
-                "FONT0 = 'font0'\\n"
-                "FONT1 = 'font1'\\n"
-                "def from_display(text, font=FIELD, ctl='c0', face=FONT1):\\n"
-                "    if text == 'UNENCODABLE':\\n"
-                "        raise ValueError('unsupported test glyph')\\n"
-                "    return text.encode('ascii'), []\\n",
+                "FIELD = 'field'\n"
+                "BATTLE = 'battle'\n"
+                "ASCII = 'ascii'\n"
+                "FONT0 = 'font0'\n"
+                "FONT1 = 'font1'\n"
+                "def from_display(text, font=FIELD, ctl='c0', face=FONT1):\n"
+                "    if text == 'UNENCODABLE':\n"
+                "        raise ValueError('unsupported test glyph')\n"
+                "    return text.encode('ascii'), []\n",
                 encoding="utf-8",
             )
             output = root / "PTBR-Mod" / "text" / "menus.csv"
