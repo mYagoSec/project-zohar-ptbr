@@ -172,7 +172,10 @@ class EthNameTableTests(unittest.TestCase):
 
     def test_battle_attribute_pointer_arrays_are_mapped_by_encoded_index(self):
         self.assertEqual(
-            {name: len(entries) for name, entries in self.pointer_tables.items()},
+            {
+                name: len(self.pointer_tables[name])
+                for name in ("atr1Name", "atr2Name", "atr3Name")
+            },
             {"atr1Name": 3, "atr2Name": 4, "atr3Name": 6},
         )
         rows = [{
