@@ -350,9 +350,10 @@ Seguir esta ordem. Não pular a validação inicial nem começar uma correção 
 2. Usar a mesma ISO/versão que anteriormente falhou, sem trocar várias variáveis ao mesmo tempo.
 3. Capturar o novo relatório completo para `data\char\citi\bar_m.xtx`.
 4. Comparar `stored`, `header_packed`, `header_unpacked`, `directory_unpacked`, `expanded` e o motivo ARX.
-5. Classificar o caso com evidência: erro de cabeçalho, código inválido, truncamento, tamanho de diretório divergente ou outro cenário demonstrado.
-6. Só então escrever uma regra de compatibilidade específica, com testes de regressão para o caso real reproduzível.
-7. Não remover a verificação geral de tamanho e não aceitar stream inválido globalmente.
+5. Classificar o caso com evidência: erro de cabeçalho, código inválido, truncamento, tamanho de diretório divergente ou outro cenário demonstrado. Para cabeçalho inválido, registrar também os primeiros 16 bytes do payload e confirmar os campos de cabeçalho exigidos.
+6. Comparar os bytes reais do arquivo com a flag compactada e o tamanho expandido registrado no diretório; investigar se o patch modificou o conteúdo, o formato de compressão ou apenas os metadados.
+7. Só então escrever uma regra de compatibilidade específica, com testes de regressão para o caso real reproduzível.
+8. Não remover a verificação geral de tamanho e não aceitar stream inválido globalmente.
 
 ### Bloco C — conversão principal e render pack do Episode I
 
@@ -512,3 +513,14 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Preparado manifesto de uso local do RecompLauncher e inclusão no pacote.
 - Corrigido o workflow manual para build/teste/artefato sem Release pública por padrão.
 - **Não houve execução de Actions nem build confirmado nesta sessão.** Próximo passo: disparar o workflow Windows e corrigir qualquer falha real antes de testar a ISO.
+
+
+### 21/12/2026 — diagnóstico real da primeira ISO Windows e instrumentação do cabeçalho ARX
+
+- O usuário executou o pacote Windows gerado pela CI #50739079008 com `Xenosaga Episode I - Der Wille zur Macht (USA).iso`.
+- A ISO foi identificada como Episode I, disco 1, programa `SLUS-20469`, mas como dados não catalogados (`untested`). O executável e os três hashes dos diretórios diferem dos conjuntos SLUS-20469 e Undub v1.0b conhecidos. Isso confirma que a imagem não corresponde byte a byte a essas variantes; não identifica, por si só, qual patch ou alteração foi aplicado.
+- A conversão avançou até 14% (6.571 de 9.188 arquivos) e falhou em `data\\char\\citi\\bar_m.xtx` com: `reason=ARX decode failed: invalid header, stored=123708, header_packed=invalid, header_unpacked=invalid, directory_unpacked=131152, expanded=failed`.
+- O arquivo tem muito mais que os 136 bytes mínimos de cabeçalho. Portanto, o caso não é explicado por tamanho insuficiente para um cabeçalho ARX: a assinatura `ARX\\0` ou o quarto word obrigatório igual a zero não passou na validação. O diretório marcou o arquivo como compactado (flag `0x40`), motivo pelo qual o conversor chamou o ARX.
+- O erro ocorre na conversão do main pack, antes da etapa de parsing/twins XTX. Ainda não se deve atribuir o problema ao parser de texturas nem assumir que o arquivo possa ser tratado como não compactado.
+- Adicionada instrumentação no conversor X1 para mostrar os primeiros 16 bytes do payload em falhas de arquivo compactado. Adicionado teste sintético que verifica a classificação `invalid header` e a representação hexadecimal do prefixo. **Essas alterações foram escritas, mas ainda precisam de build/CTest Windows e de nova execução pelo usuário; não declarar aprovadas antes desses resultados.**
+- Próximo passo: executar a CI manual somente Windows x86_64, disponibilizar o novo pacote e repetir a conversão da mesma ISO. Usar o novo campo `prefix=` para distinguir a assinatura presente e decidir a correção específica sem afrouxar a validação ARX.
