@@ -346,15 +346,13 @@ Seguir esta ordem. Não pular a validação inicial nem começar uma correção 
 
 ### Bloco B — obter diagnóstico real de Episode I
 
-1. Quando existir build Windows válido, disponibilizar o artefato do workflow para o usuário testar.
+1. Gerar a próxima build somente Windows x86_64 e confirmar que a nova instrumentação e os testes sintéticos passam em CI.
 2. Usar a mesma ISO/versão que anteriormente falhou, sem trocar várias variáveis ao mesmo tempo.
-3. Capturar o novo relatório completo para `data\char\citi\bar_m.xtx`.
-4. Comparar `stored`, `header_packed`, `header_unpacked`, `directory_unpacked`, `expanded` e o motivo ARX.
-5. Classificar o caso com evidência: erro de cabeçalho, código inválido, truncamento, tamanho de diretório divergente ou outro cenário demonstrado. Para cabeçalho inválido, registrar também os primeiros 16 bytes do payload e confirmar os campos de cabeçalho exigidos.
-6. Comparar os bytes reais do arquivo com a flag compactada e o tamanho expandido registrado no diretório; investigar se o patch modificou o conteúdo, o formato de compressão ou apenas os metadados.
-7. Só então escrever uma regra de compatibilidade específica, com testes de regressão para o caso real reproduzível.
-8. Não remover a verificação geral de tamanho e não aceitar stream inválido globalmente.
-
+3. Capturar o relatório completo da conversão. Se o arquivo não passar pela verificação de assinatura/flags ARX do jogo, esperar uma nota de fallback para bytes armazenados, não uma falha de conversão.
+4. Confirmar se o `main.zpk` termina e passa em `zconv verify`. Se falhar mais adiante, registrar o caminho, o estágio e a mensagem exata.
+5. Se o main pack passar e o erro ocorrer no render pack, investigar o conteúdo XTX real e comparar o tamanho interno do XTX com o tamanho armazenado; não confundir essa etapa com a descompressão ARX.
+6. Para um payload que passa pela verificação de ARX usada pelo jogo, continuar exigindo cabeçalho completo, stream decodificável e igualdade entre tamanho expandido e tamanho do diretório.
+7. Não remover limites de tamanho, não aceitar códigos ARX inválidos e não contornar erros de parsing XTX. O fallback sem ARX só é permitido quando a verificação original do jogo também o trataria como bytes crus.
 ### Bloco C — conversão principal e render pack do Episode I
 
 1. Verificar que o `main.zpk` é criado e passa na verificação.
@@ -524,3 +522,15 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - O erro ocorre na conversão do main pack, antes da etapa de parsing/twins XTX. Ainda não se deve atribuir o problema ao parser de texturas nem assumir que o arquivo possa ser tratado como não compactado.
 - Adicionada instrumentação no conversor X1 para mostrar os primeiros 16 bytes do payload em falhas de arquivo compactado. Adicionado teste sintético que verifica a classificação `invalid header` e a representação hexadecimal do prefixo. **Essas alterações foram escritas, mas ainda precisam de build/CTest Windows e de nova execução pelo usuário; não declarar aprovadas antes desses resultados.**
 - Próximo passo: executar a CI manual somente Windows x86_64, disponibilizar o novo pacote e repetir a conversão da mesma ISO. Usar o novo campo `prefix=` para distinguir a assinatura presente e decidir a correção específica sem afrouxar a validação ARX.
+
+
+### 21/12/2026 — regra de fallback ARX confirmada no leitor original e implementada para Episode I
+
+- A investigação foi ampliada ao código descompilado do próprio Episode I, em `OpokXeno/xsg-i-decomp`, commit `5c0dc1cc877a11e797464171b2ce85fbcf2f174d`. Em `src/main/xgl_cd.c`, a função `extract()` chama `xglArxExtract` somente quando o primeiro word tem a assinatura ARX e o quarto word é zero. Quando essa condição não é satisfeita, ela copia os bytes armazenados sem descompactar, mesmo se o registro do diretório tiver a flag `0x40`. `src/main/xgl_timer0.c` confirma a mesma condição no início do descompactador. Essa é evidência direta do comportamento do jogo, não uma suposição baseada apenas em ferramentas externas.
+- A conversão do Episode I agora espelha a condição com a nova função `zgc::arx_header_matches_game`. Se o registro diz packed, mas o payload falha na verificação de assinatura/flags do runtime, o conversor guarda exatamente os bytes armazenados (comprimento `stored_size`) e adiciona uma nota com tamanho, tamanho expandido declarado e os 16 primeiros bytes em hexadecimal.
+- Se o payload passa pela verificação de assinatura/flags do jogo, o caminho não foi relaxado: `arx_expand` ainda exige o cabeçalho ARX completo, mantém o limite de 64 MiB, recusa stream truncado/código inválido e exige que o resultado tenha o tamanho declarado no diretório.
+- O teste sintético principal agora inclui `data\\char\\citi\\bar_m.xtx`: XTX cru de 16 bytes, marcado como packed e com tamanho expandido antigo de 6.000 bytes. O teste espera preservação byte a byte do conteúdo cru no `main.zpk`, uma nota de fallback e que ele não conte como arquivo expandido. Um segundo caso reduz o tamanho armazenado de um ARX válido para 16 bytes e espera erro de cabeçalho truncado, para garantir que o fallback não esconda ARX incompleto. Os testes ARX de size mismatch e prefixo inválido permanecem.
+- Atualizado `docs/x1/conversion.md` e o comentário de `ConvertReport.notes` com a regra confirmada e a distinção entre fallback cru e erro de ARX malformado.
+- Commits de código/documentação desta etapa: `a08da001c16ca6986665bcf5ea86b350b34d61e8` (API da regra do runtime), `0a5ce3f92a66cb5809810258833d0d8d5033ada4` (implementação ARX), `b15925ca89a9d056819c15070665244e75461fba` (fallback no conversor X1), `78783e819ff4d5720290eddf86a5fcfbca60f749` (testes), `a978b12a6aa71532cf4991c19f4b12fef3ba266c` (documentação) e `500d59b72d0c4fad6bffbce84d362f4ef9aff389` (comentário do relatório).
+- **Validação ainda pendente:** os arquivos foram atualizados na branch, mas nenhum build/teste foi executado depois dessas alterações. A próxima execução manual deve ser somente `windows-x86_64`, com `publish=false`; a etapa de Actions não pode ser declarada aprovada até o log confirmar build e CTest. Depois, repetir a mesma ISO original do teste e observar se o fallback permite continuar além de 14%.
+- Próxima tarefa: validar a nova revisão no Windows Actions; se passar, entregar o artefato ao usuário e coletar o resultado da conversão e qualquer falha subsequente no render pack.
