@@ -56,6 +56,13 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Test X1 overlay-to-table mapping
+        run: python tools/translation/test_x1_ovl_table_bridge.py
+
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
         shell: powershell

@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Correlate Episode I OV01 strings with Project Zohar text-table keys.
+
+The input is the JSON row dump produced by Godsibb's Xenosaga I extractor:
+    python txfam_ovl.py dump --iso YOUR_LOCAL_DISC.iso --out rows.json
+
+This tool is deliberately report-only. It reads that local JSON and the checked-in
+Zohar source/table definitions, then writes a local JSON mapping report. It does not
+read or modify an ISO, create a mod, or write extracted game text into this repository.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE_C = ROOT / "games" / "x1" / "src" / "ov01" / "data_eth_name_get.c"
+TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov01.en.txt"
+
+ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
+CELL_ID = re.compile(r"X1_TEXT_CELL\s*\(\s*(X1_TEXT_OV01_[A-Z0-9_]+)\s*\)")
+KEY_LINE = re.compile(r"^([a-z][a-z0-9_]*)\s+", re.IGNORECASE)
+FIELDS = ("name", "description", "initial")
+ORDER_STRIDE = 0x100000
+
+
+def _matching_brace(text: str, start: int) -> int:
+    """Return the matching } for a {, ignoring comments and quoted literals."""
+    if start >= len(text) or text[start] != "{":
+        raise ValueError("expected an opening brace")
+    depth = 0
+    quote: Optional[str] = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    i = start
+    while i < len(text):
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < len(text) else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise ValueError("unclosed initializer brace")
+
+
+def _split_top_level(text: str, separator: str = ",") -> List[str]:
+    """Split at separators outside braces, parentheses, brackets, comments and quotes."""
+    parts: List[str] = []
+    start = 0
+    braces = parens = brackets = 0
+    quote: Optional[str] = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < len(text) else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch in ("'", '"'):
+            quote = ch
+        elif ch == "{":
+            braces += 1
+        elif ch == "}":
+            braces -= 1
+        elif ch == "(":
+            parens += 1
+        elif ch == ")":
+            parens -= 1
+        elif ch == "[":
+            brackets += 1
+        elif ch == "]":
+            brackets -= 1
+        elif ch == separator and braces == 0 and parens == 0 and brackets == 0:
+            parts.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    parts.append(text[start:].strip())
+    return [part for part in parts if part]
+
+
+def _cell_key(expression: str) -> Optional[str]:
+    """Convert one Zohar X1_TEXT_CELL enum expression into its text-table key."""
+    match = CELL_ID.search(expression)
+    if not match:
+        return None
+    return match.group(1)[len("X1_TEXT_OV01_"):].lower()
+
+
+def parse_ethname_tables(source: str) -> Dict[str, List[Dict[str, Optional[str]]]]:
+    """Read each static EthName array as ordered name/description/initial cells."""
+    tables: Dict[str, List[Dict[str, Optional[str]]]] = {}
+    for declaration in ARRAY_DECL.finditer(source):
+        table_name = declaration.group(1)
+        declared_count = int(declaration.group(2))
+        open_at = declaration.end() - 1
+        close_at = _matching_brace(source, open_at)
+        body = source[open_at + 1:close_at]
+        records = _split_top_level(body)
+        if len(records) != declared_count:
+            raise ValueError(
+                f"{table_name}: declaration has {declared_count} records but parsed {len(records)}"
+            )
+
+        parsed: List[Dict[str, Optional[str]]] = []
+        for index, record in enumerate(records):
+            if not record.startswith("{"):
+                raise ValueError(f"{table_name}[{index}]: expected a record initializer")
+            record_end = _matching_brace(record, 0)
+            top_fields = _split_top_level(record[1:record_end])
+            if len(top_fields) != 2:
+                raise ValueError(f"{table_name}[{index}]: expected name and help fields")
+            help_expr = top_fields[1].strip()
+            help_fields: List[str] = []
+            if help_expr.startswith("{"):
+                help_end = _matching_brace(help_expr, 0)
+                help_fields = _split_top_level(help_expr[1:help_end])
+            if len(help_fields) > 2:
+                raise ValueError(f"{table_name}[{index}]: unexpected help-field count")
+            values = {
+                "name": _cell_key(top_fields[0]),
+                "description": _cell_key(help_fields[0]) if help_fields else None,
+                "initial": _cell_key(help_fields[1]) if len(help_fields) > 1 else None,
+            }
+            parsed.append(values)
+        tables[table_name] = parsed
+    if not tables:
+        raise ValueError("no static EthName tables found in the source")
+    return tables
+
+
+def parse_ov01_keys(text_table: str) -> Set[str]:
+    keys: Set[str] = set()
+    for line in text_table.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        match = KEY_LINE.match(stripped)
+        if match:
+            keys.add(match.group(1))
+    return keys
+
+
+def _row_index(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError("order is boolean, not an integer")
+    if isinstance(value, int):
+        encoded = value
+    elif isinstance(value, float) and value.is_integer():
+        encoded = int(value)
+    elif isinstance(value, str):
+        encoded = int(value, 0)
+    else:
+        raise ValueError("order is missing or not an integer")
+    if encoded < 0:
+        raise ValueError("order is negative")
+    return encoded // ORDER_STRIDE
+
+
+def _row_fields(context: Any) -> List[str]:
+    if not isinstance(context, str):
+        return []
+    parts = [part.strip() for part in context.split(";")]
+    if len(parts) < 2:
+        return []
+    # txfam_ovl writes the owner first and the record fields second.
+    return [field for field in parts[1].split("/") if field in FIELDS]
+
+
+def build_report(
+    rows: Sequence[Dict[str, Any]],
+    tables: Dict[str, List[Dict[str, Optional[str]]]],
+    valid_keys: Set[str],
+) -> Dict[str, Any]:
+    mapped: List[Dict[str, Any]] = []
+    unmapped: List[Dict[str, Any]] = []
+    considered = 0
+
+    for row in rows:
+        group = row.get("grp")
+        if not isinstance(group, str) or not group.startswith("OV01 "):
+            continue
+        owner = group[5:].strip()
+        if owner not in tables:
+            continue
+        considered += 1
+        source_id = row.get("id") if isinstance(row.get("id"), str) else ""
+        source_text = row.get("src") if isinstance(row.get("src"), str) else ""
+        base = {
+            "source_id": source_id,
+            "source_text": source_text,
+            "owner_table": owner,
+            "hide": row.get("hide"),
+            "lock": row.get("lock"),
+            "font": row.get("font"),
+        }
+
+        try:
+            index = _row_index(row.get("ord"))
+        except (TypeError, ValueError) as exc:
+            unmapped.append({**base, "status": "unmapped", "reason": str(exc)})
+            continue
+        if not source_id.startswith("ovl:OV01.OVL:"):
+            unmapped.append({**base, "record_index": index, "status": "unmapped",
+                             "reason": "row id does not identify OV01.OVL"})
+            continue
+        if index >= len(tables[owner]):
+            unmapped.append({**base, "record_index": index, "status": "unmapped",
+                             "reason": "record index is outside the source table"})
+            continue
+
+        fields = _row_fields(row.get("ctx"))
+        if not fields:
+            unmapped.append({**base, "record_index": index, "status": "unmapped",
+                             "reason": "txfam_ovl context has no recognized record field"})
+            continue
+
+        candidates = sorted({
+            tables[owner][index][field]
+            for field in fields
+            if tables[owner][index].get(field)
+        })
+        if not candidates:
+            unmapped.append({**base, "record_index": index, "fields": fields,
+                             "status": "unmapped",
+                             "reason": "the source C cell is not backed by an X1_TEXT_CELL key"})
+            continue
+        if len(candidates) != 1:
+            unmapped.append({**base, "record_index": index, "fields": fields,
+                             "candidate_keys": candidates, "status": "ambiguous",
+                             "reason": "the reported fields point to different Zohar keys"})
+            continue
+        key = candidates[0]
+        if key not in valid_keys:
+            unmapped.append({**base, "record_index": index, "fields": fields,
+                             "candidate_keys": candidates, "status": "unmapped",
+                             "reason": "the source key is absent from ov01.en.txt"})
+            continue
+
+        mapped.append({**base, "record_index": index, "fields": fields,
+                       "zohar_key": key, "status": "mapped"})
+
+    by_key: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    for entry in mapped:
+        by_key[entry["zohar_key"]].append(entry)
+
+    conflicts: Set[str] = set()
+    for key, entries in by_key.items():
+        values = {entry["source_text"] for entry in entries}
+        if len(values) > 1:
+            conflicts.add(key)
+
+    if conflicts:
+        still_mapped = []
+        for entry in mapped:
+            if entry["zohar_key"] in conflicts:
+                unmapped.append({
+                    **entry,
+                    "status": "conflict",
+                    "reason": "multiple OV01 strings resolve to this Zohar key with different text",
+                })
+            else:
+                still_mapped.append(entry)
+        mapped = still_mapped
+
+    return {
+        "schema": "zohar-x1-ovl-table-bridge-v1",
+        "input_format": "JessiGodsibb Xenosaga I txfam_ovl.dump rows.json",
+        "method": "OV01 symbol + record index + EthName field -> X1_TEXT_CELL key",
+        "counts": {
+            "input_rows": len(rows),
+            "matched_owner_rows": considered,
+            "mapped": len(mapped),
+            "unmapped_or_ambiguous": len(unmapped),
+            "key_conflicts": len(conflicts),
+            "ignored_non_table_rows": len(rows) - considered,
+        },
+        "mappings": mapped,
+        "unmapped": unmapped,
+        "notes": [
+            "This is a local correlation report, not an import-ready translation mod.",
+            "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
+            "Rows that report multiple fields are mapped only when all fields resolve to the same Zohar key.",
+            "The source text is copied only into the generated local report; do not commit that report.",
+        ],
+    }
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rows-json", required=True, type=Path,
+                        help="local rows.json created by txfam_ovl.py dump")
+    parser.add_argument("--out", required=True, type=Path,
+                        help="where to write the local mapping report JSON")
+    parser.add_argument("--source-c", type=Path, default=SOURCE_C,
+                        help="Zohar data_eth_name_get.c (default: this fork's source)")
+    parser.add_argument("--text-table", type=Path, default=TEXT_TABLE,
+                        help="Zohar ov01.en.txt (default: this fork's table)")
+    args = parser.parse_args(argv)
+
+    try:
+        raw_rows = json.loads(args.rows_json.read_text(encoding="utf-8-sig"))
+        if isinstance(raw_rows, dict):
+            raw_rows = raw_rows.get("rows")
+        if not isinstance(raw_rows, list) or not all(isinstance(r, dict) for r in raw_rows):
+            raise ValueError("rows-json must contain a JSON array of row objects")
+        source = args.source_c.read_text(encoding="utf-8-sig")
+        text_table = args.text_table.read_text(encoding="utf-8-sig")
+        tables = parse_ethname_tables(source)
+        valid_keys = parse_ov01_keys(text_table)
+        report = build_report(raw_rows, tables, valid_keys)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    counts = report["counts"]
+    print(
+        "OV01 bridge: "
+        f"{counts['mapped']} mapped, "
+        f"{counts['unmapped_or_ambiguous']} unresolved, "
+        f"{counts['key_conflicts']} key conflicts; "
+        f"report: {args.out}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

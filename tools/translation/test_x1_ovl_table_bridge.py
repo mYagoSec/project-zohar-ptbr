@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Tests for the local Xenosaga I OV01 table bridge."""
+from pathlib import Path
+import unittest
+
+import x1_ovl_table_bridge as bridge
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class EthNameTableTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (ROOT / "games/x1/src/ov01/data_eth_name_get.c").read_text(encoding="utf-8")
+        cls.table_text = (ROOT / "games/x1/text/ov01.en.txt").read_text(encoding="utf-8")
+        cls.tables = bridge.parse_ethname_tables(cls.source)
+        cls.valid_keys = bridge.parse_ov01_keys(cls.table_text)
+
+    def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
+        expected = {
+            "ethNameTbl": 79,
+            "itmNameTbl": 72,
+            "sklNameTbl": 67,
+            "accNameTbl": 180,
+            "wepNameTbl": 114,
+            "bltNameTbl": 178,
+            "nrmNameTbl": 44,
+            "spcNameTbl": 53,
+            "engNameTbl": 40,
+            "frmNameTbl": 40,
+        }
+        self.assertEqual({name: len(rows) for name, rows in self.tables.items()}, expected)
+
+    def test_every_project_text_cell_key_exists_in_ov01_table(self):
+        referenced = {
+            key
+            for records in self.tables.values()
+            for record in records.values()
+            for key in [record]
+            if key is not None
+        }
+        self.assertTrue(referenced)
+        self.assertTrue(referenced.issubset(self.valid_keys))
+        self.assertGreater(len(referenced), 1000)
+
+    def test_name_description_and_initial_map_by_index(self):
+        rows = [{
+            "id": "ovl:OV01.OVL:a3f7e8",
+            "grp": "OV01 ethNameTbl",
+            "ord": 0xF7E8,
+            "ctx": "ethNameTbl; name",
+            "src": "Medica PT",
+            "font": "field",
+        }, {
+            "id": "ovl:OV01.OVL:a3f7ec",
+            "grp": "OV01 ethNameTbl",
+            "ord": 0xF7E8,
+            "ctx": "ethNameTbl; description",
+            "src": "Descrição PT",
+            "font": "field",
+        }, {
+            "id": "ovl:OV01.OVL:a3f7f0",
+            "grp": "OV01 ethNameTbl",
+            "ord": 0xF7E8,
+            "ctx": "ethNameTbl; initial",
+            "src": "M",
+            "font": "field",
+        }]
+        report = bridge.build_report(rows, self.tables, self.valid_keys)
+        by_source = {item["source_id"]: item for item in report["mappings"]}
+        self.assertEqual(by_source[rows[0]["id"]]["zohar_key"], "eth_name_medica_text")
+        self.assertEqual(
+            by_source[rows[1]["id"]]["zohar_key"],
+            "eth_name_one_enemy_ally_hp_recovery_low_text",
+        )
+        self.assertEqual(by_source[rows[2]["id"]]["zohar_key"], "eth_name_m_text")
+        self.assertEqual(report["counts"]["mapped"], 3)
+
+    def test_multiple_fields_with_different_keys_are_not_guessed(self):
+        row = {
+            "id": "ovl:OV01.OVL:a3f7e8",
+            "grp": "OV01 ethNameTbl",
+            "ord": 0xF7E8,
+            "ctx": "ethNameTbl; name/description",
+            "src": "texto que não deve ser associado por adivinhação",
+        }
+        report = bridge.build_report([row], self.tables, self.valid_keys)
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"][0]["status"], "ambiguous")
+
+    def test_shared_key_with_conflicting_source_text_is_rejected(self):
+        rows = [{
+            "id": "ovl:OV01.OVL:a3f7e8",
+            "grp": "OV01 ethNameTbl",
+            "ord": 0xF7E8,
+            "ctx": "ethNameTbl; name",
+            "src": "Medica PT",
+        }, {
+            "id": "ovl:OV01.OVL:a3f7ec",
+            "grp": "OV01 ethNameTbl",
+            "ord": 0xF7E8,
+            "ctx": "ethNameTbl; name",
+            "src": "Outro texto",
+        }]
+        report = bridge.build_report(rows, self.tables, self.valid_keys)
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["counts"]["key_conflicts"], 1)
+        self.assertEqual({item["status"] for item in report["unmapped"]}, {"conflict"})
+
+    def test_non_target_rows_are_ignored_and_bad_indices_are_reported(self):
+        rows = [{
+            "id": "ovl:OV02.OVL:1234",
+            "grp": "OV02 OV02.OVL",
+            "ord": 0,
+            "ctx": "someOwner; name",
+            "src": "not an OV01 table row",
+        }, {
+            "id": "ovl:OV01.OVL:ffff",
+            "grp": "OV01 ethNameTbl",
+            "ord": 999 * bridge.ORDER_STRIDE,
+            "ctx": "ethNameTbl; name",
+            "src": "invalid index",
+        }]
+        report = bridge.build_report(rows, self.tables, self.valid_keys)
+        self.assertEqual(report["counts"]["ignored_non_table_rows"], 1)
+        self.assertEqual(report["counts"]["unmapped_or_ambiguous"], 1)
+        self.assertIn("outside", report["unmapped"][0]["reason"])
+
+
+if __name__ == "__main__":
+    unittest.main()
