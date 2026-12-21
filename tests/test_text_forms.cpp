@@ -227,6 +227,9 @@ void check_codec() {
         ZTEST_CHECK(back == c.bytes);
     }
     std::string bytes, error;
+    /* The X1 import adapter writes an entire field string as a raw-byte tag. */
+    ZTEST_CHECK(zgc::encode_game_text(plain, "{0c 80 80 80 50 54}", bytes, error));
+    ZTEST_CHECK(bytes == std::string("\x0c\x80\x80\x80PT", 6));
     ZTEST_CHECK(!zgc::encode_game_text(plain, "\xe2\x98\x83", bytes, error));
     ZTEST_CHECK(error.find("U+2603") != std::string::npos);
     ZTEST_CHECK(!zgc::encode_game_text(plain, "a } b", bytes, error));
