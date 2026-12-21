@@ -613,3 +613,20 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
   3. avaliar identificação por hash e memória para `rcheevos` nos três episódios;
   4. desenhar uma camada de shader CRT nativa que não dependa de hospedar o jogo no RetroArch.
 - Não afirmar que as lacunas foram corrigidas, que RetroAchievements já funciona no Zohar, ou que qualquer integração foi testada. Esta seção registra os relatos e a pesquisa inicial; não houve alteração de código nesta etapa.
+
+
+### 21/12/2026 — delimitação do escopo após o primeiro teste jogável
+
+- O usuário esclareceu o objetivo desta nova etapa: **prioridade exclusiva é aumentar a cobertura da tradução PT-BR no Project Zohar**, não adicionar recursos visuais ou integrar o frontend RetroArch.
+- O objetivo não é traduzir somente a indicação de START ou corrigir um prompt isolado. Esse exemplo foi apenas uma evidência de que algum conteúdo traduzido não está aparecendo. A meta é que **todo o conteúdo traduzido disponível para o jogo seja reconhecido e exibido**: diálogos, cutscenes, menus, textos de combate, nomes, descrições, fontes/glyphs, imagens, texturas e demais assets que a tradução brasileira altere.
+- A investigação deve identificar, por tipo de recurso e por exemplo reproduzível, se o conteúdo:
+  1. já existe na ISO modificada e foi preservado pelo conversor;
+  2. está presente no pack convertido mas não é lido pelo caminho atual do jogo;
+  3. depende das tabelas/mods do Zohar e ainda não foi portado para elas;
+  4. usa textura, fonte, imagem, dados de interface ou formato ainda não reconhecido/exportado pelo pipeline atual;
+  5. não pode ser alterado atualmente por limitação real do port e exige suporte novo.
+- Não presumir que todo texto faltante seja uma única falha. Diferenciar scripts/volumes de diálogo, tabelas do programa e batalha, tabelas de dados, fontes e imagens/texturas. Usar os mecanismos existentes de modding, text/data tables, dump/export de twins e substituição de PNG/DDS antes de criar caminhos alternativos.
+- **Não implementar** filtros CRT, shaders visuais, overlays, molduras ou efeitos de pós-processamento como parte deste escopo. **Não modificar, fazer fork ou adaptar RetroArch** para aceitar o executável nativo do Zohar. O usuário explicitamente não quer essas funcionalidades.
+- RetroAchievements pode permanecer anotado como possibilidade separada e opcional para o futuro, mas não deve consumir a prioridade de desenvolvimento antes da cobertura da tradução e não deve ser iniciado sem uma decisão posterior do usuário.
+- O usuário elogiou a execução e confirmou que o Episode I recompilado está rodando muito bem em seu PC, com parte da tradução PT-BR funcionando; sua experiência anterior no PCSX2 era inviável por desempenho. Preservar como evidência de sucesso do caminho nativo/recompilado. Não confundir o desempenho observado pelo usuário com uma validação geral de todos os PCs ou de toda a trilogia.
+- Diretriz de continuidade: todas as mudanças futuras devem melhorar a fidelidade e a completude da tradução PT-BR, preservando estabilidade e compatibilidade com o restante do Zohar.
