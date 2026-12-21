@@ -41,6 +41,10 @@ class EthNameTableTests(unittest.TestCase):
         )
         cls.main_address_map = cls.main_address_data["addresses"]
         cls.main_address_by_key = {key: address for address, key in cls.main_address_map.items()}
+        cls.ov11_source = (ROOT / "games/x1/src/ov11/cajino_get.c").read_text(encoding="utf-8")
+        cls.ov11_text_table = (ROOT / "games/x1/text/ov11.en.txt").read_text(encoding="utf-8")
+        cls.ov11_pointer_tables = bridge.parse_ov11_viewer_cells(cls.ov11_source)
+        cls.ov11_valid_keys = bridge.parse_ov01_keys(cls.ov11_text_table)
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
         expected = {
@@ -68,6 +72,41 @@ class EthNameTableTests(unittest.TestCase):
         self.assertTrue(referenced)
         self.assertTrue(referenced.issubset(self.valid_keys))
         self.assertGreater(len(referenced), 1000)
+
+    def test_ov11_gallery_registration_matches_the_exact_30_by_2_pointer_layout(self):
+        entries = self.ov11_pointer_tables["x1_ViewerText"]
+        self.assertEqual(len(entries), 60)
+        self.assertTrue(all(key is not None for key in entries))
+        self.assertEqual(entries[0], "viewer_text_shion_1")
+        self.assertEqual(entries[1], "viewer_text_image_illustration_by_kunihiko_tanaka")
+        self.assertEqual(entries[58], "viewer_text_shion_cg")
+        self.assertEqual(entries[59], "viewer_text_cg_image_of_kos_mos")
+        self.assertTrue(set(entries).issubset(self.ov11_valid_keys))
+
+    def test_ov11_gallery_rows_map_by_flattened_record_and_field_position(self):
+        rows = []
+        for index, source_text in ((0, "Shion PT"), (1, "Descrição PT"),
+                                   (58, "Shion CG PT"), (59, "KOS-MOS CG PT")):
+            address = 0x00A0BA20 + index * 4
+            rows.append({
+                "id": f"ovl:OV11.OVL:{address:x}",
+                "grp": "OV11 x1_ViewerText",
+                "ord": index * bridge.ORDER_STRIDE + (address & 0xFFFFF),
+                "ctx": "x1_ViewerText",
+                "src": source_text,
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov11_valid_keys, self.ov11_pointer_tables,
+            group_prefix="OV11 ", source_id_prefix="ovl:OV11.OVL:", family="ov11",
+        )
+        mapped = [item["zohar_key"] for item in report["mappings"]]
+        self.assertEqual(mapped, [
+            "viewer_text_shion_1", "viewer_text_image_illustration_by_kunihiko_tanaka",
+            "viewer_text_shion_cg", "viewer_text_cg_image_of_kos_mos",
+        ])
+        self.assertEqual(report["counts"]["mapped"], 4)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 4)
 
     def test_name_description_and_initial_map_by_index(self):
         rows = [{

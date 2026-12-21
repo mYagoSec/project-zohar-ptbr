@@ -103,6 +103,16 @@ class ImportAdapterTests(unittest.TestCase):
         self.assertEqual(summary["target_table"], "battle.csv")
         self.assertEqual(self.codec.calls[0][1], "battle")
 
+    def test_ov11_gallery_rows_target_casino_csv_with_the_program_font(self):
+        rpt = report([mapping("battle_key", "Galeria", "field")], family="ov11")
+        output, summary = adapter.prepare_rows(
+            rpt, self.rows, self.by_id, self.codec, family="ov11"
+        )
+        self.assertEqual(output[1]["text"], "{47 61 6c 65 72 69 61}")
+        self.assertEqual(summary["target_table"], "casino.csv")
+        self.assertEqual(summary["face_for_field_font"], "font1")
+        self.assertEqual(self.codec.calls[0], ("Galeria", "field", "c0", "font1"))
+
     def test_duplicate_mapping_is_deduplicated_when_bytes_match(self):
         rpt = report([
             mapping("main_key", "PT-BR", "field", "source:a"),

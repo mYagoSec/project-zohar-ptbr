@@ -51,11 +51,12 @@ The local bridge and font-aware adapter provide a controlled route for the two p
    python .\txfam_ovl.py dump --iso "D:\Games\Xenosaga.iso" --out "$env:TEMP\x1-rows.json"
    ```
 
-2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local:
+2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local. MAIN and OV01 are the initial import path; OV11 adds the gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout:
 
    ```powershell
    python .\tools\translation\x1_ovl_table_bridge.py --family main --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-main-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov01 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov01-map.json"
+   python .\tools\translation\x1_ovl_table_bridge.py --family ov11 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov11-map.json"
    ```
 
 3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For Episode I, the relevant files are `text/menus.csv` and `text/battle.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
@@ -69,6 +70,7 @@ The local bridge and font-aware adapter provide a controlled route for the two p
    ```powershell
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-main-map.json" --base-csv "C:\Work\x1-base\text\menus.csv" --out-csv "C:\Work\PTBR-Mod\text\menus.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov01-map.json" --base-csv "C:\Work\x1-base\text\battle.csv" --out-csv "C:\Work\PTBR-Mod\text\battle.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
+   python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov11-map.json" --base-csv "C:\Work\x1-base\text\casino.csv" --out-csv "C:\Work\PTBR-Mod\text\casino.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
    ```
 
    The mapping is deliberate: MAIN feeds `menus.csv`; OV01 feeds `battle.csv`. The executable's program tables use field face `font1`; OV01 rows may additionally use the dedicated `battle` grid or the ASCII tag font. The extractor decodes these rows with control mode `c0`, which the adapter also uses. `font0` is the scene/event-dialogue face and is not a valid choice for these program tables.
@@ -78,3 +80,8 @@ The adapter preserves the base CSV's IDs, contexts and original texts, and repla
 Review every unresolved mapping and refusal. Hidden/locked rows and codec warnings are refused unless the corresponding opt-in flags are explicitly passed; those flags are not a bulk "fix" and must only be used after the individual rows have been reviewed. Then run `zmod diff` and `zmod check` on the edited tree, and fix every rejected row before using the mod. `zmod check` remains the authority for Zohar IDs, placeholders/conversions, glyph support and fixed-size cells.
 
 Coverage is intentionally limited at this stage to MAIN and OV01. Other executable overlays, event-scene text, the remaining data tables, fonts/glyphs and translated images/textures require their own mapping/asset work. The current automated tests use synthetic bridge/codec fixtures and a C++ raw-byte-tag round trip; they do not prove that a real dump from the user's patched disc has been imported or displayed in-game.
+
+
+### Current overlay boundary
+
+The OV11 bridge currently maps only the 60 gallery caption cells explicitly registered in the x1_ViewerText[record].text[field] array. The 30-by-2 pointer layout is verified from the source declaration and registration list. The remaining casino table rows are not covered by this mapping. No other overlay family is enabled by the bridge yet.

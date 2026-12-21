@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 FAMILY_TABLE = {
     "main": "menus.csv",
     "ov01": "battle.csv",
+    "ov11": "casino.csv",
 }
 SUPPORTED_FONTS = {"field", "battle", "ascii"}
 PROGRAM_FACE = "font1"
@@ -267,7 +268,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True, type=Path,
                         help="local JSON report from x1_ovl_table_bridge.py")
-    parser.add_argument("--family", choices=("main", "ov01"),
+    parser.add_argument("--family", choices=tuple(FAMILY_TABLE),
                         help="must match the family in the bridge report; inferred when omitted")
     parser.add_argument("--base-csv", required=True, type=Path,
                         help="the matching original CSV from zmod extract (menus.csv or battle.csv)")

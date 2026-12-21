@@ -39,6 +39,14 @@ MAIN_POINTER_SOURCES = (
     ROOT / "games" / "x1" / "src" / "main" / "game_pause_disp.c",
 )
 MAIN_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "main.en.txt"
+OV11_SOURCE = ROOT / "games" / "x1" / "src" / "ov11" / "cajino_get.c"
+OV11_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov11.en.txt"
+OV11_VIEWER_RECORDS = 30
+OV11_VIEWER_FIELDS = 2
+OV11_VIEWER_CELL = re.compile(
+    r"X1_TEXT_POINTER_CELL\s*\(\s*x1_ViewerText\s*\[\s*(\d+)\s*\]\s*\.\s*text"
+    r"\s*\[\s*(\d+)\s*\]\s*,\s*X1_TEXT_OV11_([A-Z0-9_]+)\s*\)"
+)
 
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
 POINTER_ARRAY_DECL = re.compile(
@@ -310,6 +318,32 @@ def parse_pointer_cell_files(paths: Sequence[Path], unit: str = "OV01") -> Dict[
     return tables
 
 
+def parse_ov11_viewer_cells(source: str) -> Dict[str, List[Optional[str]]]:
+    """Map the two registered pointer fields of each x1_ViewerText record by exact layout.
+
+    OV11 declares 30 eight-byte records. Each contains text[0] and text[1],
+    four-byte pointers in the original executable, so txfam_ovl reports slots 0..59.
+    Only explicit X1_TEXT_POINTER_CELL registrations are accepted.
+    """
+    entries: List[Optional[str]] = [None] * (OV11_VIEWER_RECORDS * OV11_VIEWER_FIELDS)
+    found = 0
+    for match in OV11_VIEWER_CELL.finditer(source):
+        record_index, field_index = int(match.group(1)), int(match.group(2))
+        key = match.group(3).lower()
+        if record_index >= OV11_VIEWER_RECORDS or field_index >= OV11_VIEWER_FIELDS:
+            raise ValueError(
+                f"x1_ViewerText[{record_index}].text[{field_index}]: outside recovered 30x2 layout"
+            )
+        slot = record_index * OV11_VIEWER_FIELDS + field_index
+        if entries[slot] is not None:
+            raise ValueError(f"x1_ViewerText pointer slot {slot}: duplicate registration")
+        entries[slot] = key
+        found += 1
+    if not found:
+        raise ValueError("no explicit x1_ViewerText text-cell registrations found")
+    return {"x1_ViewerText": entries}
+
+
 def parse_ov01_keys(text_table: str) -> Set[str]:
     keys: Set[str] = set()
     for line in text_table.splitlines():
@@ -576,8 +610,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="local rows.json created by txfam_ovl.py dump")
     parser.add_argument("--out", required=True, type=Path,
                         help="where to write the local mapping report JSON")
-    parser.add_argument("--family", choices=("ov01", "main"), default="ov01",
+    parser.add_argument("--family", choices=("ov01", "main", "ov11"), default="ov01",
                         help="executable family to correlate (default: OV01 overlay)")
+    parser.add_argument("--source-ov11-c", type=Path, default=OV11_SOURCE,
+                        help="OV11 cajino_get.c with registered gallery viewer cells")
+    parser.add_argument("--ov11-text-table", type=Path, default=OV11_TEXT_TABLE,
+                        help="Zohar ov11.en.txt (default: this fork table)")
     parser.add_argument("--source-c", type=Path, default=SOURCE_C,
                         help="Zohar data_eth_name_get.c (default: this fork's source)")
     parser.add_argument("--text-table", type=Path, default=TEXT_TABLE,
@@ -613,7 +651,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             pointer_tables.update(menu_pointer_tables)
             valid_keys = parse_ov01_keys(text_table)
             report = build_report(raw_rows, tables, valid_keys, pointer_tables, family="ov01")
-        else:
+        elif args.family == "main":
             main_source_paths = args.source_main_c or MAIN_POINTER_SOURCES
             main_text_table = args.main_text_table.read_text(encoding="utf-8-sig")
             address_data = json.loads(args.main_address_map.read_text(encoding="utf-8-sig"))
@@ -634,6 +672,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 raw_rows, {}, main_valid_keys, main_pointer_tables,
                 group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main",
                 address_map=main_address_map,
+            )
+        else:
+            ov11_source = args.source_ov11_c.read_text(encoding="utf-8-sig")
+            ov11_text_table = args.ov11_text_table.read_text(encoding="utf-8-sig")
+            ov11_pointer_tables = parse_ov11_viewer_cells(ov11_source)
+            ov11_valid_keys = parse_ov01_keys(ov11_text_table)
+            report = build_report(
+                raw_rows, {}, ov11_valid_keys, ov11_pointer_tables,
+                group_prefix="OV11 ", source_id_prefix="ovl:OV11.OVL:", family="ov11",
             )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
