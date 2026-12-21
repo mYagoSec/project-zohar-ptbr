@@ -298,11 +298,6 @@ def build_report(
             unmapped.append({**base, "record_index": index, "status": "unmapped",
                              "reason": "row id does not identify OV01.OVL"})
             continue
-        if index >= len(tables[owner]):
-            unmapped.append({**base, "record_index": index, "status": "unmapped",
-                             "reason": "record index is outside the source table"})
-            continue
-
         context = row.get("ctx")
         context_owner = context.split(";", 1)[0].strip() if isinstance(context, str) else ""
         if context_owner != owner:
