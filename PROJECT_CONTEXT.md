@@ -54,6 +54,10 @@ On `work/ptbr-compat`:
 
 The converter still rejects the failing file. No validation has been removed and no damaged data is silently accepted. The test has been added but still needs to be run in a build/CI environment.
 
+## Episode II converter note
+
+`games/x2/convert/x2_convert.cpp` also uses the shared ARX decoder and currently emits the same generic size-mismatch error. Its behavior is not identical to Episode I: the Episode II converter attempts expansion only when `zgc::arx_is_packed()` recognizes the payload, otherwise it stores the data as-is. Preserve that distinction when adding diagnostics or compatibility handling for Episode II.
+
 ## Investigation plan
 
 1. Run the test suite and build the Windows version from `work/ptbr-compat`.
