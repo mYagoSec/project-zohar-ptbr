@@ -99,7 +99,11 @@ try {
     $textSignalRows = 0
     $sceneRows = 0
     $sceneFiles = 0
-    $textSamples = New-Object System.Collections.Generic.List[string]
+    $sceneSignalRows = 0
+    $programRows = 0
+    $programSignalRows = 0
+    $sceneSamples = New-Object System.Collections.Generic.List[string]
+    $programSamples = New-Object System.Collections.Generic.List[string]
     $textSummary = New-Object System.Collections.Generic.List[string]
 
     foreach ($file in $textFiles) {
@@ -110,25 +114,39 @@ try {
             continue
         }
         $relative = $file.FullName.Substring($textRoot.Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+        $isScene = $relative -match '^(?i:scenes)[\\/]'
         $signals = 0
         foreach ($row in $rows) {
             $textRowCount++
-            if ($relative -match '^(?i:scenes)[\\/]') {
+            if ($isScene) {
                 $sceneRows++
+            } else {
+                $programRows++
             }
             $value = [string]$row.text
             if ($ptPattern.IsMatch($value)) {
                 $signals++
                 $textSignalRows++
-                if ($textSamples.Count -lt 12) {
-                    $sample = ($value -replace '\s+', ' ').Trim()
-                    if ($sample.Length -gt 115) { $sample = $sample.Substring(0, 112) + "..." }
-                    $textSamples.Add("$relative | $($row.id) | $sample")
+                $sample = ($value -replace '\s+', ' ').Trim()
+                if ($sample.Length -gt 115) { $sample = $sample.Substring(0, 112) + "..." }
+                if ($isScene) {
+                    $sceneSignalRows++
+                    if ($sceneSamples.Count -lt 6) {
+                        $sceneSamples.Add("$relative | $($row.id) | $sample")
+                    }
+                } else {
+                    $programSignalRows++
+                    if ($programSamples.Count -lt 12) {
+                        $programSamples.Add("$relative | $($row.id) | $sample")
+                    }
                 }
             }
         }
-        if ($relative -match '^(?i:scenes)[\\/]') { $sceneFiles++ }
-        $textSummary.Add(("{0}: {1} linhas; {2} com sinais de PT-BR" -f $relative, $rows.Count, $signals))
+        if ($isScene) {
+            $sceneFiles++
+        } else {
+            $textSummary.Add(("{0}: {1} linhas; {2} com sinais de PT-BR" -f $relative, $rows.Count, $signals))
+        }
     }
 
     $dataRowCount = 0
@@ -189,9 +207,9 @@ try {
         $infoArgs = @("info") + $commonArgs + @($gamePath)
         $info = @(& $resolvedZmod @infoArgs 2>&1)
         $code = $LASTEXITCODE
-        $first = ($info | ForEach-Object { "$_" } | Select-Object -First 1)
-        if ([string]::IsNullOrWhiteSpace($first)) { $first = "(sem saída)" }
-        $infoSummary.Add(("{0}: {1} [exit {2}]" -f $gamePath, $first, $code))
+        $details = (($info | ForEach-Object { "$_" } | Select-Object -First 5) -join " / ")
+        if ([string]::IsNullOrWhiteSpace($details)) { $details = "(sem saída)" }
+        $infoSummary.Add(("{0}: {1} [exit {2}]" -f $gamePath, $details, $code))
     }
 
     $runtimeSummary = "Não informado nesta execução."
@@ -217,19 +235,21 @@ try {
     $report.Add("Não foram exportados arquivos brutos do jogo, ISO, executáveis ou conteúdo completo de texturas.")
     $report.Add("")
     $report.Add("TEXTOS")
-    $report.Add(("Arquivos CSV: {0} | linhas: {1} | tabelas de cenas: {2} arquivos / {3} linhas" -f $textFiles.Count, $textRowCount, $sceneFiles, $sceneRows))
-    $report.Add(("Linhas com sinais heurísticos de português: {0}" -f $textSignalRows))
-    foreach ($line in ($textSummary | Select-Object -First 18)) { $report.Add("  " + $line) }
-    if ($textSummary.Count -gt 18) { $report.Add("  ... mais $($textSummary.Count - 18) tabelas") }
-    if ($textSamples.Count -gt 0) {
-        $report.Add("Exemplos encontrados:")
-        foreach ($line in $textSamples) { $report.Add("  " + $line) }
+    $report.Add(("Arquivos CSV: {0} | linhas totais: {1}" -f $textFiles.Count, $textRowCount))
+    $report.Add(("Diálogos/cenas: {0} arquivos / {1} linhas / {2} sinais PT-BR; tabelas do programa: {3} linhas / {4} sinais PT-BR" -f $sceneFiles, $sceneRows, $sceneSignalRows, $programRows, $programSignalRows))
+    foreach ($line in $textSummary) { $report.Add("  " + $line) }
+    if ($sceneSamples.Count -gt 0) {
+        $report.Add("Exemplos das cenas:")
+        foreach ($line in $sceneSamples) { $report.Add("  " + $line) }
+    }
+    if ($programSamples.Count -gt 0) {
+        $report.Add("Exemplos das tabelas de menus/batalha/sistema:")
+        foreach ($line in $programSamples) { $report.Add("  " + $line) }
     }
     $report.Add("")
     $report.Add("TABELAS DE DADOS")
     $report.Add(("Arquivos CSV: {0} | registros: {1} | registros com sinais heurísticos de português: {2}" -f $tableFiles.Count, $dataRowCount, $dataSignalRows))
-    foreach ($line in ($dataSummary | Select-Object -First 18)) { $report.Add("  " + $line) }
-    if ($dataSummary.Count -gt 18) { $report.Add("  ... mais $($dataSummary.Count - 18) tabelas") }
+    foreach ($line in $dataSummary) { $report.Add("  " + $line) }
     if ($dataSamples.Count -gt 0) {
         $report.Add("Exemplos encontrados:")
         foreach ($line in $dataSamples) { $report.Add("  " + $line) }
