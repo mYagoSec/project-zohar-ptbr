@@ -227,6 +227,47 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(progress_calls, 3);
     zd_close(disc);
 
+    /* A directory size that disagrees with the ARX header reports both sizes and the result. */
+    {
+        const std::filesystem::path bad_disc_dir = dir / "disc_bad";
+        const std::filesystem::path bad_directory_file = bad_disc_dir / "ARCHIVE.00";
+        std::filesystem::copy(dir / "disc", bad_disc_dir, std::filesystem::copy_options::recursive);
+        std::ifstream directory_input(bad_directory_file, std::ios::binary);
+        std::string directory_data((std::istreambuf_iterator<char>(directory_input)),
+                                   std::istreambuf_iterator<char>());
+        const size_t name_at = directory_data.find("pc01.chr");
+        ZTEST_CHECK(name_at != std::string::npos);
+        if (name_at != std::string::npos) {
+            /* A file record stores its name, then a 3-byte sector, 4-byte stored size and
+             * 3-byte unpacked size. Change only the latter; the ARX payload stays valid. */
+            const size_t unpacked_at = name_at + std::strlen("pc01.chr") + 3 + 4;
+            const uint32_t wrong_size = static_cast<uint32_t>(model.size() + 4);
+            for (size_t i = 0; i < 3; i++)
+                directory_data[unpacked_at + i] = static_cast<char>(wrong_size >> (8 * i));
+            write_file(bad_directory_file,
+                       std::vector<uint8_t>(directory_data.begin(), directory_data.end()));
+        }
+
+        std::filesystem::create_directories(dir / "out_bad");
+        int bad_error = 0;
+        ZdDisc *bad_disc = zd_open(bad_disc_dir.string().c_str(), &bad_error);
+        ZTEST_CHECK(bad_disc != nullptr);
+        if (bad_disc) {
+            x1::ConvertOptions bad_options;
+            bad_options.output_dir = (dir / "out_bad").string();
+            bad_options.skip_checks = true;
+            x1::ConvertReport bad_report;
+            ZTEST_CHECK_EQ(x1::convert_main_pack(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
+            ZTEST_CHECK(bad_report.error.find("reason=expanded size mismatch") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_unpacked=" + std::to_string(model.size())) !=
+                        std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(wrong_size)) !=
+                        std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("expanded=" + std::to_string(model.size())) != std::string::npos);
+            zd_close(bad_disc);
+        }
+    }
+
     std::string verify_error;
     ZTEST_CHECK_EQ(verify_pack(report.pack_path, ConvertControl{}, verify_error), Z_OK);
     ZfsSystem *fs = zfs_create(1);
