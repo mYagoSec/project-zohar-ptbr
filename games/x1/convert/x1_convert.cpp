@@ -306,41 +306,64 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
                 stored.resize(f.stored_size);
                 result = groups[g].read(f, 0, stored.data(), stored.size());
                 size_t past_end = 0;
+                bool keep_stored_raw = false;
                 if (result == Z_OK) {
-                    bool valid_arx_header = zgc::arx_is_packed(stored.data(), stored.size());
-                    uint32_t header_unpacked_size =
-                        valid_arx_header ? zgc::arx_expanded_size(stored.data()) : 0;
-                    uint32_t header_packed_size =
-                        valid_arx_header ? zgc::arx_packed_size(stored.data()) : 0;
-                    zgc::ArxError arx_failure = zgc::ArxError::None;
-                    bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end, &arx_failure);
-                    if (!expanded_ok || expanded.size() != f.unpacked_size) {
-                        report.error = "packed file does not expand to its directory size: " + f.path +
-                                       " (reason=" +
-                                       (expanded_ok ? std::string("expanded size mismatch")
-                                                    : std::string("ARX decode failed: ") + zgc::arx_error_name(arx_failure)) +
-                                       ", stored=" + std::to_string(f.stored_size) +
-                                       ", prefix=" + hex_prefix(stored.data(), stored.size()) +
-                                       ", header_packed=" +
-                                       (valid_arx_header ? std::to_string(header_packed_size) : std::string("invalid")) +
-                                       ", header_unpacked=" +
-                                       (valid_arx_header ? std::to_string(header_unpacked_size) : std::string("invalid")) +
-                                       ", directory_unpacked=" + std::to_string(f.unpacked_size) +
-                                       ", expanded=" + (expanded_ok ? std::to_string(expanded.size())
-                                                                  : std::string("failed"));
-                        if (expanded_ok && past_end)
-                            report.error += ", zero_words_read=" + std::to_string(past_end);
-                        report.error += ")";
-                        result = Z_ERROR_CORRUPT;
+                    /* Match xgl_cd.c:extract(). The directory's packed bit is not enough by
+                     * itself; the game expands only when the payload has ARX magic and zero
+                     * flags. Otherwise it copies the stored bytes as-is. */
+                    bool game_arx_header = zgc::arx_header_matches_game(stored.data(), stored.size());
+                    if (!game_arx_header) {
+                        keep_stored_raw = true;
+                        report.notes.push_back(
+                            f.path + ": directory marks file packed, but payload fails the game's ARX magic/flags test "
+                                     "(stored=" + std::to_string(f.stored_size) +
+                                     ", directory_unpacked=" + std::to_string(f.unpacked_size) +
+                                     ", prefix=" + hex_prefix(stored.data(), stored.size()) +
+                                     "); kept stored bytes unchanged");
+                    } else {
+                        uint32_t header_unpacked_size = zgc::arx_expanded_size(stored.data());
+                        uint32_t header_packed_size = zgc::arx_packed_size(stored.data());
+                        zgc::ArxError arx_failure = zgc::ArxError::None;
+                        bool expanded_ok =
+                            zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end, &arx_failure);
+                        if (!expanded_ok || expanded.size() != f.unpacked_size) {
+                            report.error = "packed file does not expand to its directory size: " + f.path +
+                                           " (reason=" +
+                                           (expanded_ok ? std::string("expanded size mismatch")
+                                                        : std::string("ARX decode failed: ") + zgc::arx_error_name(arx_failure)) +
+                                           ", stored=" + std::to_string(f.stored_size) +
+                                           ", prefix=" + hex_prefix(stored.data(), stored.size()) +
+                                           ", header_packed=" + std::to_string(header_packed_size) +
+                                           ", header_unpacked=" + std::to_string(header_unpacked_size) +
+                                           ", directory_unpacked=" + std::to_string(f.unpacked_size) +
+                                           ", expanded=" + (expanded_ok ? std::to_string(expanded.size())
+                                                                      : std::string("failed"));
+                            if (expanded_ok && past_end)
+                                report.error += ", zero_words_read=" + std::to_string(past_end);
+                            report.error += ")";
+                            result = Z_ERROR_CORRUPT;
+                        }
                     }
                 }
-                if (result == Z_OK && past_end)
-                    report.notes.push_back(f.path + ": the packed data end " + std::to_string(past_end * 4) +
-                                           " bytes early, expanded with zeros past the end");
-                if (result == Z_OK)
-                    result = zpk_writer_add(writer, f.path.c_str(), expanded.data(), expanded.size(), 0, flags);
-                report.files_expanded++;
-                report.bytes_out += expanded.size();
+                if (result == Z_OK && keep_stored_raw) {
+                    /* The runtime treats this as the actual file contents, so preserve the
+                     * stored length instead of padding/truncating to the directory's old
+                     * expanded-size field. */
+                    result = zpk_writer_add(writer, f.path.c_str(), stored.data(), stored.size(), 0, flags);
+                    if (result == Z_OK)
+                        report.bytes_out += stored.size();
+                } else {
+                    if (result == Z_OK && past_end)
+                        report.notes.push_back(f.path + ": the packed data end " + std::to_string(past_end * 4) +
+                                               " bytes early, expanded with zeros past the end");
+                    if (result == Z_OK) {
+                        result = zpk_writer_add(writer, f.path.c_str(), expanded.data(), expanded.size(), 0, flags);
+                        if (result == Z_OK) {
+                            report.files_expanded++;
+                            report.bytes_out += expanded.size();
+                        }
+                    }
+                }
             } else {
                 /* Large files go through in pieces. */
                 result = zpk_writer_begin(writer, f.path.c_str(), 0, flags);
