@@ -85,8 +85,8 @@ Na verificação de **21/12/2026**:
 - O commit anterior relevante, `621647e8724b1f28a4fe2bc509e228e24e83d421`, corrige um problema em que as telas de Save/Load do Episode II e a verificação de dados do Episode I podiam ficar presas em “Checking save data”.
 - A release 0.4.1 inclui essa correção do Episode II. A release 0.4.0 trouxe melhorias amplas de desempenho, frame pacing, carregamento e outras áreas.
 - A branch `main` do nosso fork estava no mesmo commit upstream `edad942ec37448c0740d9e282a8aaea24f88583e`.
-- Nossa branch `work/ptbr-compat` estava **41 commits à frente e 0 atrás** de `main`, sem divergência pendente nessa comparação.
-- O último commit da branch de trabalho no momento desta atualização era `317df0f73385892fbdab03e14d2cc8f260a5de41`.
+- Nossa branch `work/ptbr-compat` estava **44 commits à frente e 0 atrás** de `main`, sem divergência pendente nessa comparação, após os commits de documentação desta sessão.
+- O último commit de implementação antes do bloco de documentação era `317df0f73385892fbdab03e14d2cc8f260a5de41`. Os commits seguintes documentaram o projeto e substituíram o antigo `PROJECT_CONTEXT.md` por um redirecionamento para este handoff.
 
 Isso é um registro histórico, não uma afirmação permanente. Refaça a verificação upstream em cada nova sessão.
 
@@ -467,6 +467,11 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 ---
 
 ## 11. Registro de sessão
+
+### 21/12/2026 — documentação permanente de continuidade
+
+- Criado este `PROJECT_HANDOFF.md` como documento principal de continuidade, com a finalidade do projeto para o usuário, objetivos finais, decisões, regras de branch, histórico técnico, situação dos testes, sequência de trabalho e prompt reutilizável para novos chats.
+- O antigo `PROJECT_CONTEXT.md` foi transformado em um redirecionamento para este arquivo, evitando que as notas anteriores e agora desatualizadas sejam tratadas como instruções atuais.
 
 ### 21/12/2026 — primeira etapa de diagnóstico e preparação
 
