@@ -258,7 +258,7 @@ Na branch de trabalho, o workflow foi adaptado para este fork pessoal e ficou re
 - existe o input `publish`, cujo padrão é `false`; uma GitHub Release só pode ser publicada por uma execução manual com `publish=true` e uma `tag` informada;
 - o artefato do Actions é separado de uma GitHub Release.
 
-A compilação usa o preset `release`. Não executar builds, testes ou pacotes de Linux/macOS neste fork.
+A compilação usa o preset `release`. Não executar builds, testes ou pacotes de Linux/macOS neste fork. **Nota de validação:** a CI #50739079008 foi executada antes do endurecimento final do workflow; ela validou com sucesso a build Windows e os testes, mas a versão mais restrita do YAML (somente `workflow_dispatch`, matriz Windows fixa e sem gatilho push/tag) ainda não recebeu uma segunda execução manual.
 
 ---
 
