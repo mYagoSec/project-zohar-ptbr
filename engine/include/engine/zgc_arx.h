@@ -9,18 +9,33 @@
 
 namespace zgc {
 
+/* Why ARX expansion failed. */
+enum class ArxError {
+    None,
+    InvalidHeader,
+    ExpandedSizeTooLarge,
+    InvalidCode,
+    TruncatedStream,
+};
+
+/* A stable, human-readable short name for an ARX error. */
+const char *arx_error_name(ArxError error);
+
 /* True when the data starts with the header of a packed file. */
 bool arx_is_packed(const uint8_t *data, size_t size);
 /* The size the data expands to, from its header. */
 uint32_t arx_expanded_size(const uint8_t *data);
-/* Expands a packed file. Returns false when the stream is damaged or ends early.
+/* Expands a packed file. Returns false when the header or stream is invalid.
  *
  * With past_end given, a stream that ends early by at most one sector (512 words) reads zero
  * words past the end of the data, and *past_end gets how many it read (0 for a whole stream).
  * The console's decoder read on past the end of the file into whatever its buffer held; a disc
  * rebuilt by other tools can hold a packed file cut short by a few bytes, which then decodes
- * the same way with the zeros that pad its last sector. */
-bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out, size_t *past_end = nullptr);
+ * the same way with the zeros that pad its last sector.
+ *
+ * failure, when given, identifies why expansion failed; it is ArxError::None on success. */
+bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out, size_t *past_end = nullptr,
+                ArxError *failure = nullptr);
 /* Packs data by the same rules as the original files, for tests and tools. */
 std::vector<uint8_t> arx_pack(const uint8_t *input, size_t size);
 
