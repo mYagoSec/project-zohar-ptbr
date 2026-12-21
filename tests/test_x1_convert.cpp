@@ -77,12 +77,14 @@ int main(int argc, char **argv) {
         std::vector<uint8_t> packed = zgc::arx_pack(plain.data(), plain.size());
         ZTEST_CHECK(zgc::arx_is_packed(packed.data(), packed.size()));
         ZTEST_CHECK_EQ(zgc::arx_expanded_size(packed.data()), plain.size());
+        ZTEST_CHECK_EQ(zgc::arx_packed_size(packed.data()), packed.size());
         ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded));
         ZTEST_CHECK(expanded == plain);
         /* A size that is not a multiple of four, as some volumes on the disc have. */
         plain.resize(plain.size() - 2);
         packed = zgc::arx_pack(plain.data(), plain.size());
         ZTEST_CHECK_EQ(zgc::arx_expanded_size(packed.data()), plain.size());
+        ZTEST_CHECK_EQ(zgc::arx_packed_size(packed.data()), packed.size());
         ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded));
         ZTEST_CHECK(expanded == plain);
         if (words == 50000)
@@ -281,6 +283,8 @@ int main(int argc, char **argv) {
             x1::ConvertReport bad_report;
             ZTEST_CHECK_EQ(x1::convert_main_pack(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
             ZTEST_CHECK(bad_report.error.find("reason=expanded size mismatch") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_packed=" + std::to_string(model_packed.size())) !=
+                        std::string::npos);
             ZTEST_CHECK(bad_report.error.find("header_unpacked=" + std::to_string(model.size())) !=
                         std::string::npos);
             ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(wrong_size)) !=
