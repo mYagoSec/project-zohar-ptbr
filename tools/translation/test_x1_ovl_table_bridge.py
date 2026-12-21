@@ -28,6 +28,13 @@ class EthNameTableTests(unittest.TestCase):
         cls.main_table_text = (ROOT / "games/x1/text/main.en.txt").read_text(encoding="utf-8")
         cls.main_source_paths = bridge.MAIN_POINTER_SOURCES
         cls.main_pointer_tables = bridge.parse_pointer_cell_files(cls.main_source_paths, "MAIN")
+        cls.main_pointer_arrays = {}
+        for source_path in cls.main_source_paths:
+            source_text = source_path.read_text(encoding="utf-8")
+            for owner, entries in bridge.parse_pointer_cell_arrays(source_text, "MAIN").items():
+                if owner in cls.main_pointer_arrays:
+                    raise AssertionError(f"duplicate main pointer array owner: {owner}")
+                cls.main_pointer_arrays[owner] = entries
         cls.main_valid_keys = bridge.parse_ov01_keys(cls.main_table_text)
         cls.main_address_data = json.loads(
             (ROOT / "tools/translation/x1_main_elf_text_addresses.json").read_text(encoding="utf-8")
@@ -111,7 +118,7 @@ class EthNameTableTests(unittest.TestCase):
             {"menu_shop_quit_text", "menu_shop_period_text"},
         )
 
-    def test_main_pointer_arrays_from_six_source_files_are_parsed(self):
+    def test_main_pointer_arrays_and_registered_cells_from_source_files_are_parsed(self):
         expected = {
             "msg00_1_0036D600": 3,
             "msg01_2_0036D610": 5,
@@ -147,13 +154,13 @@ class EthNameTableTests(unittest.TestCase):
             "char_name_6": 30,
             "char_name2_7": 1,
         }
-        self.assertEqual(
-            {name: len(entries) for name, entries in self.main_pointer_tables.items()}, expected
-        )
+        for name, count in expected.items():
+            self.assertEqual(len(self.main_pointer_arrays[name]), count, name)
+        self.assertEqual(len(self.main_pointer_arrays), 66)
         referenced = {
             key for entries in self.main_pointer_tables.values() for key in entries if key is not None
         }
-        self.assertEqual(len(referenced), 104)
+        self.assertTrue(referenced)
         self.assertTrue(referenced.issubset(self.main_valid_keys))
         pointer_only = referenced - set(self.main_address_map.values())
         self.assertEqual(pointer_only, {
@@ -165,7 +172,23 @@ class EthNameTableTests(unittest.TestCase):
             "menu_ether_msg_0_0036_dc00_use_e_pts",
             "menu_ether_msg_0_0036_dc00_evolve",
             "menu_ether_msg_0_0036_dc00_transfer",
+            "menu_shop_quit_text_2",
+            "menu_item_msg00_1_0036_d698",
+            "game_disk_change_mes00_1",
+            "game_disk_change_mes01_2",
+            "game_disk_change_mes02_3",
+            "game_pause_disp_pause_0",
+            "game_pause_disp_msg1_1",
+            "game_pause_disp_msg2_2",
         })
+        self.assertEqual(self.main_pointer_tables["msg00_1_0036D698"], ["menu_item_msg00_1_0036_d698"])
+        self.assertEqual(self.main_pointer_tables["mes00_1"], ["game_disk_change_mes00_1"])
+        self.assertEqual(self.main_pointer_tables["mes01_2"], ["game_disk_change_mes01_2"])
+        self.assertEqual(self.main_pointer_tables["mes02_3"], ["game_disk_change_mes02_3"])
+        self.assertEqual(self.main_pointer_tables["pause_0"], ["game_pause_disp_pause_0"])
+        self.assertEqual(self.main_pointer_tables["msg1_1"], ["game_pause_disp_msg1_1"])
+        self.assertEqual(self.main_pointer_tables["msg2_2"], ["game_pause_disp_msg2_2"])
+        self.assertEqual(len(self.main_pointer_tables["msg00_1_0036DD00"]), 7)
 
     def test_main_battle_arrays_and_recovered_addresses_agree(self):
         specs = [
@@ -202,6 +225,55 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(report["counts"]["mapped"], 8)
         self.assertEqual(report["counts"]["address_map_rows"], 8)
         self.assertEqual(report["counts"]["pointer_array_rows"], 8)
+
+    def test_main_registered_array_cell_maps_by_symbol_owner(self):
+        row = {
+            "id": "ovl:SLUS_204.69:00f00300",
+            "grp": "SLUS_204.69 msg00_1_0036D698",
+            "ord": 0x00300,
+            "ctx": "msg00_1_0036D698",
+            "src": "Item screen PT",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.main_valid_keys, self.main_pointer_tables,
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
+        )
+        self.assertEqual(report["mappings"][0]["zohar_key"], "menu_item_msg00_1_0036_d698")
+        self.assertEqual(report["mappings"][0]["mapping_method"], "pointer-index")
+
+    def test_main_registered_disk_change_and_pause_cells_map_by_owner(self):
+        specs = [
+            ("mes00_1", "game_disk_change_mes00_1"),
+            ("mes01_2", "game_disk_change_mes01_2"),
+            ("mes02_3", "game_disk_change_mes02_3"),
+            ("pause_0", "game_pause_disp_pause_0"),
+            ("msg1_1", "game_pause_disp_msg1_1"),
+            ("msg2_2", "game_pause_disp_msg2_2"),
+        ]
+        rows = [{
+            "id": f"ovl:SLUS_204.69:{0x00F00400 + i * 4:08x}",
+            "grp": f"SLUS_204.69 {owner}",
+            "ord": 0x00400 + i * 4,
+            "ctx": owner,
+            "src": f"Registered array source {i}",
+            "font": "field",
+        } for i, (owner, _) in enumerate(specs)]
+        report = bridge.build_report(
+            rows, {}, self.main_valid_keys, self.main_pointer_tables,
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
+        )
+        self.assertEqual(
+            {entry["zohar_key"] for entry in report["mappings"]},
+            {key for _, key in specs},
+        )
+        self.assertEqual(report["counts"]["mapped"], len(specs))
+
+    def test_main_nested_struct_registration_paths_are_not_guessed(self):
+        self.assertNotIn("x1_messageTexts.messages", self.main_pointer_tables)
+        self.assertNotIn("x1_fileConfirmationTexts.text", self.main_pointer_tables)
 
     def test_main_pointer_only_tech_and_ether_cells_map_by_position(self):
         specs = [

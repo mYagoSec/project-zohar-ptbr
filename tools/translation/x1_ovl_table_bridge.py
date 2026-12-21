@@ -29,6 +29,14 @@ MAIN_POINTER_SOURCES = (
     ROOT / "games" / "x1" / "src" / "main" / "menu_skill.c",
     ROOT / "games" / "x1" / "src" / "main" / "menu_ether.c",
     ROOT / "games" / "x1" / "src" / "main" / "menu_1.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_agws_para_set.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_item.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_shop.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_system.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_top_command_check.c",
+    ROOT / "games" / "x1" / "src" / "main" / "file.c",
+    ROOT / "games" / "x1" / "src" / "main" / "game_disk_change.c",
+    ROOT / "games" / "x1" / "src" / "main" / "game_pause_disp.c",
 )
 MAIN_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "main.en.txt"
 
@@ -224,7 +232,10 @@ def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List
         elif extent in count_defines:
             declared_count = count_defines[extent]
         else:
-            raise ValueError(f"{table_name}: cannot resolve pointer-array size {extent!r}")
+            # A symbolic extent may be defined in an included header. Map only
+            # the explicitly initialized prefix; implicit trailing slots remain
+            # outside this table and cannot receive a key here.
+            declared_count = len(entries)
         if len(entries) != declared_count:
             raise ValueError(
                 f"{table_name}: declaration has {declared_count} entries but parsed {len(entries)}"
@@ -244,14 +255,57 @@ def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List
     return tables
 
 
+ARRAY_CELL_REG = re.compile(
+    r"X1_TEXT_ARRAY_CELL\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,\\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\\s*\\)"
+)
+POINTER_CELL_REG = re.compile(
+    r"X1_TEXT_POINTER_CELL\\s*\\(\\s*([A-Za-z_]\\w*)(?:\\s*\\[\\s*(\\d+)\\s*\\])?\\s*,"
+    r"\\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\\s*\\)"
+)
+
+
+def _merge_registered_cell(
+    tables: Dict[str, List[Optional[str]]], owner: str, index: int, key: str
+) -> None:
+    entries = tables.setdefault(owner, [])
+    while len(entries) <= index:
+        entries.append(None)
+    old_key = entries[index]
+    if old_key is not None and old_key != key:
+        raise ValueError(
+            f"{owner}[{index}]: initializer/registration keys conflict: {old_key} vs {key}"
+        )
+    entries[index] = key
+
+
+def parse_registered_text_cells(source: str, unit: str = "OV01") -> Dict[str, List[Optional[str]]]:
+    """Read simple identifier/array-index X1_TEXT_ARRAY_CELL and POINTER_CELL registrations."""
+    tables: Dict[str, List[Optional[str]]] = {}
+    for match in ARRAY_CELL_REG.finditer(source):
+        owner, found_unit, suffix = match.groups()
+        if found_unit == unit.upper():
+            _merge_registered_cell(tables, owner, 0, suffix.lower())
+    for match in POINTER_CELL_REG.finditer(source):
+        owner, raw_index, found_unit, suffix = match.groups()
+        if found_unit == unit.upper():
+            _merge_registered_cell(tables, owner, int(raw_index) if raw_index is not None else 0, suffix.lower())
+    return tables
+
+
 def parse_pointer_cell_files(paths: Sequence[Path], unit: str = "OV01") -> Dict[str, List[Optional[str]]]:
-    """Merge pointer-cell arrays from source files, refusing repeated symbol owners."""
+    """Merge array initializers and simple registered cells from source files."""
     tables: Dict[str, List[Optional[str]]] = {}
     for path in paths:
         source = Path(path).read_text(encoding="utf-8-sig")
-        for owner, entries in parse_pointer_cell_arrays(source, unit).items():
-            if owner in tables:
-                raise ValueError(f"{owner}: duplicate pointer owner across source files")
+        source_tables = parse_pointer_cell_arrays(source, unit)
+        registered = parse_registered_text_cells(source, unit)
+        for owner, entries in registered.items():
+            for index, key in enumerate(entries):
+                if key is not None:
+                    _merge_registered_cell(source_tables, owner, index, key)
+        for owner, entries in source_tables.items():
+            if owner in tables and tables[owner] != entries:
+                raise ValueError(f"{owner}: duplicate owner has conflicting cells across source files")
             tables[owner] = entries
     return tables
 
