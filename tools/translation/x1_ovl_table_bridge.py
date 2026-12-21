@@ -217,6 +217,23 @@ def _row_fields(context: Any) -> List[str]:
     return [field for field in parts[1].split("/") if field in FIELDS]
 
 
+def _other_table_owner(context: Any, primary: str, table_names: Set[str]) -> Optional[str]:
+    """Find a second table owner, or truncated owner metadata, in txfam_ovl context."""
+    if not isinstance(context, str):
+        return "missing owner context"
+    parts = [part.strip() for part in context.split(";")][2:]
+    for part in parts:
+        if not part.startswith("also ") or part.startswith("also in "):
+            continue
+        if "…" in part:
+            return "the extractor truncated additional owner names"
+        listed = [name.strip() for name in part[len("also "):].split(",")]
+        other_tables = sorted(name for name in listed if name in table_names and name != primary)
+        if other_tables:
+            return "the string is shared with another record table: " + ", ".join(other_tables)
+    return None
+
+
 def build_report(
     rows: Sequence[Dict[str, Any]],
     tables: Dict[str, List[Dict[str, Optional[str]]]],
@@ -264,6 +281,11 @@ def build_report(
         if context_owner != owner:
             unmapped.append({**base, "record_index": index, "status": "unmapped",
                              "reason": "group owner and context owner do not agree"})
+            continue
+        other_owner = _other_table_owner(context, owner, set(tables))
+        if other_owner:
+            unmapped.append({**base, "record_index": index, "status": "ambiguous",
+                             "reason": other_owner})
             continue
         fields = _row_fields(context)
         if not fields:
