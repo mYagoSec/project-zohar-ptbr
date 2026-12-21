@@ -107,12 +107,37 @@ uint32_t arx_expanded_size(const uint8_t *data) {
     return word_at(data, 1);
 }
 
-bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out, size_t *past_end) {
-    if (!arx_is_packed(data, size))
+const char *arx_error_name(ArxError error) {
+    switch (error) {
+    case ArxError::None:
+        return "none";
+    case ArxError::InvalidHeader:
+        return "invalid header";
+    case ArxError::ExpandedSizeTooLarge:
+        return "expanded size exceeds 64 MiB";
+    case ArxError::InvalidCode:
+        return "invalid prefix code";
+    case ArxError::TruncatedStream:
+        return "truncated stream";
+    }
+    return "unknown ARX error";
+}
+
+bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out, size_t *past_end, ArxError *failure) {
+    if (past_end)
+        *past_end = 0;
+    if (failure)
+        *failure = ArxError::None;
+    auto fail = [&](ArxError error) {
+        if (failure)
+            *failure = error;
         return false;
+    };
+    if (!arx_is_packed(data, size))
+        return fail(ArxError::InvalidHeader);
     uint32_t expanded = word_at(data, 1);
     if (expanded > (64u << 20))
-        return false;
+        return fail(ArxError::ExpandedSizeTooLarge);
     uint32_t table[kTableCount];
     for (size_t i = 0; i < kTableCount; i++)
         table[i] = word_at(data, kTableWord + i);
@@ -141,13 +166,16 @@ bool arx_expand(const uint8_t *data, size_t size, std::vector<uint8_t> &out, siz
                 entry = kArxLut.entries[static_cast<uint32_t>(reader.buf >> 55)];
             }
             if (entry.len == 0)
-                return false;
+                return fail(ArxError::InvalidCode);
             reader.buf <<= entry.len;
             reader.bits -= entry.len;
             value = table[entry.index];
         }
-        if (reader.overrun)
-            return false;
+        if (reader.overrun) {
+            if (past_end)
+                *past_end = reader.next > reader.word_count ? reader.next - reader.word_count : 0;
+            return fail(ArxError::TruncatedStream);
+        }
         put_word(dst + w * 4, value);
     }
     out.resize(expanded);
