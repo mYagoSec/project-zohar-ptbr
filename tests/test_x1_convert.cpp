@@ -96,16 +96,21 @@ int main(int argc, char **argv) {
         std::vector<uint8_t> packed = zgc::arx_pack(plain.data(), plain.size());
         std::vector<uint8_t> cut(packed.begin(), packed.end() - 4);
         size_t past_end = 99;
-        ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded, &past_end) && past_end == 0);
-        ZTEST_CHECK(!zgc::arx_expand(cut.data(), cut.size(), expanded));
-        ZTEST_CHECK(zgc::arx_expand(cut.data(), cut.size(), expanded, &past_end));
+        zgc::ArxError failure = zgc::ArxError::InvalidHeader;
+        ZTEST_CHECK(zgc::arx_expand(packed.data(), packed.size(), expanded, &past_end, &failure) &&
+                    failure == zgc::ArxError::None && past_end == 0);
+        ZTEST_CHECK(!zgc::arx_expand(cut.data(), cut.size(), expanded, nullptr, &failure) &&
+                    failure == zgc::ArxError::TruncatedStream);
+        ZTEST_CHECK(zgc::arx_expand(cut.data(), cut.size(), expanded, &past_end, &failure) &&
+                    failure == zgc::ArxError::None);
         ZTEST_CHECK(past_end >= 1 && expanded.size() == plain.size());
         /* More than a sector short. */
         std::vector<uint8_t> large = wordy(20000, 8);
         packed = zgc::arx_pack(large.data(), large.size());
         std::vector<uint8_t> far(packed.begin(), packed.begin() + 34 * 4 + 8);
         ZTEST_CHECK(packed.size() > far.size() + 4096);
-        ZTEST_CHECK(!zgc::arx_expand(far.data(), far.size(), expanded, &past_end));
+        ZTEST_CHECK(!zgc::arx_expand(far.data(), far.size(), expanded, &past_end, &failure));
+        ZTEST_CHECK(failure == zgc::ArxError::TruncatedStream);
     }
     {
         /* A hand-built stream: table entry 0 (code 1 0 0), a literal, table entry 29 (code 1 1 1 1 0 1111). */
@@ -129,9 +134,25 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(words[2], 0x1000 + 29);
         /* Damage: a stream that ends early, and a file that is not packed. */
         packed.resize(34 * 4 + 4);
-        ZTEST_CHECK(!zgc::arx_expand(packed.data(), packed.size(), expanded));
+        zgc::ArxError failure = zgc::ArxError::None;
+        ZTEST_CHECK(!zgc::arx_expand(packed.data(), packed.size(), expanded, nullptr, &failure));
+        ZTEST_CHECK(failure == zgc::ArxError::TruncatedStream);
         std::vector<uint8_t> plain = wordy(100, 1);
         ZTEST_CHECK(!zgc::arx_is_packed(plain.data(), plain.size()));
+        ZTEST_CHECK(!zgc::arx_expand(plain.data(), plain.size(), expanded, nullptr, &failure));
+        ZTEST_CHECK(failure == zgc::ArxError::InvalidHeader);
+    }
+
+    {
+        /* The decoder refuses a header that asks for more than its documented output limit. */
+        std::vector<uint8_t> plain = wordy(8, 17);
+        std::vector<uint8_t> packed = zgc::arx_pack(plain.data(), plain.size()), expanded;
+        const uint32_t too_large = (64u << 20) + 4;
+        for (size_t i = 0; i < 4; i++)
+            packed[4 + i] = static_cast<uint8_t>(too_large >> (8 * i));
+        zgc::ArxError failure = zgc::ArxError::None;
+        ZTEST_CHECK(!zgc::arx_expand(packed.data(), packed.size(), expanded, nullptr, &failure));
+        ZTEST_CHECK(failure == zgc::ArxError::ExpandedSizeTooLarge);
     }
 
     /* ---- The resumable pack writer ---- */
@@ -301,7 +322,7 @@ int main(int argc, char **argv) {
             bad_options.skip_checks = true;
             x1::ConvertReport bad_report;
             ZTEST_CHECK_EQ(x1::convert_main_pack(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
-            ZTEST_CHECK(bad_report.error.find("reason=ARX stream could not be expanded") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("reason=ARX decode failed: invalid prefix code") != std::string::npos);
             ZTEST_CHECK(bad_report.error.find("header_unpacked=" + std::to_string(model.size())) !=
                         std::string::npos);
             ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(model.size())) !=
