@@ -27,6 +27,7 @@ FAMILY_TABLE = {
     "ov01": "battle.csv",
 }
 SUPPORTED_FONTS = {"field", "battle", "ascii"}
+PROGRAM_FACE = "font1"
 REQUIRED_COLUMNS = ("id", "context", "original", "text")
 
 
@@ -106,6 +107,16 @@ def prepare_rows(
     if face_constant is None:
         raise ValueError(f"txcodec.py does not provide the requested face {face!r}")
 
+    if face != PROGRAM_FACE:
+        raise ValueError(
+            "MAIN and OV01 program tables use font1; font0 is reserved for scene dialogue "
+            "and is not supported by this bridge"
+        )
+
+    counts = report.get("counts")
+    if counts is not None and not isinstance(counts, dict):
+        raise ValueError("bridge report counts must be an object")
+
     mappings = report.get("mappings")
     if not isinstance(mappings, list):
         raise ValueError("bridge report has no mappings array")
@@ -161,7 +172,7 @@ def prepare_rows(
             if not allow_warnings:
                 refused.append({
                     "source_id": source_id, "key": key,
-                    "reason": f"font codec reported a lossy/unsupported character: {message}",
+                    "reason": f"font codec warning requires review: {message}",
                 })
                 continue
             warning_rows.append({"source_id": source_id, "key": key, "warning": message})
@@ -190,6 +201,7 @@ def prepare_rows(
         "family": selected_family,
         "target_table": FAMILY_TABLE[selected_family],
         "face_for_field_font": face,
+        "control_mode": "c0",
         "base_rows": len(base_rows),
         "bridge_mappings": len(mappings),
         "encoded_rows": len(applied),
@@ -208,6 +220,40 @@ def prepare_rows(
     }
     return ordered, summary
 
+
+
+def _is_within(path: Path, directory: Path) -> bool:
+    """Return whether path is directory itself or one of its descendants."""
+    try:
+        path.resolve().relative_to(directory.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def default_report_path(out_csv: Path) -> Path:
+    """Place the report beside the mod tree, never inside a generated mod."""
+    output = out_csv.expanduser().resolve()
+    output_dir = output.parent
+    mod_root = output_dir.parent if output_dir.name.casefold() == "text" else output_dir
+    return mod_root.parent / f"{output.stem}.adapter-report.json"
+
+
+def validate_report_path(base_csv: Path, out_csv: Path, report_path: Path) -> Path:
+    """Reject report destinations that could be mistaken for mod content."""
+    base = base_csv.expanduser().resolve()
+    output = out_csv.expanduser().resolve()
+    report = report_path.expanduser().resolve()
+    output_dir = output.parent
+    mod_root = output_dir.parent if output_dir.name.casefold() == "text" else output_dir
+
+    if output == base:
+        raise ValueError("--out-csv must be separate from --base-csv; keep the zmod extract tree intact")
+    if report in (base, output):
+        raise ValueError("--report-out must be a separate file from both CSV files")
+    if _is_within(report, mod_root):
+        raise ValueError("--report-out must be outside the generated mod tree")
+    return report
 
 def write_csv(path: Path, rows: List[Dict[str, str]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,18 +275,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="destination CSV in a separate edited tree")
     parser.add_argument("--txcodec", required=True, type=Path,
                         help="txcodec.py from the Xenosaga1PythonExtractor checkout")
-    parser.add_argument("--face", choices=("font0", "font1"), default="font1",
-                        help="field-font face; MAIN menus and this bridge's overlay rows normally use font1")
     parser.add_argument("--include-flagged", action="store_true",
                         help="also encode bridge rows marked hidden/locked (review each first)")
     parser.add_argument("--allow-warnings", action="store_true",
                         help="accept txcodec's fallback/loss warnings instead of refusing those rows")
     parser.add_argument("--report-out", type=Path,
-                        help="optional adapter report path (defaults beside --out-csv)")
+                        help="optional adapter report path; it must remain outside the generated mod tree")
     args = parser.parse_args(argv)
 
     try:
         report = json.loads(args.report.read_text(encoding="utf-8-sig"))
+        if not isinstance(report, dict):
+            raise ValueError("input report must be a JSON object")
         if report.get("schema") != "zohar-x1-elf-text-bridge-v1":
             raise ValueError("input report does not have the expected X1 bridge schema")
         family = args.family or report.get("family")
@@ -256,15 +302,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         base_rows, base_by_id = read_base_csv(args.base_csv)
         output_rows, summary = prepare_rows(
             report, base_rows, base_by_id, codec,
-            family=family, face=args.face,
+            family=family, face=PROGRAM_FACE,
             include_flagged=args.include_flagged, allow_warnings=args.allow_warnings,
         )
-        if summary["encoded_rows"] == 0:
-            raise ValueError("no bridge mappings could be encoded; see the adapter report for refusals")
-        write_csv(args.out_csv, output_rows)
-        report_path = args.report_out or args.out_csv.with_suffix(".adapter-report.json")
+
+        report_path = args.report_out or default_report_path(args.out_csv)
+        report_path = validate_report_path(args.base_csv, args.out_csv, report_path)
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        if summary["encoded_rows"] == 0:
+            print(
+                f"{family}: no rows could be encoded; details: {report_path}",
+                file=sys.stderr,
+            )
+            return 1
+
+        write_csv(args.out_csv, output_rows)
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
