@@ -180,6 +180,7 @@ class EthNameTableTests(unittest.TestCase):
             "game_pause_disp_pause_0",
             "game_pause_disp_msg1_1",
             "game_pause_disp_msg2_2",
+            "menu_1_msg_12",
         })
         self.assertEqual(self.main_pointer_tables["msg00_1_0036D698"], ["menu_item_msg00_1_0036_d698"])
         self.assertEqual(self.main_pointer_tables["mes00_1"], ["game_disk_change_mes00_1"])
@@ -241,6 +242,24 @@ class EthNameTableTests(unittest.TestCase):
             family="main", address_map=self.main_address_map,
         )
         self.assertEqual(report["mappings"][0]["zohar_key"], "menu_item_msg00_1_0036_d698")
+        self.assertEqual(report["mappings"][0]["mapping_method"], "pointer-index")
+
+    def test_main_menu1_registered_text_array_maps_by_symbol_owner(self):
+        self.assertEqual(self.main_pointer_tables["msg_12"], ["menu_1_msg_12"])
+        row = {
+            "id": "ovl:SLUS_204.69:00f00500",
+            "grp": "SLUS_204.69 msg_12",
+            "ord": 0x00500,
+            "ctx": "msg_12",
+            "src": "Menu one PT",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.main_valid_keys, self.main_pointer_tables,
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
+        )
+        self.assertEqual(report["mappings"][0]["zohar_key"], "menu_1_msg_12")
         self.assertEqual(report["mappings"][0]["mapping_method"], "pointer-index")
 
     def test_main_registered_disk_change_and_pause_cells_map_by_owner(self):
