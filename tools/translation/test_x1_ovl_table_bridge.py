@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests for the local Xenosaga I OV01 table bridge."""
 from pathlib import Path
+import json
 import unittest
 
 import x1_ovl_table_bridge as bridge
@@ -27,6 +28,11 @@ class EthNameTableTests(unittest.TestCase):
         cls.main_table_text = (ROOT / "games/x1/text/main.en.txt").read_text(encoding="utf-8")
         cls.main_pointer_tables = bridge.parse_pointer_cell_arrays(cls.main_source, "MAIN")
         cls.main_valid_keys = bridge.parse_ov01_keys(cls.main_table_text)
+        cls.main_address_data = json.loads(
+            (ROOT / "tools/translation/x1_main_elf_text_addresses.json").read_text(encoding="utf-8")
+        )
+        cls.main_address_map = cls.main_address_data["addresses"]
+        cls.main_address_by_key = {key: address for address, key in cls.main_address_map.items()}
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
         expected = {
@@ -88,6 +94,22 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(by_source[rows[2]["id"]]["zohar_key"], "eth_name_m_text")
         self.assertEqual(report["counts"]["mapped"], 3)
 
+    def test_main_address_map_covers_545_text_keys_at_547_addresses(self):
+        self.assertEqual(self.main_address_data["counts"]["addresses"], 547)
+        self.assertEqual(self.main_address_data["counts"]["distinct_keys"], 545)
+        self.assertEqual(self.main_address_data["counts"]["keys_with_multiple_addresses"], 2)
+        self.assertEqual(len(self.main_address_map), 547)
+        self.assertEqual(
+            set(self.main_address_map.values()) - self.main_valid_keys,
+            set(),
+        )
+        self.assertEqual(self.main_address_map["004da988"], "condition_b_text")
+        self.assertEqual(self.main_address_map["004da9d0"], "condition_cu_text")
+        self.assertEqual(
+            set(self.main_address_data["duplicate_keys"]),
+            {"menu_shop_quit_text", "menu_shop_period_text"},
+        )
+
     def test_main_executable_pointer_arrays_and_keys_are_present(self):
         self.assertEqual(
             {name: len(entries) for name, entries in self.main_pointer_tables.items()},
@@ -99,81 +121,110 @@ class EthNameTableTests(unittest.TestCase):
         self.assertTrue(referenced)
         self.assertTrue(referenced.issubset(self.main_valid_keys))
 
-    def test_main_executable_battle_messages_map_to_main_text_keys(self):
-        rows = [{
-            "id": "ovl:SLUS_204.69:0036d600",
-            "grp": "SLUS_204.69 msg00_1_0036D600",
-            "ord": 0x0006d600,
-            "ctx": "msg00_1_0036D600",
-            "src": "Main PT 0",
-            "font": "field",
-        }, {
-            "id": "ovl:SLUS_204.69:0036d604",
-            "grp": "SLUS_204.69 msg00_1_0036D600",
-            "ord": 0x0016d604,
-            "ctx": "msg00_1_0036D600",
-            "src": "Main PT 1",
-            "font": "field",
-        }, {
-            "id": "ovl:SLUS_204.69:0036d608",
-            "grp": "SLUS_204.69 msg00_1_0036D600",
-            "ord": 0x0026d608,
-            "ctx": "msg00_1_0036D600",
-            "src": "Main PT 2",
-            "font": "field",
-        }, {
-            "id": "ovl:SLUS_204.69:0036d610",
-            "grp": "SLUS_204.69 msg01_2_0036D610",
-            "ord": 0x0006d610,
-            "ctx": "msg01_2_0036D610",
-            "src": "Main PT 3",
-            "font": "field",
-        }, {
-            "id": "ovl:SLUS_204.69:0036d614",
-            "grp": "SLUS_204.69 msg01_2_0036D610",
-            "ord": 0x0016d614,
-            "ctx": "msg01_2_0036D610",
-            "src": "Main PT 4",
-            "font": "field",
-        }, {
-            "id": "ovl:SLUS_204.69:0036d618",
-            "grp": "SLUS_204.69 msg01_2_0036D610",
-            "ord": 0x0026d618,
-            "ctx": "msg01_2_0036D610",
-            "src": "Main PT 5",
-            "font": "field",
-        }, {
-            "id": "ovl:SLUS_204.69:0036d61c",
-            "grp": "SLUS_204.69 msg01_2_0036D610",
-            "ord": 0x0036d61c,
-            "ctx": "msg01_2_0036D610",
-            "src": "Main PT 6",
-            "font": "field",
-        }, {
-            "id": "ovl:SLUS_204.69:0036d620",
-            "grp": "SLUS_204.69 msg01_2_0036D610",
-            "ord": 0x0046d620,
-            "ctx": "msg01_2_0036D610",
-            "src": "Main PT 7",
-            "font": "field",
-        }]
+    def test_main_battle_arrays_and_recovered_addresses_agree(self):
+        specs = [
+            ("msg00_1_0036D600", 0, "weakness_prefix_text"),
+            ("msg00_1_0036D600", 1, "rare_item_prefix_text"),
+            ("msg00_1_0036D600", 2, "item_prefix_text"),
+            ("msg01_2_0036D610", 0, "t_pts_text"),
+            ("msg01_2_0036D610", 1, "e_pts_text"),
+            ("msg01_2_0036D610", 2, "s_pts_text"),
+            ("msg01_2_0036D610", 3, "exp_text"),
+            ("msg01_2_0036D610", 4, "money_text"),
+        ]
+        rows = []
+        for owner, index, key in specs:
+            address = self.main_address_by_key[key]
+            low = int(address, 16) & 0xFFFFF
+            rows.append({
+                "id": f"ovl:SLUS_204.69:{address.lstrip('0') or '0'}",
+                "grp": f"SLUS_204.69 {owner}",
+                "ord": index * bridge.ORDER_STRIDE + low,
+                "ctx": owner,
+                "src": f"Main PT {index}",
+                "font": "field",
+            })
         report = bridge.build_report(
             rows, {}, self.main_valid_keys, self.main_pointer_tables,
-            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main"
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
         )
         mapped = {entry["source_id"]: entry["zohar_key"] for entry in report["mappings"]}
-        self.assertEqual(mapped, {
-            rows[0]["id"]: "weakness_prefix_text",
-            rows[1]["id"]: "rare_item_prefix_text",
-            rows[2]["id"]: "item_prefix_text",
-            rows[3]["id"]: "t_pts_text",
-            rows[4]["id"]: "e_pts_text",
-            rows[5]["id"]: "s_pts_text",
-            rows[6]["id"]: "exp_text",
-            rows[7]["id"]: "money_text",
-        })
+        for row, (_, _, key) in zip(rows, specs):
+            self.assertEqual(mapped[row["id"]], key)
         self.assertEqual(report["family"], "main")
         self.assertEqual(report["counts"]["mapped"], 8)
+        self.assertEqual(report["counts"]["address_map_rows"], 8)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 8)
+
+    def test_main_condition_label_texts_map_by_exact_elf_address(self):
+        rows = []
+        for key, address in (
+            ("condition_b_text", "004da988"),
+            ("condition_cu_text", "004da9d0"),
+        ):
+            rows.append({
+                "id": f"ovl:SLUS_204.69:{address.lstrip('0')}",
+                "grp": "SLUS_204.69 (none)",
+                "ord": int(address, 16) & 0xFFFFF,
+                "ctx": "(none)",
+                "src": f"Condition {key}",
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.main_valid_keys, self.main_pointer_tables,
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
+        )
+        self.assertEqual(
+            {entry["zohar_key"] for entry in report["mappings"]},
+            {"condition_b_text", "condition_cu_text"},
+        )
+        self.assertEqual(report["counts"]["address_map_rows"], 2)
+
+    def test_main_recovered_address_and_pointer_index_disagreement_is_ambiguous(self):
+        key = "weakness_prefix_text"
+        address = self.main_address_by_key[key]
+        low = int(address, 16) & 0xFFFFF
+        row = {
+            "id": f"ovl:SLUS_204.69:{address.lstrip('0')}",
+            "grp": "SLUS_204.69 msg00_1_0036D600",
+            "ord": bridge.ORDER_STRIDE + low,
+            "ctx": "msg00_1_0036D600",
+            "src": "conflicting synthetic row",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.main_valid_keys, self.main_pointer_tables,
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
+        )
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"][0]["status"], "ambiguous")
+        self.assertIn("disagree", report["unmapped"][0]["reason"])
+
+    def test_duplicate_main_address_key_conflict_is_not_silently_resolved(self):
+        addresses = [
+            address for address, key in self.main_address_map.items()
+            if key == "menu_shop_quit_text"
+        ]
+        self.assertEqual(len(addresses), 2)
+        rows = [{
+            "id": f"ovl:SLUS_204.69:{address.lstrip('0')}",
+            "grp": "SLUS_204.69 (none)",
+            "ord": int(address, 16) & 0xFFFFF,
+            "ctx": "(none)",
+            "src": source_text,
+            "font": "field",
+        } for address, source_text in zip(addresses, ("Quit A", "Quit B"))]
+        report = bridge.build_report(
+            rows, {}, self.main_valid_keys, {},
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
+        )
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual({entry["status"] for entry in report["unmapped"]}, {"conflict"})
+        self.assertEqual(report["counts"]["key_conflicts"], 1)
 
     def test_enemy_player_status_and_singleton_pointer_tables_are_parsed(self):
         expected = {

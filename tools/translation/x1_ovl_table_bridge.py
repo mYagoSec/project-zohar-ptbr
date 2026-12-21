@@ -289,6 +289,15 @@ def _other_table_owner(context: Any, primary: str, table_names: Set[str]) -> Opt
     return None
 
 
+def _address_from_row_id(source_id: str, prefix: str) -> Optional[str]:
+    if not source_id.startswith(prefix):
+        return None
+    raw = source_id[len(prefix):]
+    if not re.fullmatch(r"[0-9A-Fa-f]{1,8}", raw):
+        return None
+    return f"{int(raw, 16):08x}"
+
+
 def build_report(
     rows: Sequence[Dict[str, Any]],
     tables: Dict[str, List[Dict[str, Optional[str]]]],
@@ -298,8 +307,10 @@ def build_report(
     group_prefix: str = "OV01 ",
     source_id_prefix: str = "ovl:OV01.OVL:",
     family: str = "ov01",
+    address_map: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     pointer_tables = pointer_tables or {}
+    address_map = {str(k).lower(): str(v) for k, v in (address_map or {}).items()}
     all_table_names = set(tables) | set(pointer_tables)
     mapped: List[Dict[str, Any]] = []
     unmapped: List[Dict[str, Any]] = []
@@ -310,13 +321,17 @@ def build_report(
         if not isinstance(group, str) or not group.startswith(group_prefix):
             continue
         owner = group[len(group_prefix):].strip()
-        if owner not in all_table_names:
-            continue
-        considered += 1
         source_id = row.get("id") if isinstance(row.get("id"), str) else ""
         source_text = row.get("src") if isinstance(row.get("src"), str) else ""
+        address = _address_from_row_id(source_id, source_id_prefix)
+        direct_key = address_map.get(address) if address else None
+        owner_known = owner in all_table_names
+        if not owner_known and direct_key is None:
+            continue
+        considered += 1
         base = {
             "source_id": source_id,
+            "source_address": address,
             "source_text": source_text,
             "owner_table": owner,
             "hide": row.get("hide"),
@@ -324,73 +339,109 @@ def build_report(
             "font": row.get("font"),
         }
 
-        try:
-            index = _row_index(row.get("ord"))
-        except (TypeError, ValueError) as exc:
-            unmapped.append({**base, "status": "unmapped", "reason": str(exc)})
+        if address is None:
+            unmapped.append({**base, "status": "unmapped",
+                             "reason": f"row id does not identify {source_id_prefix} plus a hexadecimal address"})
             continue
-        if not source_id.startswith(source_id_prefix):
-            unmapped.append({**base, "record_index": index, "status": "unmapped",
-                             "reason": f"row id does not identify {source_id_prefix}"})
-            continue
+
         context = row.get("ctx")
         context_owner = context.split(";", 1)[0].strip() if isinstance(context, str) else ""
         if context_owner != owner:
-            unmapped.append({**base, "record_index": index, "status": "unmapped",
+            unmapped.append({**base, "status": "unmapped",
                              "reason": "group owner and context owner do not agree"})
             continue
-        other_owner = _other_table_owner(context, owner, all_table_names)
-        if other_owner:
-            unmapped.append({**base, "record_index": index, "status": "ambiguous",
-                             "reason": other_owner})
-            continue
-        fields = _row_fields(context)
-        if owner in tables:
-            if not fields:
-                unmapped.append({**base, "record_index": index, "status": "unmapped",
-                                 "reason": "txfam_ovl context has no recognized record field"})
+        if owner_known:
+            other_owner = _other_table_owner(context, owner, all_table_names)
+            if other_owner:
+                unmapped.append({**base, "status": "ambiguous", "reason": other_owner})
                 continue
-            if index >= len(tables[owner]):
-                unmapped.append({**base, "record_index": index, "status": "unmapped",
-                                 "reason": "record index is outside the source table"})
+
+        candidates: Set[str] = set()
+        fields: List[str] = []
+        record_index: Optional[int] = None
+        pointer_used = False
+
+        if owner_known:
+            try:
+                record_index = _row_index(row.get("ord"))
+            except (TypeError, ValueError) as exc:
+                unmapped.append({**base, "status": "unmapped", "reason": str(exc)})
                 continue
-            candidates = sorted({
-                tables[owner][index][field]
-                for field in fields
-                if tables[owner][index].get(field)
-            })
-        else:
-            if fields:
-                unmapped.append({**base, "record_index": index, "fields": fields,
-                                 "status": "ambiguous",
-                                 "reason": "pointer-array owner unexpectedly has record-field metadata"})
+            if owner in tables:
+                fields = _row_fields(context)
+                if not fields:
+                    unmapped.append({**base, "record_index": record_index, "status": "unmapped",
+                                     "reason": "txfam_ovl context has no recognized record field"})
+                    continue
+                if record_index >= len(tables[owner]):
+                    unmapped.append({**base, "record_index": record_index, "status": "unmapped",
+                                     "reason": "record index is outside the source table"})
+                    continue
+                candidates.update(
+                    tables[owner][record_index][field]
+                    for field in fields
+                    if tables[owner][record_index].get(field)
+                )
+                pointer_used = True
+            else:
+                if _row_fields(context):
+                    unmapped.append({**base, "record_index": record_index, "fields": _row_fields(context),
+                                     "status": "ambiguous",
+                                     "reason": "pointer-array owner unexpectedly has record-field metadata"})
+                    continue
+                if record_index >= len(pointer_tables[owner]):
+                    unmapped.append({**base, "record_index": record_index, "status": "unmapped",
+                                     "reason": "record index is outside the pointer array"})
+                    continue
+                pointer_key = pointer_tables[owner][record_index]
+                if pointer_key:
+                    candidates.add(pointer_key)
+                    fields = ["text"]
+                    pointer_used = True
+                elif direct_key is not None:
+                    unmapped.append({**base, "record_index": record_index, "status": "ambiguous",
+                                     "reason": "the pointer-array slot has no X1_TEXT_CELL, but an address map proposes a key"})
+                    continue
+
+        if direct_key is not None:
+            if direct_key not in valid_keys:
+                unmapped.append({**base, "candidate_keys": [direct_key], "status": "unmapped",
+                                 "reason": "the recovered address maps to a key absent from the selected Zohar text table"})
                 continue
-            if index >= len(pointer_tables[owner]):
-                unmapped.append({**base, "record_index": index, "status": "unmapped",
-                                 "reason": "record index is outside the pointer array"})
-                continue
-            pointer_key = pointer_tables[owner][index]
-            fields = ["text"]
-            candidates = [pointer_key] if pointer_key else []
+            candidates.add(direct_key)
+
         if not candidates:
-            unmapped.append({**base, "record_index": index, "fields": fields,
-                             "status": "unmapped",
-                             "reason": "the source C cell is not backed by an X1_TEXT_CELL key"})
+            if owner_known:
+                unmapped.append({**base, "record_index": record_index, "fields": fields,
+                                 "status": "unmapped",
+                                 "reason": "the source C cell is not backed by an X1_TEXT_CELL key"})
             continue
         if len(candidates) != 1:
-            unmapped.append({**base, "record_index": index, "fields": fields,
-                             "candidate_keys": candidates, "status": "ambiguous",
-                             "reason": "the reported fields point to different Zohar keys"})
+            unmapped.append({**base, "record_index": record_index, "fields": fields,
+                             "candidate_keys": sorted(candidates), "status": "ambiguous",
+                             "reason": "the recovered ELF address and structural pointer/index mapping disagree"})
             continue
-        key = candidates[0]
+
+        key = next(iter(candidates))
         if key not in valid_keys:
-            unmapped.append({**base, "record_index": index, "fields": fields,
-                             "candidate_keys": candidates, "status": "unmapped",
+            unmapped.append({**base, "record_index": record_index, "fields": fields,
+                             "candidate_keys": [key], "status": "unmapped",
                              "reason": "the source key is absent from the selected Zohar text table"})
             continue
 
-        mapped.append({**base, "record_index": index, "fields": fields,
-                       "zohar_key": key, "status": "mapped"})
+        methods = []
+        if direct_key is not None:
+            methods.append("elf-address")
+        if pointer_used:
+            methods.append("pointer-index")
+        mapped.append({
+            **base,
+            "record_index": record_index,
+            "fields": fields or ["address"],
+            "zohar_key": key,
+            "mapping_method": "+".join(methods) if methods else "unknown",
+            "status": "mapped",
+        })
 
     by_key: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for entry in mapped:
@@ -409,7 +460,7 @@ def build_report(
                 unmapped.append({
                     **entry,
                     "status": "conflict",
-                    "reason": "multiple executable strings resolve to this Zohar key with different text",
+                    "reason": "multiple executable strings resolve to this Zohar key with different source text",
                 })
             else:
                 still_mapped.append(entry)
@@ -419,24 +470,25 @@ def build_report(
         "schema": "zohar-x1-elf-text-bridge-v1",
         "family": family,
         "input_format": "JessiGodsibb Xenosaga I txfam_ovl.dump rows.json",
-        "method": f"{group_prefix.strip()} symbol + encoded index + structured field/pointer-cell position -> X1_TEXT_CELL key",
+        "method": f"{group_prefix.strip()} symbol/index and recovered ELF address -> X1_TEXT_CELL key",
         "counts": {
             "input_rows": len(rows),
-            "matched_owner_rows": considered,
+            "matched_rows": considered,
             "record_table_rows": sum(1 for item in mapped if item["owner_table"] in tables),
             "pointer_array_rows": sum(1 for item in mapped if item["owner_table"] in pointer_tables),
+            "address_map_rows": sum(1 for item in mapped if "elf-address" in item["mapping_method"]),
             "mapped": len(mapped),
             "unmapped_or_ambiguous": len(unmapped),
             "key_conflicts": len(conflicts),
-            "ignored_non_table_rows": len(rows) - considered,
+            "ignored_rows": len(rows) - considered,
         },
         "mappings": mapped,
         "unmapped": unmapped,
         "notes": [
             "This is a local correlation report, not an import-ready translation mod.",
             "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
-            "Rows that report multiple fields are mapped only when all fields resolve to the same Zohar key.",
-            "Static pointer arrays and singleton pointers are mapped by the encoded index only when their C initializer has a direct X1_TEXT_CELL at that position.",
+            "Structural pointer/index and recovered ELF-address mappings are checked against each other when both are available.",
+            "The recovered MAIN address map is metadata only; it contains addresses and text-table keys, not game text.",
             "The source text is copied only into the generated local report; do not commit that report.",
         ],
     }
@@ -461,6 +513,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="Zohar main-program source with direct text-cell pointer arrays")
     parser.add_argument("--main-text-table", type=Path, default=MAIN_TEXT_TABLE,
                         help="Zohar main.en.txt (default: this fork's table)")
+    parser.add_argument("--main-address-map", type=Path,
+                        default=ROOT / "tools" / "translation" / "x1_main_elf_text_addresses.json",
+                        help="recovered MAIN ELF address-to-key metadata map")
     args = parser.parse_args(argv)
 
     try:
@@ -485,11 +540,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         else:
             main_source = args.source_main_c.read_text(encoding="utf-8-sig")
             main_text_table = args.main_text_table.read_text(encoding="utf-8-sig")
+            address_data = json.loads(args.main_address_map.read_text(encoding="utf-8-sig"))
+            if address_data.get("schema") != "zohar-x1-main-elf-text-address-map-v1":
+                raise ValueError("main-address-map has an unknown schema")
+            main_address_map = address_data.get("addresses")
+            if not isinstance(main_address_map, dict):
+                raise ValueError("main-address-map has no address dictionary")
+            if any(
+                not re.fullmatch(r"[0-9a-fA-F]{8}", str(address))
+                or not isinstance(key, str)
+                for address, key in main_address_map.items()
+            ):
+                raise ValueError("main-address-map contains an invalid address or key")
             main_pointer_tables = parse_pointer_cell_arrays(main_source, "MAIN")
             main_valid_keys = parse_ov01_keys(main_text_table)
             report = build_report(
                 raw_rows, {}, main_valid_keys, main_pointer_tables,
-                group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main"
+                group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main",
+                address_map=main_address_map,
             )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
