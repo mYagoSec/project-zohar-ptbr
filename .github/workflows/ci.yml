@@ -32,7 +32,7 @@ on:
         default: ''
         type: string
       publish:
-        description: Publish a public GitHub release (leave disabled for a private build artifact)
+        description: Publish a public GitHub release (leave disabled for a build-only artifact)
         required: true
         default: false
         type: boolean
