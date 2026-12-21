@@ -404,6 +404,7 @@ ALLOWED_FILES = [
     (re.compile(r"lib/[A-Za-z0-9_.+-]+\.(so(\.[0-9]+)*|dylib)"), "shared library"),
     (re.compile(r"[A-Za-z0-9_.+-]+\.dll"), "shared library"),
     (re.compile(r"(LICENSE|README)\.txt"), "text"),
+    (re.compile(r"recomplauncher\.json"), "local launcher manifest"),
     (re.compile(r"licenses/README\.md"), "license index"),
     (re.compile(r"licenses/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\.txt"), "license text"),
 ]
