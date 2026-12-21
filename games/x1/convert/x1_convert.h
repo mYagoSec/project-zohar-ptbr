@@ -65,7 +65,7 @@ struct ConvertOptions {
 struct ConvertReport {
     uint64_t files_written = 0;  /* in this run */
     uint64_t files_resumed = 0;  /* kept from an interrupted run */
-    uint64_t files_expanded = 0; /* packed files that were expanded */
+    uint64_t files_expanded = 0; /* packed files expanded in this run (not resumed entries) */
     uint64_t bytes_in = 0, bytes_out = 0;
     /* Compatibility notes for files whose stored form differs from the usual catalog data:
      * raw fallback when the directory's packed bit does not match the game's ARX header test,
