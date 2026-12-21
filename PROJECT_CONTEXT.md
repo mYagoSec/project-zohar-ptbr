@@ -19,7 +19,9 @@ Do not include, upload, or distribute game ISOs, copyrighted game data, extracte
 
 The user wants to run their own local build from RecompLauncher. They do **not** want this fork submitted to or listed in the public RecompLauncher catalog.
 
-Use RecompLauncher's local-build workflow (Settings → Developers → Developer tools → Add a build) when the build is ready. A local build is added from a folder containing the executable and `recomplauncher.json`; it appears in the user's local Library and is not downloaded, updated, moved, or deleted by the launcher. Do not submit this fork to the catalog or create public catalog metadata. Any RecompLauncher integration should be optional and intended for local registration.
+Use RecompLauncher's local-build workflow (Settings → Developers → Developer tools → Add a build). A local build is added from a folder containing the executable and `recomplauncher.json`; it appears in the user's local Library and is not downloaded, updated, moved, or deleted by the launcher. Do not submit this fork to the catalog or create public catalog metadata.
+
+The fork now has an optional `recomplauncher.json` that starts `zohar.exe` on Windows or `zohar` on other desktop systems. `cmake/Package.cmake` installs it beside the program in release packages. Zohar's own launcher remains responsible for choosing/converting the user's disc; RecompLauncher simply starts Zohar. This packaging integration has not yet been tested in a real RecompLauncher session.
 
 ## Confirmed Episode I conversion issue
 
@@ -66,5 +68,6 @@ The converter still rejects the failing file. No validation has been removed and
 - Fork created; `main` is at the upstream `0.4.1` commit.
 - `work/ptbr-compat` created from that same upstream commit.
 - First diagnostic improvement and a regression test are committed to the work branch.
+- Optional local RecompLauncher manifest and package installation rule are committed. It is not a catalog submission and is not listed publicly.
 - Root cause of `bar_m.xtx` remains unknown until the new diagnostic is run against the user's disc.
-- No RecompLauncher catalog submission or public listing is planned.
+- The diagnostic test and RecompLauncher local-build registration still need to be run/verified.
