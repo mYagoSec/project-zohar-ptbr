@@ -235,6 +235,7 @@ int main(int argc, char **argv) {
         std::ifstream directory_input(bad_directory_file, std::ios::binary);
         std::string directory_data((std::istreambuf_iterator<char>(directory_input)),
                                    std::istreambuf_iterator<char>());
+        directory_input.close();
         const size_t name_at = directory_data.find("pc01.chr");
         const uint32_t wrong_size = static_cast<uint32_t>(model.size() + 4);
         ZTEST_CHECK(name_at != std::string::npos);
@@ -276,6 +277,7 @@ int main(int argc, char **argv) {
         std::ifstream payload_input(bad_payload_file, std::ios::binary);
         std::vector<uint8_t> payload((std::istreambuf_iterator<char>(payload_input)),
                                      std::istreambuf_iterator<char>());
+        payload_input.close();
         /* The model follows font1.tex in the same data piece. Its ARX bitstream starts at word 34.
          * 11111 is the reserved invalid five-bit prefix in the ARX code table. */
         const size_t model_offset = ((font.size() + 2047) / 2048) * 2048;
