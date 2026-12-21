@@ -67,8 +67,9 @@ struct ConvertReport {
     uint64_t files_resumed = 0;  /* kept from an interrupted run */
     uint64_t files_expanded = 0; /* packed files that were expanded */
     uint64_t bytes_in = 0, bytes_out = 0;
-    /* What the conversion met that a disc of the catalog does not have, one line each: a packed
-     * file whose data end early (zgc::arx_expand) is expanded with zeros past its end. */
+    /* Compatibility notes for files whose stored form differs from the usual catalog data:
+     * raw fallback when the directory's packed bit does not match the game's ARX header test,
+     * or zero words read past the end of a short ARX stream (zgc::arx_expand). */
     std::vector<std::string> notes;
     std::string pack_path;
     std::string error;
