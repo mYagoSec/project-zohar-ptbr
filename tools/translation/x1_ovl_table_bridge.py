@@ -256,11 +256,11 @@ def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List
 
 
 ARRAY_CELL_REG = re.compile(
-    r"X1_TEXT_ARRAY_CELL\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,\\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\\s*\\)"
+    r"X1_TEXT_ARRAY_CELL\s*\(\s*([A-Za-z_]\w*)\s*,\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
 )
 POINTER_CELL_REG = re.compile(
-    r"X1_TEXT_POINTER_CELL\\s*\\(\\s*([A-Za-z_]\\w*)(?:\\s*\\[\\s*(\\d+)\\s*\\])?\\s*,"
-    r"\\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\\s*\\)"
+    r"X1_TEXT_POINTER_CELL\s*\(\s*([A-Za-z_]\w*)(?:\s*\[\s*(\d+)\s*\])?\s*,"
+    r"\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
 )
 
 
