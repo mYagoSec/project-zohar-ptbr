@@ -1,0 +1,481 @@
+# PROJECT HANDOFF — Project Zohar PT-BR
+
+> **Documento principal de continuidade do projeto.** Leia este arquivo inteiro antes de alterar qualquer coisa. Ele registra a finalidade do fork, as regras que não podem ser quebradas, o histórico técnico relevante, o estado real do código, os testes e a próxima ordem de trabalho.
+>
+> Última atualização: **21/12/2026**  
+> Branch documentada: `work/ptbr-compat`  
+> Repositório: [mYagoSec/project-zohar-ptbr](https://github.com/mYagoSec/project-zohar-ptbr)
+
+---
+
+## 1. Para que este projeto existe — nossa finalidade
+
+Este é o fork pessoal do usuário do [Project Zohar](https://github.com/OpokXeno/project-zohar), um port para PC da trilogia **Xenosaga de PlayStation 2**.
+
+O objetivo não é criar outro emulador, reimplementar o Project Zohar do zero ou transformar o projeto em um port genérico. Queremos partir do código original do Project Zohar e torná-lo utilizável com as traduções brasileiras de Xenosaga e com as versões de disco modificadas por essas traduções, mantendo o máximo possível das funcionalidades, correções, desempenho e compatibilidade do projeto upstream.
+
+### Objetivo final
+
+Ao concluir o projeto, queremos:
+
+1. **Episode I:** conseguir identificar, converter e executar com estabilidade a versão americana de Xenosaga Episode I traduzida para PT-BR, incluindo as imagens de disco modificadas pelos patches brasileiros que estamos investigando.
+2. **Episode II:** fazer a mesma investigação e alcançar compatibilidade confiável com as versões brasileiras do segundo episódio, respeitando as particularidades de seus dois discos e de seu conversor.
+3. **Episode III:** validar e utilizar a tradução brasileira já disponibilizada como mod `.zpk` para Project Zohar, sem aplicar indevidamente patches xdelta ao disco.
+4. **Mods de tradução:** aproveitar o sistema oficial de mods `.zpk` do Zohar sempre que essa for a forma mais segura e correta de instalar a tradução. Não substituir arquivos originais sem necessidade.
+5. **RecompLauncher:** permitir que o usuário adicione e inicie sua própria compilação local do Project Zohar pelo RecompLauncher. É uma integração de uso pessoal; **não queremos publicar este fork no catálogo público do RecompLauncher**.
+6. **Manutenção:** preservar recursos e correções do upstream, manter o projeto compilável e testável e documentar o suficiente para continuar o desenvolvimento em conversas futuras.
+
+O projeto só estará concluído quando os episódios que fazem parte do escopo tiverem um fluxo de instalação/conversão documentado e testado, os casos de tradução que queremos suportar funcionarem, os testes relevantes passarem e não houver regressões conhecidas introduzidas pelo fork.
+
+### O que não queremos
+
+- Não queremos recomeçar do zero nem substituir o Project Zohar.
+- Não queremos modificar o repositório original `OpokXeno/project-zohar`.
+- Não queremos fazer merge na branch `main` do fork, nem em qualquer branch de distribuição, sem aprovação explícita do usuário.
+- Não queremos publicar uma release, criar uma entrada no catálogo público do RecompLauncher ou enviar o fork para esse catálogo sem pedido explícito.
+- Não queremos remover verificações, ignorar erros de conversão ou aceitar dados corrompidos apenas para fazer uma ISO passar.
+- Não queremos sacrificar estabilidade, integridade dos dados, desempenho ou compatibilidade para acelerar o desenvolvimento.
+- Não queremos incluir, hospedar ou distribuir ISOs, dados extraídos dos jogos, arquivos de jogos protegidos por direitos autorais, BIOS ou firmware. Os testes com discos reais usam arquivos fornecidos pelo usuário e que ele tenha direito de utilizar.
+
+---
+
+## 2. Repositórios e regras de branch
+
+| Papel | Repositório/branch |
+|---|---|
+| Projeto original (somente leitura) | `OpokXeno/project-zohar` |
+| Nosso fork | `mYagoSec/project-zohar-ptbr` |
+| Branch principal sincronizada com upstream | `main` |
+| Branch de desenvolvimento deste projeto | `work/ptbr-compat` |
+| Documento principal | `PROJECT_HANDOFF.md` |
+
+### Regras obrigatórias
+
+- Todo o nosso desenvolvimento acontece em `mYagoSec/project-zohar-ptbr`, na branch `work/ptbr-compat`.
+- Trate `main` como espelho do upstream. Não faça commits de desenvolvimento nela.
+- **Não faça merge, rebase destrutivo, force-push ou troca da base da branch sem necessidade e sem autorização.** Não publique releases.
+- Nunca faça alterações no repositório upstream.
+- Faça mudanças coesas, preferencialmente em blocos maiores, mas com testes proporcionais ao risco. Não transforme “bloco grande” em uma mudança sem validação.
+- Preserve funcionalidades, correções e arquitetura existentes. Antes de alterar um subsistema, entenda como ele se conecta ao resto do jogo.
+- Antes de encerrar uma etapa importante, atualize este documento no próprio fork.
+
+### Verificação upstream no início de cada sessão
+
+Antes de implementar qualquer nova tarefa:
+
+1. Verifique a página de releases do upstream.
+2. Confira tags, branch `main` e commits posteriores à base do nosso trabalho.
+3. Compare o upstream com a nossa base de desenvolvimento.
+4. Se houver release ou correção relevante nova, avalie e porte-a para `work/ptbr-compat` antes de seguir. Preserve nossas alterações e teste as integrações.
+5. Registre no handoff qual versão/commit do upstream foi conferida e se houve sincronização.
+
+Links:
+- [Releases do Project Zohar](https://github.com/OpokXeno/project-zohar/releases)
+- [Branch main do upstream](https://github.com/OpokXeno/project-zohar/tree/main)
+- [Nossa branch de trabalho](https://github.com/mYagoSec/project-zohar-ptbr/tree/work/ptbr-compat)
+
+---
+
+## 3. Base upstream e estado das branches
+
+Na verificação de **21/12/2026**:
+
+- A última release oficial encontrada era **0.4.1**, publicada em 20/12/2026.
+- O upstream `main` estava no commit `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- O commit anterior relevante, `621647e8724b1f28a4fe2bc509e228e24e83d421`, corrige um problema em que as telas de Save/Load do Episode II e a verificação de dados do Episode I podiam ficar presas em “Checking save data”.
+- A release 0.4.1 inclui essa correção do Episode II. A release 0.4.0 trouxe melhorias amplas de desempenho, frame pacing, carregamento e outras áreas.
+- A branch `main` do nosso fork estava no mesmo commit upstream `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- Nossa branch `work/ptbr-compat` estava **41 commits à frente e 0 atrás** de `main`, sem divergência pendente nessa comparação.
+- O último commit da branch de trabalho no momento desta atualização era `317df0f73385892fbdab03e14d2cc8f260a5de41`.
+
+Isso é um registro histórico, não uma afirmação permanente. Refaça a verificação upstream em cada nova sessão.
+
+---
+
+## 4. Problema técnico que motivou o trabalho
+
+### Erro reproduzido no Episode I
+
+Durante a conversão de Xenosaga Episode I, o usuário encontrou:
+
+```text
+The conversion failed.
+(packed file does not expand to its directory size: data\char\citi\bar_m.xtx)
+```
+
+O erro foi reproduzido em dois cenários diferentes:
+
+1. Uma ISO de Episode I já traduzida para PT-BR.
+2. Uma ISO americana original, na qual o usuário aplicou o patch xdelta PO.B.R.E./TransXeno.
+
+Isso indica que o problema não depende apenas de uma única imagem pré-traduzida específica. Ainda **não** prova se a causa está no conteúdo ARX, no cabeçalho, no diretório do arquivo, em truncamento ou em uma peculiaridade do patch.
+
+### Como a conversão funciona
+
+O arquivo afetado é `data\char\citi\bar_m.xtx`, uma entrada da estrutura de arquivos do disco de Episode I.
+
+O fluxo relevante é:
+
+1. O conversor lê os grupos de arquivos/arquivos de archive do disco.
+2. Entradas marcadas como compactadas podem conter dados no formato proprietário ARX.
+3. O conversor expande o ARX para escrever os dados no `main.zpk`.
+4. Depois de gerar o pack principal, o conversor cria o `render.zpk`, decodificando texturas, modelos e fontes em estruturas que o renderer do Zohar pode usar.
+
+Antes das mudanças recentes, uma mesma mensagem de erro cobria duas situações distintas:
+- o decoder ARX não conseguia expandir o stream;
+- o decoder expandia, mas o tamanho final não correspondia ao tamanho declarado pelo diretório do archive.
+
+Não era possível distinguir esses cenários pelo relatório antigo.
+
+---
+
+## 5. Trabalho já implementado na branch
+
+**Atenção: “implementado/commitado” não significa “validado por execução”.** Os testes abaixo ainda precisam ser executados no CI. Consulte a seção 7.
+
+### 5.1 Diagnóstico ARX — Episode I e Episode II
+
+Foi melhorado o diagnóstico nos conversores:
+
+- `games/x1/convert/x1_convert.cpp`
+- `games/x2/convert/x2_convert.cpp`
+
+Os relatórios agora procuram mostrar:
+- motivo específico da falha;
+- tamanho armazenado informado pelo diretório do archive;
+- tamanho compactado declarado no cabeçalho ARX;
+- tamanho expandido declarado no cabeçalho ARX;
+- tamanho expandido efetivamente produzido, quando houver;
+- quantidade de palavras lidas além do fim do stream, quando aplicável.
+
+O objetivo é comparar os campos sem remover a verificação de integridade.
+
+### 5.2 Classificação de erros na biblioteca ARX compartilhada
+
+Arquivos:
+- `engine/include/engine/zgc_arx.h`
+- `engine/convert/zgc_arx.cpp`
+
+Foi introduzido `zgc::ArxError`, com as categorias:
+
+- `None`
+- `InvalidHeader`
+- `ExpandedSizeTooLarge`
+- `InvalidCode`
+- `TruncatedStream`
+
+Também foram acrescentados:
+- `zgc::arx_error_name()`, para obter um nome legível do motivo;
+- `zgc::arx_packed_size()`, para ler o tamanho compactado declarado no cabeçalho;
+- parâmetro opcional de falha em `zgc::arx_expand()`.
+
+O decoder continua limitando o tamanho expandido a 64 MiB. O comportamento especial que permite ler zeros depois do fim do stream continua limitado ao caminho que fornece `past_end`, com o limite que já existia no decoder. A classificação não deve alterar a aceitação/rejeição de dados válidos ou inválidos.
+
+### 5.3 Testes ARX e conversão do Episode I
+
+Arquivo principal:
+- `tests/test_x1_convert.cpp`
+
+Foram acrescentados ou ajustados testes para:
+- round-trip do tamanho compactado declarado no cabeçalho;
+- stream truncado;
+- cabeçalho inválido;
+- tamanho de saída acima do limite de 64 MiB;
+- código de prefixo inválido;
+- diferença entre o tamanho expandido e o tamanho declarado pelo diretório;
+- diagnóstico distinto entre falha de decodificação e divergência de tamanho.
+
+### 5.4 Teste sintético do conversor do Episode II
+
+Arquivos:
+- `tests/test_game_convert.cpp`
+- `games/x2/convert/x2_convert.cpp`
+
+O fixture de disco sintético foi ampliado para gerar uma entrada compactada com o formato de diretório apropriado. Foi acrescentado um teste de conversão do Episode II que usa um stream ARX válido, mas declara um tamanho expandido divergente no diretório.
+
+O comportamento particular do conversor do Episode II foi preservado: ele só tenta expandir quando o payload marcado como compactado também é reconhecido como ARX pelo cabeçalho. Não generalizar a regra do Episode I para o Episode II sem evidência e testes.
+
+### 5.5 Auditoria do parser XTX e do render pack
+
+Arquivos relevantes:
+- `engine/include/engine/zgc_xtx.h`
+- `engine/convert/zgc_xtx.cpp`
+- `games/x1/convert/x1_xtx.h`
+- `games/x1/convert/x1_texture_twin.cpp`
+- `tests/test_x1_gsmem.cpp`
+- `tests/test_x1_texture_twin.cpp`
+
+Foi confirmado que `games/x1/convert/x1_xtx.h` inclui o parser compartilhado, e não implementa uma cópia independente do formato.
+
+Os testes existentes já cobrem:
+- XTX válido, leitura e upload das imagens;
+- cabeçalho/magic inválidos;
+- divergência entre o tamanho declarado no cabeçalho e o tamanho do arquivo;
+- arquivos truncados;
+- tabela e retângulos fora dos limites;
+- tamanho de pacote que excede o arquivo;
+- payload insuficiente para os pixels;
+- dimensões vazias;
+- offsets de VRAM inválidos;
+- cabeçalho de transferência inválido;
+- geração de texture twins com dados sintéticos.
+
+A documentação `docs/x1/conversion.md` foi atualizada para indicar que o parser XTX é compartilhado e para explicar a nova informação exposta pelo decoder ARX.
+
+**Conclusão desta auditoria:** não há evidência, até agora, para enfraquecer a validação XTX. O erro confirmado ocorre antes, durante a expansão ARX na geração do pack principal. Se a geração do `main.zpk` passar e o `render.zpk` falhar depois, deve-se capturar e investigar essa nova falha separadamente.
+
+### 5.6 RecompLauncher — integração local
+
+Arquivos:
+- `recomplauncher.json`
+- `cmake/Package.cmake`
+- `tools/ci/legal_scan.py`
+- `docs/guide/building.md`
+- `app/package/README.txt.in`
+
+O manifesto local usa o formato 1 do RecompLauncher e chama `zohar.exe` no Windows ou `zohar` nos outros sistemas desktop.
+
+A integração foi planejada para o RecompLauncher iniciar o Zohar. A conversão e a escolha do disco continuam sendo responsabilidade do launcher original do Zohar.
+
+O pacote foi preparado para instalar `recomplauncher.json` ao lado do executável e a allowlist da auditoria legal foi atualizada para permitir esse arquivo.
+
+**Não enviar este projeto ao catálogo público do RecompLauncher.** A integração ainda não foi testada em uma sessão real do aplicativo.
+
+### 5.7 Workflow de build manual do GitHub Actions
+
+Arquivo:
+- `.github/workflows/ci.yml`
+
+O workflow upstream tinha uma lacuna: a execução manual com campo `tag` vazio não fazia o configure/build/pacote como se esperava; em vez disso, as etapas de build eram puladas.
+
+Na branch de trabalho:
+- uma execução manual configura, compila, cria o pacote e envia o pacote como artefato do workflow;
+- a execução manual ativa `ZOHAR_BUILD_TESTS`;
+- são executados os testes selecionados de conversão e auditoria;
+- existe o input `publish`, cujo padrão é `false`;
+- com `publish` desligado e `tag` vazio, não deve haver publicação de uma nova GitHub Release;
+- a execução manual produz um artefato do Actions para inspeção/download. Isso **não** equivale a publicar uma Release.
+
+Os testes configurados na execução manual são:
+- `test_x1_convert`
+- `test_game_convert`
+- `legal_scan_archive`
+
+A compilação ainda usa o preset `release`. O CI do workflow também tem configuração para os alvos Windows, Linux e macOS, conforme o input `target`.
+
+---
+
+## 6. Traduções brasileiras e como tratá-las
+
+### Episode I
+
+O usuário tem acesso a versões brasileiras de Episode I e também testou um patch xdelta PO.B.R.E./TransXeno aplicado sobre uma imagem americana original.
+
+O erro `bar_m.xtx` surgiu nos dois cenários. O trabalho atual está focado em diagnosticar corretamente a camada ARX antes de decidir qualquer regra de compatibilidade.
+
+**Não assumir** que toda ISO traduzida, todo Undub ou todo patch usa exatamente a mesma estrutura. Identificar e registrar qual imagem/patch foi testado, sem redistribuir os arquivos do jogo.
+
+### Episode II
+
+O escopo inclui investigar o patch brasileiro de Episode II, considerando que ele tem dois discos e que o conversor `games/x2/convert/x2_convert.cpp` tem regras próprias para os grupos comuns e os grupos de história.
+
+Ainda não foi demonstrado que uma cópia traduzida de Episode II converte e inicia com estabilidade. O teste sintético recém-adicionado valida somente um caso específico do diagnóstico ARX, não a tradução real.
+
+### Episode III
+
+Foi encontrada a tradução brasileira mantida em:
+- [dhverso/xenosaga-3-ps2-ptbr](https://github.com/dhverso/xenosaga-3-ps2-ptbr)
+
+O histórico de pesquisa deste projeto registrou a release `v1.4.4`, com um pacote específico `XS3_PTBR_v1.4.4_ProjectZohar.zip`, que contém mod `.zpk` para o Project Zohar.
+
+O método descrito pelo autor para o Project Zohar é converter os discos americanos originais pelo próprio Zohar e depois adicionar o mod `xs3-ptbr.zpk` na página Mods. Não aplicar os patches xdelta destinados à imagem de PS2 ao disco que será convertido pelo Zohar.
+
+Antes de usar essa instrução em uma sessão futura, confira se há release mais recente da tradução e valide o procedimento com a versão atual do Zohar.
+
+---
+
+## 7. Testes e validação — estado verdadeiro
+
+<:not-a-real-tag />
+
+**No fechamento de 21/12/2026, não havia execução do GitHub Actions associada aos commits da branch `work/ptbr-compat`.** A consulta de workflow runs para a branch retornou zero execuções. Portanto, não declarar os testes como aprovados.
+
+| Item | Situação |
+|---|---|
+| Alterações ARX no código | Commitadas, ainda sem validação de build |
+| Testes ARX do Episode I | Escritos/ajustados, ainda não executados |
+| Teste sintético ARX do Episode II | Escrito, ainda não executado |
+| Testes XTX/texture twin existentes | Inspecionados; ainda não executados nesta branch |
+| Build Windows | Ainda não executado |
+| Build Linux/macOS | Ainda não executado |
+| `legal_scan_archive` | Incluído na execução manual, ainda não executado |
+| Pacote com manifesto RecompLauncher | Preparado, ainda não validado por build |
+| Execução real no RecompLauncher | Ainda não testada |
+| Conversão da ISO PT-BR de Episode I após o diagnóstico | Pendente |
+| Conversão da tradução de Episode II | Pendente |
+| Instalação/execução do mod PT-BR de Episode III | Pendente |
+
+### Como disparar o primeiro build manual
+
+1. Abra [Actions do nosso fork](https://github.com/mYagoSec/project-zohar-ptbr/actions).
+2. Selecione o workflow `ci`.
+3. Clique em **Run workflow**.
+4. Escolha a branch `work/ptbr-compat`.
+5. Para o primeiro teste, escolha `windows-x86_64` em `target`.
+6. Deixe `tag` vazio.
+7. Deixe `publish` desativado.
+8. Execute e acompanhe todas as etapas: configure, build, testes, pacote e upload do artefato.
+
+Quando houver uma falha, leia os logs do job e identifique a etapa e o erro reais. Não corrigir por suposição. Se uma etapa passar, registrar o link e o resultado exato do run.
+
+O workflow pode ser executado para todos os sistemas depois que o caminho Windows estiver validado, ou quando houver motivo para fazer a matriz completa.
+
+---
+
+## 8. Próxima ordem de trabalho
+
+Seguir esta ordem. Não pular a validação inicial nem começar uma correção especulativa da ISO.
+
+### Bloco A — compilar e validar a infraestrutura criada
+
+1. Conferir novamente o upstream.
+2. Revisar o diff de `work/ptbr-compat` contra `main` e procurar problemas nos commits recentes.
+3. Disparar o workflow manual `ci` para `windows-x86_64`, com `publish=false` e `tag` vazio.
+4. Resolver erros de compilação/teste encontrados.
+5. Confirmar que `test_x1_convert`, `test_game_convert` e `legal_scan_archive` executaram de verdade.
+6. Registrar os resultados no handoff.
+
+### Bloco B — obter diagnóstico real de Episode I
+
+1. Quando existir build Windows válido, disponibilizar o artefato do workflow para o usuário testar.
+2. Usar a mesma ISO/versão que anteriormente falhou, sem trocar várias variáveis ao mesmo tempo.
+3. Capturar o novo relatório completo para `data\char\citi\bar_m.xtx`.
+4. Comparar `stored`, `header_packed`, `header_unpacked`, `directory_unpacked`, `expanded` e o motivo ARX.
+5. Classificar o caso com evidência: erro de cabeçalho, código inválido, truncamento, tamanho de diretório divergente ou outro cenário demonstrado.
+6. Só então escrever uma regra de compatibilidade específica, com testes de regressão para o caso real reproduzível.
+7. Não remover a verificação geral de tamanho e não aceitar stream inválido globalmente.
+
+### Bloco C — conversão principal e render pack do Episode I
+
+1. Verificar que o `main.zpk` é criado e passa na verificação.
+2. Se a conversão avançar para o `render.zpk`, inspecionar qualquer erro separado do parser XTX ou de geração dos texture twins.
+3. Testar os arquivos traduzidos que diferem do disco original, especialmente texturas.
+4. Confirmar que o jogo abre, inicia e percorre cenários relevantes sem crashes ou texturas ausentes.
+5. Registrar diferenças entre DUB, UNDUB, patch e eventual imagem pré-traduzida.
+
+### Bloco D — Episode II
+
+1. Ler o conversor de Episode II e os documentos específicos atualizados.
+2. Testar cada disco e a ordem de conversão prevista pelo Zohar.
+3. Diagnosticar incompatibilidades de ARX ou outros formatos separadamente das correções do Episode I.
+4. Criar fixtures e regressões para qualquer regra necessária.
+5. Validar abertura, troca de discos, carregamento, salvamento e gameplay.
+
+### Bloco E — Episode III e RecompLauncher
+
+1. Conferir a versão mais recente da tradução brasileira.
+2. Obter o mod `.zpk` disponibilizado pelo projeto de tradução por meios apropriados.
+3. Converter os discos americanos originais usando Zohar, instalar o mod e testar a tradução em jogo.
+4. Gerar o pacote de build e verificar que `recomplauncher.json` fica ao lado do executável.
+5. Adicionar a build à biblioteca local do RecompLauncher e confirmar inicialização.
+6. Não submeter ao catálogo público.
+
+### Bloco F — fechar e consolidar
+
+1. Executar os testes relevantes e a matriz de build necessária.
+2. Verificar regressões em recursos originais do Zohar.
+3. Documentar os procedimentos finais de instalação, conversão e atualização.
+4. Atualizar este handoff e quaisquer documentos técnicos que tenham ficado desatualizados.
+5. Apresentar um resumo dos itens concluídos e pendentes ao usuário.
+6. Não fazer merge ou publicar release sem aprovação explícita.
+
+---
+
+## 9. Como trabalhar em cada nova conversa
+
+Ao retomar este projeto:
+
+1. Leia primeiro este `PROJECT_HANDOFF.md`.
+2. Confira o estado atual do repositório e da branch `work/ptbr-compat`; não confie exclusivamente no texto deste arquivo se o código tiver avançado depois da atualização.
+3. Consulte os commits recentes, as diferenças contra `main`, os testes e o estado real do GitHub Actions.
+4. Verifique releases, tags e commits do upstream.
+5. Continue a partir do ponto registrado como próxima tarefa. Não repita etapas concluídas sem motivo.
+6. Trabalhe em blocos coesos e relativamente grandes, mas mantenha testes, revisões e checkpoints adequados.
+7. Se encontrar contradição entre este documento e o código/Actions atuais, investigue e corrija o documento antes de prosseguir com suposições.
+
+### Política para manter este documento atualizado
+
+Atualize o `PROJECT_HANDOFF.md` na própria branch `work/ptbr-compat` sempre que:
+- um bloco importante for concluído;
+- uma funcionalidade for adicionada, alterada ou abandonada;
+- um teste for criado, executado, aprovado ou falhar;
+- um build ou workflow mudar de estado;
+- houver uma nova decisão de arquitetura ou compatibilidade;
+- uma nova release upstream for portada;
+- a ordem das próximas tarefas mudar.
+
+Não é necessário escrever uma entrada a cada pequena alteração. Faça atualizações consolidadas após etapas importantes, mas nunca deixe o handoff muito atrás do código.
+
+Antes de terminar uma conversa longa, atualize este arquivo com:
+- o que foi feito;
+- arquivos/áreas alterados;
+- commits relevantes;
+- o que foi testado de verdade e seus resultados;
+- o que ainda não foi testado;
+- bloqueios e riscos;
+- a próxima tarefa exata.
+
+**Nunca declare um teste aprovado sem ter visto o resultado de sua execução. Nunca declare uma funcionalidade concluída só porque o código foi escrito.**
+
+---
+
+## 10. Prompt pronto para iniciar novos chats
+
+Copie e envie este texto em uma nova conversa:
+
+```text
+Continue meu projeto pessoal do Project Zohar para Xenosaga PT-BR no GitHub.
+
+Leia primeiro e por completo o arquivo PROJECT_HANDOFF.md no meu fork mYagoSec/project-zohar-ptbr, na branch work/ptbr-compat:
+
+https://github.com/mYagoSec/project-zohar-ptbr/blob/work/ptbr-compat/PROJECT_HANDOFF.md
+
+Esse documento explica a finalidade do projeto para nós, os objetivos para os três episódios, o histórico técnico, as regras de branch, as decisões já tomadas, o estado dos testes e a ordem de trabalho. Siga-o como documento principal de continuidade.
+
+Antes de alterar o código:
+1. Confira o estado atual do fork, da branch work/ptbr-compat, dos commits recentes e das diferenças contra main.
+2. Confira o GitHub Actions e os resultados reais dos testes. Não presuma que algo passou se não existir uma execução confirmada.
+3. Verifique a release mais recente, as tags e os commits do repositório original OpokXeno/project-zohar. Porte as atualizações relevantes para nossa branch antes de continuar, preservando nosso trabalho.
+4. Leia os arquivos técnicos necessários para entender o subsistema que será alterado.
+
+Regras obrigatórias:
+- Trabalhe somente no meu fork mYagoSec/project-zohar-ptbr e na branch work/ptbr-compat.
+- Não altere o repositório original OpokXeno/project-zohar.
+- Não faça merge na main, não publique releases, não faça force-push e não altere a base da branch sem minha aprovação.
+- Nosso objetivo é adaptar o Project Zohar às traduções brasileiras de Xenosaga Episodes I, II e III, manter as funcionalidades originais, garantir conversão/execução estável e permitir que eu inicie minha build local pelo RecompLauncher.
+- A integração RecompLauncher é somente para uso local. Não envie o projeto ao catálogo público.
+- Trabalhe em blocos grandes e coesos, mas sem sacrificar testes, estabilidade ou revisão. Não faça mudanças especulativas nem remova verificações só para contornar erros.
+- Não inclua nem distribua ISOs ou dados protegidos dos jogos.
+- Use o PROJECT_HANDOFF.md como referência, mas confirme o estado real do código e dos testes antes de confiar em qualquer informação histórica.
+
+Durante o desenvolvimento, mantenha o PROJECT_HANDOFF.md atualizado no meu fork. Sempre que concluir uma etapa importante, registre o que foi alterado, o que está concluído ou parcial, commits relevantes, testes realmente executados, resultados do GitHub Actions, problemas conhecidos e a próxima tarefa. Não precisa atualizar a cada pequena mudança, mas nunca deixe o documento muito atrás do código.
+
+Antes de encerrar ou trocar de conversa, atualize o PROJECT_HANDOFF.md com o estado exato do projeto, inclusive o que ainda falta e o que não foi testado.
+
+Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me peça para repetir informações que já estiverem documentadas.
+```
+
+---
+
+## 11. Registro de sessão
+
+### 21/12/2026 — primeira etapa de diagnóstico e preparação
+
+- Confirmado o baseline upstream 0.4.1 e a base da branch.
+- Criados diagnósticos ARX mais detalhados para os conversores dos Episodes I e II.
+- Adicionada classificação de falhas ARX e testes sintéticos.
+- Adicionado teste de conversão sintética do Episode II para divergência de tamanho ARX.
+- Auditados os testes existentes do XTX e texture twins.
+- Preparado manifesto de uso local do RecompLauncher e inclusão no pacote.
+- Corrigido o workflow manual para build/teste/artefato sem Release pública por padrão.
+- **Não houve execução de Actions nem build confirmado nesta sessão.** Próximo passo: disparar o workflow Windows e corrigir qualquer falha real antes de testar a ISO.
