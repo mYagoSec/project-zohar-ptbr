@@ -39,3 +39,42 @@ The report counts rows/records and looks for a number of common Portuguese terms
 The presence of a font file or twin only means Zohar knows it and could export its pictures. It does not guarantee every screen uses that font or that every image changed by the translation is mapped. An image shown only after opening a menu, entering a battle or watching a scene may require a runtime dump. Images decoded directly by the game without going through the twin system need a separate investigation.
 
 This report is an initial triage that does not require uploading an ISO, patch, executable or game asset. It does not inspect the original PS2 executable's embedded interface strings and does not inspect image pixels; the texture section reports only available twin exports and counts. Follow-up investigation can use the counts, resource names and small text examples it prints.
+
+
+## Importing the executable's translated strings
+
+The local bridge and font-aware adapter provide a controlled route for the two program-text families mapped so far. They do not edit the disc or create a pack.
+
+1. In a local checkout of the external Xenosaga I extractor, dump the rows from the user's own disc to a temporary file:
+
+   \`\`\`powershell
+   python .\txfam_ovl.py dump --iso "D:\Games\Xenosaga.iso" --out "$env:TEMP\x1-rows.json"
+   \`\`\`
+
+2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local:
+
+   \`\`\`powershell
+   python .\tools\translation\x1_ovl_table_bridge.py --family main --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-main-map.json"
+   python .\tools\translation\x1_ovl_table_bridge.py --family ov01 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov01-map.json"
+   \`\`\`
+
+3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For Episode I, the relevant files are \`text/menus.csv\` and \`text/battle.csv\` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
+
+   \`\`\`powershell
+   zmod extract --game x1 "C:\Work\x1-base" text/**
+   \`\`\`
+
+4. Generate the complete edited CSVs into a separate mod tree. The output path must end in the table's real name:
+
+   \`\`\`powershell
+   python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-main-map.json" --base-csv "C:\Work\x1-base\text\menus.csv" --out-csv "C:\Work\PTBR-Mod\text\menus.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
+   python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov01-map.json" --base-csv "C:\Work\x1-base\text\battle.csv" --out-csv "C:\Work\PTBR-Mod\text\battle.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
+   \`\`\`
+
+   The mapping is deliberate: MAIN feeds \`menus.csv\`; OV01 feeds \`battle.csv\`. The executable's program tables use field face \`font1\`; OV01 rows may additionally use the dedicated \`battle\` grid or the ASCII tag font. The extractor decodes these rows with control mode \`c0\`, which the adapter also uses. \`font0\` is the scene/event-dialogue face and is not a valid choice for these program tables.
+
+The adapter preserves the base CSV's IDs, contexts and original texts, and replaces only mapped \`text\` cells. It writes its refusal/warning report outside the mod tree (by default, one directory above it), including when zero rows can be encoded. Keep that report and the extractor dump out of the mod and out of Git: they contain source text and mapping metadata from the user's own disc. Do not move the report into \`PTBR-Mod\text\`.
+
+Review every unresolved mapping and refusal. Hidden/locked rows and codec warnings are refused unless the corresponding opt-in flags are explicitly passed; those flags are not a bulk "fix" and must only be used after the individual rows have been reviewed. Then run \`zmod diff\` and \`zmod check\` on the edited tree, and fix every rejected row before using the mod. \`zmod check\` remains the authority for Zohar IDs, placeholders/conversions, glyph support and fixed-size cells.
+
+Coverage is intentionally limited at this stage to MAIN and OV01. Other executable overlays, event-scene text, the remaining data tables, fonts/glyphs and translated images/textures require their own mapping/asset work. The current automated tests use synthetic bridge/codec fixtures and a C++ raw-byte-tag round trip; they do not prove that a real dump from the user's patched disc has been imported or displayed in-game.
