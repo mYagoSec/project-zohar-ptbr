@@ -16,7 +16,12 @@ class EthNameTableTests(unittest.TestCase):
         cls.table_text = (ROOT / "games/x1/text/ov01.en.txt").read_text(encoding="utf-8")
         cls.tables = bridge.parse_ethname_tables(cls.source)
         cls.menu_source = (ROOT / "games/x1/src/ov01/menu.c").read_text(encoding="utf-8")
-        cls.pointer_tables = bridge.parse_pointer_cell_arrays(cls.menu_source)
+        cls.pointer_tables = bridge.parse_pointer_cell_arrays(cls.source)
+        menu_pointer_tables = bridge.parse_pointer_cell_arrays(cls.menu_source)
+        duplicates = set(cls.pointer_tables) & set(menu_pointer_tables)
+        if duplicates:
+            raise AssertionError(f"duplicate pointer-table owners across source files: {sorted(duplicates)}")
+        cls.pointer_tables.update(menu_pointer_tables)
         cls.valid_keys = bridge.parse_ov01_keys(cls.table_text)
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
@@ -78,6 +83,92 @@ class EthNameTableTests(unittest.TestCase):
         )
         self.assertEqual(by_source[rows[2]["id"]]["zohar_key"], "eth_name_m_text")
         self.assertEqual(report["counts"]["mapped"], 3)
+
+    def test_enemy_player_status_and_singleton_pointer_tables_are_parsed(self):
+        expected = {
+            "enemyNameTbl": 154,
+            "playerNameTbl": 32,
+            "ba": 14,
+            "ma": 11,
+            "bb": 12,
+            "mb": 8,
+            "aa1": 13,
+            "aa2": 3,
+            "ab": 4,
+            "ziggyName": 1,
+            "atr1Name": 3,
+            "atr2Name": 4,
+            "atr3Name": 6,
+        }
+        self.assertEqual(
+            {name: len(entries) for name, entries in self.pointer_tables.items()}, expected
+        )
+        referenced = {
+            key for entries in self.pointer_tables.values() for key in entries if key is not None
+        }
+        self.assertTrue(referenced)
+        self.assertTrue(referenced.issubset(self.valid_keys))
+
+    def test_enemy_player_and_ziggy_names_map_by_pointer_position(self):
+        rows = [{
+            "id": "ovl:OV01.OVL:110001",
+            "grp": "OV01 enemyNameTbl",
+            "ord": 0x000110001,
+            "ctx": "enemyNameTbl",
+            "src": "Enemy PT 0",
+            "font": "battle",
+        }, {
+            "id": "ovl:OV01.OVL:110005",
+            "grp": "OV01 enemyNameTbl",
+            "ord": 0x001110005,
+            "ctx": "enemyNameTbl",
+            "src": "Enemy PT 1",
+            "font": "battle",
+        }, {
+            "id": "ovl:OV01.OVL:220001",
+            "grp": "OV01 playerNameTbl",
+            "ord": 0x000220001,
+            "ctx": "playerNameTbl",
+            "src": "Player PT 0",
+            "font": "battle",
+        }, {
+            "id": "ovl:OV01.OVL:220005",
+            "grp": "OV01 playerNameTbl",
+            "ord": 0x004220005,
+            "ctx": "playerNameTbl",
+            "src": "Player PT 4",
+            "font": "battle",
+        }, {
+            "id": "ovl:OV01.OVL:330001",
+            "grp": "OV01 ziggyName",
+            "ord": 0x000330001,
+            "ctx": "ziggyName",
+            "src": "Ziggy PT",
+            "font": "battle",
+        }]
+        report = bridge.build_report(rows, self.tables, self.valid_keys, self.pointer_tables)
+        mapped = {entry["source_id"]: entry["zohar_key"] for entry in report["mappings"]}
+        self.assertEqual(mapped, {
+            rows[0]["id"]: "eth_name_debugster_text",
+            rows[1]["id"]: "eth_name_goblin_text",
+            rows[2]["id"]: "eth_name_chaos_text",
+            rows[3]["id"]: "eth_name_ziggurat8_text",
+            rows[4]["id"]: "eth_name_ziggy_text",
+        })
+
+    def test_player_placeholder_without_a_text_cell_is_not_guessed(self):
+        row = {
+            "id": "ovl:OV01.OVL:22000d",
+            "grp": "OV01 playerNameTbl",
+            "ord": 0x00322000d,
+            "ctx": "playerNameTbl",
+            "src": "placeholder",
+            "font": "battle",
+        }
+        report = bridge.build_report([row], self.tables, self.valid_keys, self.pointer_tables)
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"][0]["status"], "unmapped")
+        self.assertIn("not backed by an X1_TEXT_CELL", report["unmapped"][0]["reason"])
 
     def test_battle_attribute_pointer_arrays_are_mapped_by_encoded_index(self):
         self.assertEqual(

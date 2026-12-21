@@ -24,7 +24,15 @@ TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov01.en.txt"
 
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
 POINTER_ARRAY_DECL = re.compile(
-    r"static\s+const\s+char\s*\*\s*([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{"
+    r"static\s+const\s+char\s*\*\s*([A-Za-z_]\w*)\s*\[\s*([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)\s*\]\s*=\s*\{"
+)
+POINTER_SCALAR_DECL = re.compile(
+    r"static\s+const\s+char\s*\*\s*([A-Za-z_]\w*)\s*=\s*(X1_TEXT_CELL\s*\([^;]*?\))\s*;",
+    re.DOTALL,
+)
+ARRAY_COUNT_DEFINE = re.compile(
+    r"^\s*#\s*define\s+([A-Za-z_]\w*)\s+(0[xX][0-9A-Fa-f]+|\d+)\b",
+    re.MULTILINE,
 )
 CELL_ID = re.compile(r"X1_TEXT_CELL\s*\(\s*(X1_TEXT_OV01_[A-Z0-9_]+)\s*\)")
 KEY_LINE = re.compile(r"^([a-z][a-z0-9_]*)\s+", re.IGNORECASE)
@@ -183,23 +191,44 @@ def parse_ethname_tables(source: str) -> Dict[str, List[Dict[str, Optional[str]]
 
 
 def parse_pointer_cell_arrays(source: str) -> Dict[str, List[Optional[str]]]:
-    """Read static char-pointer arrays whose entries are direct X1_TEXT_CELL references."""
+    """Read pointer arrays and singleton pointers backed by direct X1_TEXT_CELL references."""
     tables: Dict[str, List[Optional[str]]] = {}
+    count_defines = {
+        name: int(value, 16 if value.lower().startswith("0x") else 10)
+        for name, value in ARRAY_COUNT_DEFINE.findall(source)
+    }
     for declaration in POINTER_ARRAY_DECL.finditer(source):
         table_name = declaration.group(1)
-        declared_count = int(declaration.group(2))
+        extent = declaration.group(2)
         open_at = declaration.end() - 1
         close_at = _matching_brace(source, open_at)
         entries = _split_top_level(source[open_at + 1:close_at])
+        keys = [_cell_key(entry) for entry in entries]
+        # Arrays of file paths and other non-text pointers are not part of this bridge.
+        if not any(key is not None for key in keys):
+            continue
+        if extent.isdigit() or extent.lower().startswith("0x"):
+            declared_count = int(extent, 16 if extent.lower().startswith("0x") else 10)
+        elif extent in count_defines:
+            declared_count = count_defines[extent]
+        else:
+            raise ValueError(f"{table_name}: cannot resolve pointer-array size {extent!r}")
         if len(entries) != declared_count:
             raise ValueError(
                 f"{table_name}: declaration has {declared_count} entries but parsed {len(entries)}"
             )
-        keys = [_cell_key(entry) for entry in entries]
-        # Most pointer arrays in this file are resource paths or data references. Only expose
-        # arrays with at least one explicit text cell; leave all other arrays out of the bridge.
-        if any(key is not None for key in keys):
-            tables[table_name] = keys
+        if table_name in tables:
+            raise ValueError(f"{table_name}: duplicate pointer owner in source")
+        tables[table_name] = keys
+
+    for declaration in POINTER_SCALAR_DECL.finditer(source):
+        table_name = declaration.group(1)
+        key = _cell_key(declaration.group(2))
+        if key is None:
+            continue
+        if table_name in tables:
+            raise ValueError(f"{table_name}: pointer owner has both an array and a scalar definition")
+        tables[table_name] = [key]
     return tables
 
 
