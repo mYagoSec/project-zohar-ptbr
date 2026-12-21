@@ -223,12 +223,13 @@ int write_group(const zgc::ArchiveGroup &archive, const DiscIdentity &id, int gr
             size_t past_end = 0;
             if (expand) {
                 uint32_t header_unpacked_size = zgc::arx_expanded_size(stored.data());
-                bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end);
+                zgc::ArxError arx_failure = zgc::ArxError::None;
+                bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end, &arx_failure);
                 if (!expanded_ok || expanded.size() != f.unpacked_size) {
                     report.error = "packed file does not expand to its directory size: " + f.path +
                                    " (reason=" +
                                    (expanded_ok ? std::string("expanded size mismatch")
-                                                : std::string("ARX stream could not be expanded")) +
+                                                : std::string("ARX decode failed: ") + zgc::arx_error_name(arx_failure)) +
                                    ", stored=" + std::to_string(f.stored_size) +
                                    ", header_unpacked=" + std::to_string(header_unpacked_size) +
                                    ", directory_unpacked=" + std::to_string(f.unpacked_size) +
