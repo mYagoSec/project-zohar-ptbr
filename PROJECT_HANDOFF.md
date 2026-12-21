@@ -23,7 +23,7 @@ Ao concluir o projeto, queremos:
 3. **Episode III:** validar e utilizar a tradução brasileira já disponibilizada como mod `.zpk` para Project Zohar, sem aplicar indevidamente patches xdelta ao disco.
 4. **Mods de tradução:** aproveitar o sistema oficial de mods `.zpk` do Zohar sempre que essa for a forma mais segura e correta de instalar a tradução. Não substituir arquivos originais sem necessidade.
 5. **RecompLauncher:** permitir que o usuário adicione e inicie sua própria compilação local do Project Zohar pelo RecompLauncher. É uma integração de uso pessoal; **não queremos publicar este fork no catálogo público do RecompLauncher**.
-6. **Manutenção:** preservar recursos e correções do upstream, manter o projeto compilável e testável e documentar o suficiente para continuar o desenvolvimento em conversas futuras.
+6. **Manutenção:** preservar recursos e correções do upstream, manter o projeto compilável e testável e documentar o suficiente para continuar o desenvolvimento em conversas futuras. O pacote final deste fork será direcionado exclusivamente a **Windows 64 bits (x86_64)**; builds e validações de Linux/macOS estão fora do escopo.
 
 O projeto só estará concluído quando os episódios que fazem parte do escopo tiverem um fluxo de instalação/conversão documentado e testado, os casos de tradução que queremos suportar funcionarem, os testes relevantes passarem e não houver regressões conhecidas introduzidas pelo fork.
 
@@ -261,7 +261,7 @@ Os testes configurados na execução manual são:
 - `test_game_convert`
 - `legal_scan_archive`
 
-A compilação ainda usa o preset `release`. O CI do workflow também tem configuração para os alvos Windows, Linux e macOS, conforme o input `target`.
+A compilação ainda usa o preset `release`. Embora a base do workflow upstream mantenha opções para outros sistemas, nosso escopo de build, testes e pacote é exclusivamente `windows-x86_64`. O valor padrão do input `target` foi alterado para `windows-x86_64` para evitar disparos acidentais de uma matriz multiplataforma.
 
 ---
 
@@ -297,7 +297,7 @@ Antes de usar essa instrução em uma sessão futura, confira se há release mai
 ## 7. Testes e validação — estado verdadeiro
 
 
-**Na verificação de 21/12/2026, o HEAD `bb2cb380f97d8356643190a2cd651a4f1f50991e` não tinha execução do GitHub Actions associada.** A consulta de runs da branch retornou `total_count=0`, e a lista de PRs do fork também estava vazia. Portanto, não declarar os testes como aprovados. O workflow não é acionado por push nessa branch; o primeiro teste precisa ser iniciado manualmente pela tela Actions.
+**A execução manual `50739079008` foi iniciada em 21/12/2026 para o commit `2eb6dce5faf38b7e58b8e07fa4b96de9592721a7`, com o único job `windows-x86_64`.** Na última consulta, o job ainda estava em execução, compilando FFmpeg pelo ambiente MSYS2. Ainda não há build, testes ou artefato concluídos; não declarar nenhum teste como aprovado. Linux/macOS estão fora do escopo deste fork.
 
 | Item | Situação |
 |---|---|
@@ -305,8 +305,8 @@ Antes de usar essa instrução em uma sessão futura, confira se há release mai
 | Testes ARX do Episode I | Escritos/ajustados, ainda não executados |
 | Teste sintético ARX do Episode II | Escrito, ainda não executado |
 | Testes XTX/texture twin existentes | Inspecionados; ainda não executados nesta branch |
-| Build Windows | Ainda não executado |
-| Build Linux/macOS | Ainda não executado |
+| Build Windows x86_64 | Em execução no Actions #50739079008; ainda sem resultado final |
+| Build Linux/macOS | Fora do escopo; não será executado |
 | `legal_scan_archive` | Incluído na execução manual, ainda não executado |
 | Pacote com manifesto RecompLauncher | Preparado, ainda não validado por build |
 | Execução real no RecompLauncher | Ainda não testada |
@@ -316,18 +316,9 @@ Antes de usar essa instrução em uma sessão futura, confira se há release mai
 
 ### Como disparar o primeiro build manual
 
-1. Abra [Actions do nosso fork](https://github.com/mYagoSec/project-zohar-ptbr/actions).
-2. Selecione o workflow `ci`.
-3. Clique em **Run workflow**.
-4. Escolha a branch `work/ptbr-compat`.
-5. Para o primeiro teste, escolha `windows-x86_64` em `target`.
-6. Deixe `tag` vazio.
-7. Deixe `publish` desativado.
-8. Execute e acompanhe todas as etapas: configure, build, testes, pacote e upload do artefato.
+A execução inicial já foi iniciada pelo usuário: [CI Windows x86_64 — Run #50739079008](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50739079008). As opções usadas foram `target=windows-x86_64`, `tag` vazio e `publish=false`. A execução em andamento é a única plataforma que deve ser acompanhada. Em futuras execuções manuais, o `target` já virá por padrão como `windows-x86_64`.
 
 Quando houver uma falha, leia os logs do job e identifique a etapa e o erro reais. Não corrigir por suposição. Se uma etapa passar, registrar o link e o resultado exato do run.
-
-O workflow pode ser executado para todos os sistemas depois que o caminho Windows estiver validado, ou quando houver motivo para fazer a matriz completa.
 
 ---
 
@@ -339,7 +330,7 @@ Seguir esta ordem. Não pular a validação inicial nem começar uma correção 
 
 1. Conferir novamente o upstream.
 2. Revisar o diff de `work/ptbr-compat` contra `main` e procurar problemas nos commits recentes.
-3. Disparar o workflow manual `ci` para `windows-x86_64`, com `publish=false` e `tag` vazio.
+3. Acompanhar a execução manual `50739079008` do workflow `ci`, que já foi iniciada para `windows-x86_64`, com `publish=false` e `tag` vazio.
 4. Resolver erros de compilação/teste encontrados.
 5. Confirmar que `test_x1_convert`, `test_game_convert` e `legal_scan_archive` executaram de verdade.
 6. Registrar os resultados no handoff.
@@ -467,6 +458,15 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 ---
 
 ## 11. Registro de sessão
+
+### 21/12/2026 — escopo exclusivo Windows 64 bits e primeira CI iniciada
+
+- O usuário confirmou que o único artefato desejado é para **Windows 64 bits (x86_64)**. Linux e macOS estão fora do escopo; não gastar esforço em builds, testes ou pacotes para essas plataformas.
+- Ajustado `.github/workflows/ci.yml` para que o `target` padrão de execuções manuais seja `windows-x86_64`. As demais opções herdadas permanecem no workflow, mas não devem ser selecionadas.
+- O usuário iniciou o workflow manual: [run #50739079008](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50739079008), commit testado `2eb6dce5faf38b7e58b8e07fa4b96de9592721a7`, target `windows-x86_64`, `tag` vazio e `publish=false`.
+- Último estado consultado: preparação do Windows, checkout, instalação das ferramentas e MSYS2 concluídos; o passo `Build the movie decoding library (Windows)` estava em execução. Configure, build do Zohar, testes, pacote e upload do artefato ainda não haviam começado.
+- O log do job ainda não estava disponível enquanto a etapa estava ativa. Não há resultado de build/testes para declarar como aprovado.
+- Próxima tarefa: continuar acompanhando o run #50739079008. Corrigir falhas demonstradas pelos logs e confirmar os três testes selecionados e o artefato Windows.
 
 ### 21/12/2026 — conferência de continuidade e revisão pré-CI
 
