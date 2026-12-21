@@ -295,7 +295,7 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
                     uint32_t header_unpacked_size =
                         valid_arx_header ? zgc::arx_expanded_size(stored.data()) : 0;
                     zgc::ArxError arx_failure = zgc::ArxError::None;
-                bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end, &arx_failure);
+                    bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end, &arx_failure);
                     if (!expanded_ok || expanded.size() != f.unpacked_size) {
                         report.error = "packed file does not expand to its directory size: " + f.path +
                                        " (reason=" +
