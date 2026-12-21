@@ -109,8 +109,8 @@ class EthNameTableTests(unittest.TestCase):
             "viewer_text_shion_cg", "viewer_text_cg_image_of_shion_a",
             "viewer_text_kos_mos_cg", "viewer_text_cg_image_of_kos_mos",
         ])
-        self.assertEqual(report["counts"]["mapped"], 4)
-        self.assertEqual(report["counts"]["pointer_array_rows"], 4)
+        self.assertEqual(report["counts"]["mapped"], 6)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 6)
 
     def test_name_description_and_initial_map_by_index(self):
         rows = [{
