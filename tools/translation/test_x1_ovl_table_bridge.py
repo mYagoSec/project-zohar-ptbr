@@ -15,6 +15,8 @@ class EthNameTableTests(unittest.TestCase):
         cls.source = (ROOT / "games/x1/src/ov01/data_eth_name_get.c").read_text(encoding="utf-8")
         cls.table_text = (ROOT / "games/x1/text/ov01.en.txt").read_text(encoding="utf-8")
         cls.tables = bridge.parse_ethname_tables(cls.source)
+        cls.menu_source = (ROOT / "games/x1/src/ov01/menu.c").read_text(encoding="utf-8")
+        cls.pointer_tables = bridge.parse_pointer_cell_arrays(cls.menu_source)
         cls.valid_keys = bridge.parse_ov01_keys(cls.table_text)
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
@@ -76,6 +78,55 @@ class EthNameTableTests(unittest.TestCase):
         )
         self.assertEqual(by_source[rows[2]["id"]]["zohar_key"], "eth_name_m_text")
         self.assertEqual(report["counts"]["mapped"], 3)
+
+    def test_battle_attribute_pointer_arrays_are_mapped_by_encoded_index(self):
+        self.assertEqual(
+            {name: len(entries) for name, entries in self.pointer_tables.items()},
+            {"atr1Name": 3, "atr2Name": 4, "atr3Name": 6},
+        )
+        rows = [{
+            "id": "ovl:OV01.OVL:abcde",
+            "grp": "OV01 atr1Name",
+            "ord": 0x000ABCDE,
+            "ctx": "atr1Name",
+            "src": "Near PT",
+            "font": "battle",
+        }, {
+            "id": "ovl:OV01.OVL:abcdf",
+            "grp": "OV01 atr1Name",
+            "ord": 0x001ABCDF,
+            "ctx": "atr1Name",
+            "src": "Linha PT",
+            "font": "battle",
+        }, {
+            "id": "ovl:OV01.OVL:abce0",
+            "grp": "OV01 atr1Name",
+            "ord": 0x002ABCE0,
+            "ctx": "atr1Name",
+            "src": "Ar PT",
+            "font": "battle",
+        }]
+        report = bridge.build_report(rows, self.tables, self.valid_keys, self.pointer_tables)
+        mapped = {entry["record_index"]: entry["zohar_key"] for entry in report["mappings"]}
+        self.assertEqual(mapped, {
+            0: "menu_near_text",
+            1: "menu_line_text",
+            2: "menu_air_text",
+        })
+        self.assertEqual(report["counts"]["pointer_array_rows"], 3)
+
+    def test_pointer_array_out_of_range_index_is_not_mapped(self):
+        row = {
+            "id": "ovl:OV01.OVL:abcde",
+            "grp": "OV01 atr3Name",
+            "ord": 0x006ABCDE,
+            "ctx": "atr3Name",
+            "src": "invalid",
+        }
+        report = bridge.build_report([row], self.tables, self.valid_keys, self.pointer_tables)
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"][0]["status"], "unmapped")
+        self.assertIn("outside the pointer array", report["unmapped"][0]["reason"])
 
     def test_multiple_fields_with_different_keys_are_not_guessed(self):
         row = {

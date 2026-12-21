@@ -23,6 +23,9 @@ SOURCE_C = ROOT / "games" / "x1" / "src" / "ov01" / "data_eth_name_get.c"
 TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov01.en.txt"
 
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
+POINTER_ARRAY_DECL = re.compile(
+    r"static\s+const\s+char\s*\*\s*([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{"
+)
 CELL_ID = re.compile(r"X1_TEXT_CELL\s*\(\s*(X1_TEXT_OV01_[A-Z0-9_]+)\s*\)")
 KEY_LINE = re.compile(r"^([a-z][a-z0-9_]*)\s+", re.IGNORECASE)
 FIELDS = ("name", "description", "initial")
@@ -179,6 +182,27 @@ def parse_ethname_tables(source: str) -> Dict[str, List[Dict[str, Optional[str]]
     return tables
 
 
+def parse_pointer_cell_arrays(source: str) -> Dict[str, List[Optional[str]]]:
+    """Read static char-pointer arrays whose entries are direct X1_TEXT_CELL references."""
+    tables: Dict[str, List[Optional[str]]] = {}
+    for declaration in POINTER_ARRAY_DECL.finditer(source):
+        table_name = declaration.group(1)
+        declared_count = int(declaration.group(2))
+        open_at = declaration.end() - 1
+        close_at = _matching_brace(source, open_at)
+        entries = _split_top_level(source[open_at + 1:close_at])
+        if len(entries) != declared_count:
+            raise ValueError(
+                f"{table_name}: declaration has {declared_count} entries but parsed {len(entries)}"
+            )
+        keys = [_cell_key(entry) for entry in entries]
+        # Most pointer arrays in this file are resource paths or data references. Only expose
+        # arrays with at least one explicit text cell; leave all other arrays out of the bridge.
+        if any(key is not None for key in keys):
+            tables[table_name] = keys
+    return tables
+
+
 def parse_ov01_keys(text_table: str) -> Set[str]:
     keys: Set[str] = set()
     for line in text_table.splitlines():
@@ -238,7 +262,10 @@ def build_report(
     rows: Sequence[Dict[str, Any]],
     tables: Dict[str, List[Dict[str, Optional[str]]]],
     valid_keys: Set[str],
+    pointer_tables: Optional[Dict[str, List[Optional[str]]]] = None,
 ) -> Dict[str, Any]:
+    pointer_tables = pointer_tables or {}
+    all_table_names = set(tables) | set(pointer_tables)
     mapped: List[Dict[str, Any]] = []
     unmapped: List[Dict[str, Any]] = []
     considered = 0
@@ -248,7 +275,7 @@ def build_report(
         if not isinstance(group, str) or not group.startswith("OV01 "):
             continue
         owner = group[5:].strip()
-        if owner not in tables:
+        if owner not in all_table_names:
             continue
         considered += 1
         source_id = row.get("id") if isinstance(row.get("id"), str) else ""
@@ -282,22 +309,39 @@ def build_report(
             unmapped.append({**base, "record_index": index, "status": "unmapped",
                              "reason": "group owner and context owner do not agree"})
             continue
-        other_owner = _other_table_owner(context, owner, set(tables))
+        other_owner = _other_table_owner(context, owner, all_table_names)
         if other_owner:
             unmapped.append({**base, "record_index": index, "status": "ambiguous",
                              "reason": other_owner})
             continue
         fields = _row_fields(context)
-        if not fields:
-            unmapped.append({**base, "record_index": index, "status": "unmapped",
-                             "reason": "txfam_ovl context has no recognized record field"})
-            continue
-
-        candidates = sorted({
-            tables[owner][index][field]
-            for field in fields
-            if tables[owner][index].get(field)
-        })
+        if owner in tables:
+            if not fields:
+                unmapped.append({**base, "record_index": index, "status": "unmapped",
+                                 "reason": "txfam_ovl context has no recognized record field"})
+                continue
+            if index >= len(tables[owner]):
+                unmapped.append({**base, "record_index": index, "status": "unmapped",
+                                 "reason": "record index is outside the source table"})
+                continue
+            candidates = sorted({
+                tables[owner][index][field]
+                for field in fields
+                if tables[owner][index].get(field)
+            })
+        else:
+            if fields:
+                unmapped.append({**base, "record_index": index, "fields": fields,
+                                 "status": "ambiguous",
+                                 "reason": "pointer-array owner unexpectedly has record-field metadata"})
+                continue
+            if index >= len(pointer_tables[owner]):
+                unmapped.append({**base, "record_index": index, "status": "unmapped",
+                                 "reason": "record index is outside the pointer array"})
+                continue
+            pointer_key = pointer_tables[owner][index]
+            fields = ["text"]
+            candidates = [pointer_key] if pointer_key else []
         if not candidates:
             unmapped.append({**base, "record_index": index, "fields": fields,
                              "status": "unmapped",
@@ -344,10 +388,12 @@ def build_report(
     return {
         "schema": "zohar-x1-ovl-table-bridge-v1",
         "input_format": "JessiGodsibb Xenosaga I txfam_ovl.dump rows.json",
-        "method": "OV01 symbol + record index + EthName field -> X1_TEXT_CELL key",
+        "method": "OV01 symbol + encoded record index + structured field/pointer-array position -> X1_TEXT_CELL key",
         "counts": {
             "input_rows": len(rows),
             "matched_owner_rows": considered,
+            "record_table_rows": sum(1 for item in mapped if item["owner_table"] in tables),
+            "pointer_array_rows": sum(1 for item in mapped if item["owner_table"] in pointer_tables),
             "mapped": len(mapped),
             "unmapped_or_ambiguous": len(unmapped),
             "key_conflicts": len(conflicts),
@@ -359,6 +405,7 @@ def build_report(
             "This is a local correlation report, not an import-ready translation mod.",
             "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
             "Rows that report multiple fields are mapped only when all fields resolve to the same Zohar key.",
+            "Static pointer arrays are mapped by the encoded index only when their C initializer has a direct X1_TEXT_CELL at that position.",
             "The source text is copied only into the generated local report; do not commit that report.",
         ],
     }
@@ -374,6 +421,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="Zohar data_eth_name_get.c (default: this fork's source)")
     parser.add_argument("--text-table", type=Path, default=TEXT_TABLE,
                         help="Zohar ov01.en.txt (default: this fork's table)")
+    parser.add_argument("--source-menu-c", type=Path,
+                        default=ROOT / "games" / "x1" / "src" / "ov01" / "menu.c",
+                        help="Zohar OV01 menu.c with direct text-cell pointer arrays")
     args = parser.parse_args(argv)
 
     try:
@@ -383,10 +433,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if not isinstance(raw_rows, list) or not all(isinstance(r, dict) for r in raw_rows):
             raise ValueError("rows-json must contain a JSON array of row objects")
         source = args.source_c.read_text(encoding="utf-8-sig")
+        menu_source = args.source_menu_c.read_text(encoding="utf-8-sig")
         text_table = args.text_table.read_text(encoding="utf-8-sig")
         tables = parse_ethname_tables(source)
+        pointer_tables = parse_pointer_cell_arrays(menu_source)
         valid_keys = parse_ov01_keys(text_table)
-        report = build_report(raw_rows, tables, valid_keys)
+        report = build_report(raw_rows, tables, valid_keys, pointer_tables)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
