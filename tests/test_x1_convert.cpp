@@ -236,12 +236,12 @@ int main(int argc, char **argv) {
         std::string directory_data((std::istreambuf_iterator<char>(directory_input)),
                                    std::istreambuf_iterator<char>());
         const size_t name_at = directory_data.find("pc01.chr");
+        const uint32_t wrong_size = static_cast<uint32_t>(model.size() + 4);
         ZTEST_CHECK(name_at != std::string::npos);
         if (name_at != std::string::npos) {
             /* A file record stores its name, then a 3-byte sector, 4-byte stored size and
              * 3-byte unpacked size. Change only the latter; the ARX payload stays valid. */
             const size_t unpacked_at = name_at + std::strlen("pc01.chr") + 3 + 4;
-            const uint32_t wrong_size = static_cast<uint32_t>(model.size() + 4);
             for (size_t i = 0; i < 3; i++)
                 directory_data[unpacked_at + i] = static_cast<char>(wrong_size >> (8 * i));
             write_file(bad_directory_file,
