@@ -22,14 +22,22 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE_C = ROOT / "games" / "x1" / "src" / "ov01" / "data_eth_name_get.c"
 TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov01.en.txt"
 MAIN_SOURCE_C = ROOT / "games" / "x1" / "src" / "main" / "e_battle_win_open.c"
+MAIN_POINTER_SOURCES = (
+    MAIN_SOURCE_C,
+    ROOT / "games" / "x1" / "src" / "main" / "menu_tec.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_para_pt_rate_get.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_skill.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_ether.c",
+    ROOT / "games" / "x1" / "src" / "main" / "menu_1.c",
+)
 MAIN_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "main.en.txt"
 
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
 POINTER_ARRAY_DECL = re.compile(
-    r"static\s+const\s+char\s*\*\s*([A-Za-z_]\w*)\s*\[\s*([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)\s*\]\s*=\s*\{"
+    r"static\s+(?:const\s+)?char\s*\*\s*([A-Za-z_]\w*)\s*\[\s*([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)?\s*\]\s*=\s*\{"
 )
 POINTER_SCALAR_DECL = re.compile(
-    r"static\s+const\s+char\s*\*\s*([A-Za-z_]\w*)\s*=\s*(X1_TEXT_CELL\s*\([^;]*?\))\s*;",
+    r"static\s+(?:const\s+)?char\s*\*\s*([A-Za-z_]\w*)\s*=\s*(X1_TEXT_CELL\s*\([^;]*?\))\s*;",
     re.DOTALL,
 )
 ARRAY_COUNT_DEFINE = re.compile(
@@ -193,7 +201,7 @@ def parse_ethname_tables(source: str) -> Dict[str, List[Dict[str, Optional[str]]
 
 
 def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List[Optional[str]]]:
-    """Read pointer arrays and singleton pointers backed by direct X1_TEXT_CELL references."""
+    """Read static char-pointer arrays and singleton pointers backed by X1_TEXT_CELL."""
     tables: Dict[str, List[Optional[str]]] = {}
     count_defines = {
         name: int(value, 16 if value.lower().startswith("0x") else 10)
@@ -209,7 +217,9 @@ def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List
         # Arrays of file paths and other non-text pointers are not part of this bridge.
         if not any(key is not None for key in keys):
             continue
-        if extent.isdigit() or extent.lower().startswith("0x"):
+        if extent is None:
+            declared_count = len(entries)  # unsized C arrays take the initializer's length
+        elif extent.isdigit() or extent.lower().startswith("0x"):
             declared_count = int(extent, 16 if extent.lower().startswith("0x") else 10)
         elif extent in count_defines:
             declared_count = count_defines[extent]
@@ -231,6 +241,18 @@ def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List
         if table_name in tables:
             raise ValueError(f"{table_name}: pointer owner has both an array and a scalar definition")
         tables[table_name] = [key]
+    return tables
+
+
+def parse_pointer_cell_files(paths: Sequence[Path], unit: str = "OV01") -> Dict[str, List[Optional[str]]]:
+    """Merge pointer-cell arrays from source files, refusing repeated symbol owners."""
+    tables: Dict[str, List[Optional[str]]] = {}
+    for path in paths:
+        source = Path(path).read_text(encoding="utf-8-sig")
+        for owner, entries in parse_pointer_cell_arrays(source, unit).items():
+            if owner in tables:
+                raise ValueError(f"{owner}: duplicate pointer owner across source files")
+            tables[owner] = entries
     return tables
 
 
@@ -509,8 +531,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--source-menu-c", type=Path,
                         default=ROOT / "games" / "x1" / "src" / "ov01" / "menu.c",
                         help="Zohar OV01 menu.c with direct text-cell pointer arrays")
-    parser.add_argument("--source-main-c", type=Path, default=MAIN_SOURCE_C,
-                        help="Zohar main-program source with direct text-cell pointer arrays")
+    parser.add_argument("--source-main-c", type=Path, action="append", default=None,
+                        help="Zohar main-program source with direct text-cell pointer arrays (repeatable; defaults to six mapped sources)")
     parser.add_argument("--main-text-table", type=Path, default=MAIN_TEXT_TABLE,
                         help="Zohar main.en.txt (default: this fork's table)")
     parser.add_argument("--main-address-map", type=Path,
@@ -538,7 +560,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             valid_keys = parse_ov01_keys(text_table)
             report = build_report(raw_rows, tables, valid_keys, pointer_tables, family="ov01")
         else:
-            main_source = args.source_main_c.read_text(encoding="utf-8-sig")
+            main_source_paths = args.source_main_c or MAIN_POINTER_SOURCES
             main_text_table = args.main_text_table.read_text(encoding="utf-8-sig")
             address_data = json.loads(args.main_address_map.read_text(encoding="utf-8-sig"))
             if address_data.get("schema") != "zohar-x1-main-elf-text-address-map-v1":
@@ -552,7 +574,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 for address, key in main_address_map.items()
             ):
                 raise ValueError("main-address-map contains an invalid address or key")
-            main_pointer_tables = parse_pointer_cell_arrays(main_source, "MAIN")
+            main_pointer_tables = parse_pointer_cell_files(main_source_paths, "MAIN")
             main_valid_keys = parse_ov01_keys(main_text_table)
             report = build_report(
                 raw_rows, {}, main_valid_keys, main_pointer_tables,
@@ -567,7 +589,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     counts = report["counts"]
     print(
-        "OV01 bridge: "
+        f"{report['family']} bridge: "
         f"{counts['mapped']} mapped, "
         f"{counts['unmapped_or_ambiguous']} unresolved, "
         f"{counts['key_conflicts']} key conflicts; "
