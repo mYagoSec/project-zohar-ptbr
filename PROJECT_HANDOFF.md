@@ -898,3 +898,38 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Ainda não foi executado o adaptador com txcodec.py real, CSV-base de dados locais, zmod diff/zmod check, nem confirmado em jogo. A CI usou fixtures sintéticas; não prova cobertura PT-BR funcional.
 - O restante de casino.csv (9 linhas), os outros overlays, cenas, tabelas binárias, glyphs/fontes e assets gráficos permanecem pendentes.
 - Próximo alvo de análise: overlay OV02 e title-and-terminal.csv. Já foram localizados registros simples de ponteiros/arrays em task_umn_top_win.c, title_hdd_install.c, tsk_umn_mail_pas.c, tsk_umn_plugin_pas.c, tsk_umn_simulation_pas.c, tya_uml.c e umn_guno_data_base_get.c. Antes de ativar a família, conferir colisões de nomes de símbolos estáticos entre translation units e separar os membros aninhados de structs, que o parser atual não interpreta. Preservar a recusa de mapeamentos ambíguos.
+
+
+### 21/12/2026 — mapeamento inicial de ponteiros do overlay OV02
+
+#### Implementação concluída no código
+- Foi adicionada a família `ov02` ao bridge X1 e ao adaptador font-aware. O destino correto é `text/title-and-terminal.csv`, correspondente à tabela do overlay de título/terminal documentada em `docs/x1/translations.md`.
+- A análise de sete fontes de `games/x1/src/ov02/` encontrou 15 owners estáticos sem colisões de nome entre translation units, totalizando 45 ponteiros:
+  - `task_umn_top_win.c`: `moji00_0[4]`, `moji01_1[4]`;
+  - `title_hdd_install.c`: `mes_7[3]`;
+  - `tsk_umn_mail_pas.c`: `msg00_0_00A10618[5]`, `text_3_00A10650[2]`, `text2_4[4]`;
+  - `tsk_umn_plugin_pas.c`: ponteiro escalar `msg00_0_00A10C40`;
+  - `tsk_umn_simulation_pas.c`: `ListText[7]` e ponteiro escalar `msg00_0_00A10888`;
+  - `tya_uml.c`: ponteiros escalares `idx_7` e `idx_kana`;
+  - `umn_guno_data_base_get.c`: `msg00_1_00A10700[3]`, `text_3_00A10720[5]`, `text2_2[3]` e `msg00_0_00A106F8`.
+- O parser exige que o conjunto de inicializadores estáticos `X1_TEXT_CELL` coincida exatamente com os registros simples `X1_TEXT_POINTER_CELL`. Ele recusa owners repetidos, inicializadores sem registro, registros sem inicializador ou chaves divergentes.
+- `X1_TEXT_ARRAY_CELL` foi deliberadamente excluído: ele monta buffers de caracteres mutáveis, não slots de ponteiro. Membros aninhados de structs (por exemplo as captions compostas do mail) também permanecem fora do mapa até existir uma regra comprovada de owner/stride/offset do ELF. Nenhuma associação por semelhança textual foi usada.
+- Foram adicionados testes para os 15 owners/45 chaves, presença das chaves em `ov02.en.txt`, exclusão dos buffers/structs aninhados, mapeamento por owner/índice e destino `title-and-terminal.csv` do adaptador.
+- `docs/x1/translation-diagnostics.md` inclui agora o comando de relatório OV02, o CSV-base correto e o limite exato da cobertura.
+
+#### Validação real disponível até esta atualização
+- Commit de código: `0122cba134fb1951f8deb10cfa4cb5f972b7c2be` — `tools: map verified OV02 static pointer text cells`.
+- A GitHub Actions [#50927582732](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50927582732) está associada a esse commit.
+- Já terminaram com **success**: teste do bridge X1 (incluindo os novos casos OV02), teste do adaptador, verificação do script PowerShell 5.1, instalação de dependências Windows e Configure.
+- **Build Windows ainda está em andamento** neste registro. CTest dos conversores, geração/retenção do arquivo de CI e conclusão do workflow ainda não possuem resultado final confirmado. Não declarar essa CI verde até consultar sua conclusão real.
+- O run anterior [#50922810428](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50922810428), do marco OV11, terminou com success, mas não valida o código OV02 introduzido depois.
+- Nenhum dump de ISO/patch local, `txcodec.py` real, CSV-base do usuário, `zmod diff`, `zmod check` ou sessão de jogo foi executado.
+
+#### Limites e próxima etapa
+- Os 45 ponteiros são um subconjunto estrutural validado pelo código do port e por testes sintéticos. A correspondência com o dump do ELF/disco do usuário precisa ser inspecionada quando o relatório local real estiver disponível.
+- OV10 foi inspecionado: as montagens encontradas são predominantemente `X1_TEXT_ARRAY_CELL` de buffers mutáveis. Exigem estratégia de tamanho/encoding de arrays de caracteres, não devem ser forçadas no parser de ponteiros atual.
+- OV12 foi inspecionado e há dois conjuntos promissores:
+  - `rg_disp.c`: 36 nomes em `s_aWepPicTbl_0`, registros `RgWpnPicEntry` de 32 bytes, ponteiro `name` no offset 0;
+  - `xrg_event.c`: 41 nomes em `s_aWepTbl_0`, registros `XrgEventWeaponEntry` de 8 bytes, ponteiro `weapon_name` no offset 0.
+  As 77 chaves correspondentes existem em `ov12.en.txt`; para transformá-las em índices do extractor, a tabela precisa preservar slots vazios entre registros (8 palavras por registro em `s_aWepPicTbl_0`, 2 palavras por registro em `s_aWepTbl_0`). Ainda não habilitar OV12 antes de implementar testes para o cálculo de stride e para a concordância entre inicializadores e registros explícitos.
+- Próxima tarefa: concluir a CI #50927582732 e registrar seu resultado exato; depois implementar o parser OV12 com slots esparsos, validação de layout/quantidade de registros e testes. Manter buffers OV10 e structs OV02 aninhados fora do escopo até investigação específica.
