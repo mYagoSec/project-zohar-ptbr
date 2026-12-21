@@ -47,6 +47,16 @@ OV11_VIEWER_CELL = re.compile(
     r"X1_TEXT_POINTER_CELL\s*\(\s*x1_ViewerText\s*\[\s*(\d+)\s*\]\s*\.\s*text"
     r"\s*\[\s*(\d+)\s*\]\s*,\s*X1_TEXT_OV11_([A-Z0-9_]+)\s*\)"
 )
+OV02_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov02.en.txt"
+OV02_POINTER_SOURCES = (
+    ROOT / "games" / "x1" / "src" / "ov02" / "task_umn_top_win.c",
+    ROOT / "games" / "x1" / "src" / "ov02" / "title_hdd_install.c",
+    ROOT / "games" / "x1" / "src" / "ov02" / "tsk_umn_mail_pas.c",
+    ROOT / "games" / "x1" / "src" / "ov02" / "tsk_umn_plugin_pas.c",
+    ROOT / "games" / "x1" / "src" / "ov02" / "tsk_umn_simulation_pas.c",
+    ROOT / "games" / "x1" / "src" / "ov02" / "tya_uml.c",
+    ROOT / "games" / "x1" / "src" / "ov02" / "umn_guno_data_base_get.c",
+)
 
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
 POINTER_ARRAY_DECL = re.compile(
@@ -315,6 +325,52 @@ def parse_pointer_cell_files(paths: Sequence[Path], unit: str = "OV01") -> Dict[
             if owner in tables and tables[owner] != entries:
                 raise ValueError(f"{owner}: duplicate owner has conflicting cells across source files")
             tables[owner] = entries
+    return tables
+
+
+def parse_registered_pointer_cell_files(
+    paths: Sequence[Path], unit: str = "OV02"
+) -> Dict[str, List[Optional[str]]]:
+    """Map only static pointer arrays/scalars whose text initializers match explicit registrations.
+
+    X1_TEXT_ARRAY_CELL is intentionally excluded: it registers writable character
+    buffers, not pointer slots. Nested struct-member expressions are also excluded
+    until their containing record layout is proven separately.
+    """
+    tables: Dict[str, List[Optional[str]]] = {}
+    for path in paths:
+        source = Path(path).read_text(encoding="utf-8-sig")
+        initialized = parse_pointer_cell_arrays(source, unit)
+        registered: Dict[str, List[Optional[str]]] = {}
+        for match in POINTER_CELL_REG.finditer(source):
+            owner, raw_index, found_unit, suffix = match.groups()
+            if found_unit == unit.upper():
+                _merge_registered_cell(
+                    registered, owner, int(raw_index) if raw_index is not None else 0,
+                    suffix.lower(),
+                )
+
+        if set(initialized) != set(registered):
+            missing = sorted(set(initialized) - set(registered))
+            uninitialized = sorted(set(registered) - set(initialized))
+            details = []
+            if missing:
+                details.append("pointer initializers without registrations: " + ", ".join(missing))
+            if uninitialized:
+                details.append("simple registrations without parsed pointer initializers: " + ", ".join(uninitialized))
+            raise ValueError(f"{path}: " + "; ".join(details))
+
+        for owner, entries in initialized.items():
+            if registered[owner] != entries:
+                raise ValueError(
+                    f"{path}: {owner}: pointer initializer keys disagree with X1_TEXT_POINTER_CELL registrations"
+                )
+            if owner in tables:
+                raise ValueError(f"{owner}: duplicate static pointer owner across source files")
+            tables[owner] = entries
+
+    if not tables:
+        raise ValueError(f"no registered static pointer cells found for {unit}")
     return tables
 
 
@@ -610,8 +666,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="local rows.json created by txfam_ovl.py dump")
     parser.add_argument("--out", required=True, type=Path,
                         help="where to write the local mapping report JSON")
-    parser.add_argument("--family", choices=("ov01", "main", "ov11"), default="ov01",
+    parser.add_argument("--family", choices=("ov01", "main", "ov02", "ov11"), default="ov01",
                         help="executable family to correlate (default: OV01 overlay)")
+    parser.add_argument("--source-ov02-c", type=Path, action="append", default=None,
+                        help="OV02 source with explicit static pointer-cell registrations (repeatable)")
+    parser.add_argument("--ov02-text-table", type=Path, default=OV02_TEXT_TABLE,
+                        help="Zohar ov02.en.txt (default: this fork table)")
     parser.add_argument("--source-ov11-c", type=Path, default=OV11_SOURCE,
                         help="OV11 cajino_get.c with registered gallery viewer cells")
     parser.add_argument("--ov11-text-table", type=Path, default=OV11_TEXT_TABLE,
@@ -672,6 +732,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 raw_rows, {}, main_valid_keys, main_pointer_tables,
                 group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main",
                 address_map=main_address_map,
+            )
+        elif args.family == "ov02":
+            ov02_source_paths = args.source_ov02_c or OV02_POINTER_SOURCES
+            ov02_text_table = args.ov02_text_table.read_text(encoding="utf-8-sig")
+            ov02_pointer_tables = parse_registered_pointer_cell_files(ov02_source_paths, "OV02")
+            ov02_valid_keys = parse_ov01_keys(ov02_text_table)
+            report = build_report(
+                raw_rows, {}, ov02_valid_keys, ov02_pointer_tables,
+                group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
             )
         else:
             ov11_source = args.source_ov11_c.read_text(encoding="utf-8-sig")

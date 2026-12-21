@@ -45,6 +45,12 @@ class EthNameTableTests(unittest.TestCase):
         cls.ov11_text_table = (ROOT / "games/x1/text/ov11.en.txt").read_text(encoding="utf-8")
         cls.ov11_pointer_tables = bridge.parse_ov11_viewer_cells(cls.ov11_source)
         cls.ov11_valid_keys = bridge.parse_ov01_keys(cls.ov11_text_table)
+        cls.ov02_pointer_tables = bridge.parse_registered_pointer_cell_files(
+            bridge.OV02_POINTER_SOURCES, "OV02"
+        )
+        cls.ov02_valid_keys = bridge.parse_ov01_keys(
+            (ROOT / "games/x1/text/ov02.en.txt").read_text(encoding="utf-8")
+        )
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
         expected = {
@@ -72,6 +78,72 @@ class EthNameTableTests(unittest.TestCase):
         self.assertTrue(referenced)
         self.assertTrue(referenced.issubset(self.valid_keys))
         self.assertGreater(len(referenced), 1000)
+
+    def test_ov02_only_registered_static_pointer_arrays_are_included(self):
+        expected = {
+            "moji00_0": 4,
+            "moji01_1": 4,
+            "mes_7": 3,
+            "msg00_0_00A10618": 5,
+            "text_3_00A10650": 2,
+            "text2_4": 4,
+            "msg00_0_00A10C40": 1,
+            "ListText": 7,
+            "msg00_0_00A10888": 1,
+            "idx_7": 1,
+            "idx_kana": 1,
+            "msg00_1_00A10700": 3,
+            "text_3_00A10720": 5,
+            "text2_2": 3,
+            "msg00_0_00A106F8": 1,
+        }
+        self.assertEqual(
+            {owner: len(entries) for owner, entries in self.ov02_pointer_tables.items()},
+            expected,
+        )
+        self.assertEqual(sum(map(len, self.ov02_pointer_tables.values())), 45)
+        self.assertTrue(all(
+            key is not None and key in self.ov02_valid_keys
+            for entries in self.ov02_pointer_tables.values()
+            for key in entries
+        ))
+        # Writable byte buffers and nested structs are deliberately outside this pointer-only map.
+        self.assertNotIn("sikaku_1", self.ov02_pointer_tables)
+        self.assertNotIn("text_2", self.ov02_pointer_tables)
+        self.assertNotIn("x1_mailInfoCaptionTexts", self.ov02_pointer_tables)
+        self.assertNotIn("x1_mailMenuHelpTexts", self.ov02_pointer_tables)
+
+    def test_ov02_rows_map_by_owner_and_pointer_slot(self):
+        rows = []
+        for owner, index, key, address in (
+            ("moji00_0", 0, "top_menu_mail_title", 0x00A14500),
+            ("ListText", 6, "sim_song_of_nephilim_name", 0x00A14600),
+            ("msg00_0_00A106F8", 0, "database_title_text", 0x00A14700),
+            ("text_3_00A10720", 4, "data_base_analysis_info_hint_text", 0x00A14800),
+        ):
+            rows.append({
+                "id": f"ovl:OV02.OVL:{address:x}",
+                "grp": f"OV02 {owner}",
+                "ord": index * bridge.ORDER_STRIDE + (address & 0xFFFFF),
+                "ctx": owner,
+                "src": "Texto PT-BR",
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov02_valid_keys, self.ov02_pointer_tables,
+            group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+        )
+        self.assertEqual(
+            [item["zohar_key"] for item in report["mappings"]],
+            [
+                "top_menu_mail_title",
+                "sim_song_of_nephilim_name",
+                "database_title_text",
+                "data_base_analysis_info_hint_text",
+            ],
+        )
+        self.assertEqual(report["counts"]["mapped"], 4)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 4)
 
     def test_ov11_gallery_registration_matches_the_exact_30_by_2_pointer_layout(self):
         entries = self.ov11_pointer_tables["x1_ViewerText"]
