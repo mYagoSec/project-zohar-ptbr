@@ -92,6 +92,16 @@ int main(int argc, char **argv) {
             ZTEST_CHECK(packed.size() < plain.size() / 2); /* frequent words cost a few bits */
     }
     {
+        std::vector<uint8_t> packed_input = wordy(32, 0xA17u);
+        std::vector<uint8_t> packed = zgc::arx_pack(packed_input.data(), packed_input.size());
+        ZTEST_CHECK(zgc::arx_header_matches_game(packed.data(), packed.size()));
+        /* The runtime's exact gate includes the fourth word, not just the ARX signature. */
+        packed[12] = 1;
+        ZTEST_CHECK(!zgc::arx_header_matches_game(packed.data(), packed.size()));
+        ZTEST_CHECK(!zgc::arx_is_packed(packed.data(), packed.size()));
+    }
+
+    {
         /* A stream cut short, as on a disc rebuilt by other tools: refused, unless the caller lets
          * it read zero words past the end, which a trailing run of zero words then decodes to. */
         std::vector<uint8_t> plain = wordy(1000, 7), expanded;
