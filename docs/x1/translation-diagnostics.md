@@ -47,29 +47,29 @@ The local bridge and font-aware adapter provide a controlled route for the two p
 
 1. In a local checkout of the external Xenosaga I extractor, dump the rows from the user's own disc to a temporary file:
 
-   \`\`\`powershell
+   ```powershell
    python .\txfam_ovl.py dump --iso "D:\Games\Xenosaga.iso" --out "$env:TEMP\x1-rows.json"
-   \`\`\`
+   ```
 
 2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local:
 
-   \`\`\`powershell
+   ```powershell
    python .\tools\translation\x1_ovl_table_bridge.py --family main --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-main-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov01 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov01-map.json"
-   \`\`\`
+   ```
 
 3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For Episode I, the relevant files are \`text/menus.csv\` and \`text/battle.csv\` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
 
-   \`\`\`powershell
+   ```powershell
    zmod extract --game x1 "C:\Work\x1-base" text/**
-   \`\`\`
+   ```
 
 4. Generate the complete edited CSVs into a separate mod tree. The output path must end in the table's real name:
 
-   \`\`\`powershell
+   ```powershell
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-main-map.json" --base-csv "C:\Work\x1-base\text\menus.csv" --out-csv "C:\Work\PTBR-Mod\text\menus.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov01-map.json" --base-csv "C:\Work\x1-base\text\battle.csv" --out-csv "C:\Work\PTBR-Mod\text\battle.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
-   \`\`\`
+   ```
 
    The mapping is deliberate: MAIN feeds \`menus.csv\`; OV01 feeds \`battle.csv\`. The executable's program tables use field face \`font1\`; OV01 rows may additionally use the dedicated \`battle\` grid or the ASCII tag font. The extractor decodes these rows with control mode \`c0\`, which the adapter also uses. \`font0\` is the scene/event-dialogue face and is not a valid choice for these program tables.
 
