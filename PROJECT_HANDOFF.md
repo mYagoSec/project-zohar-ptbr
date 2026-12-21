@@ -296,7 +296,6 @@ Antes de usar essa instrução em uma sessão futura, confira se há release mai
 
 ## 7. Testes e validação — estado verdadeiro
 
-<:not-a-real-tag />
 
 **No fechamento de 21/12/2026, não havia execução do GitHub Actions associada aos commits da branch `work/ptbr-compat`.** A consulta de workflow runs para a branch retornou zero execuções. Portanto, não declarar os testes como aprovados.
 
