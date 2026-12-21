@@ -25,6 +25,8 @@ const char *arx_error_name(ArxError error);
 bool arx_is_packed(const uint8_t *data, size_t size);
 /* The size the data expands to, from its header. */
 uint32_t arx_expanded_size(const uint8_t *data);
+/* The packed file size, from its header. */
+uint32_t arx_packed_size(const uint8_t *data);
 /* Expands a packed file. Returns false when the header or stream is invalid.
  *
  * With past_end given, a stream that ends early by at most one sector (512 words) reads zero
