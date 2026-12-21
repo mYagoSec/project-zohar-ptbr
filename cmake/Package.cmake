@@ -8,6 +8,7 @@
 #
 #   zohar-<version>-<system>-<processor>/
 #       zohar, zconv, zmod      the program, the converter and the modding tool (.exe on Windows)
+#       recomplauncher.json     optional local-build metadata for RecompLauncher (not a catalog submission)
 #       x1.project.zpk          the game text tables of each game, made by the build
 #       x2.project.zpk
 #       x3.project.zpk
