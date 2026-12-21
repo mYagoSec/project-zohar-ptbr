@@ -4,6 +4,9 @@ name: ci
 # movie decoding library is built only builds that library into the cache: GitHub shares the caches of
 # the main branch with every tag, and the caches of one tag with no other.
 on:
+  push:
+    branches:
+      - work/ptbr-compat
   workflow_dispatch:
     inputs:
       target:
@@ -145,23 +148,23 @@ jobs:
           key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
 
       - name: Configure
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF -DZOHAR_BUILD_TESTS=${{ github.event_name == 'workflow_dispatch' && 'ON' || 'OFF' }}
 
       - name: Build
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: cmake --build --preset release
 
       - name: Test synthetic disc converters
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: ctest --test-dir build/release --output-on-failure -R "^(test_x1_convert|test_game_convert|legal_scan_archive)$"
 
       - name: Release archive
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: cmake --build --preset release --target zohar_archive
 
       - name: Keep the release archive
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: zohar-${{ matrix.name }}
