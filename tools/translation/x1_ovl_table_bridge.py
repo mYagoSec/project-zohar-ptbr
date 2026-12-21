@@ -21,6 +21,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_C = ROOT / "games" / "x1" / "src" / "ov01" / "data_eth_name_get.c"
 TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov01.en.txt"
+MAIN_SOURCE_C = ROOT / "games" / "x1" / "src" / "main" / "e_battle_win_open.c"
+MAIN_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "main.en.txt"
 
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
 POINTER_ARRAY_DECL = re.compile(
@@ -34,7 +36,7 @@ ARRAY_COUNT_DEFINE = re.compile(
     r"^\s*#\s*define\s+([A-Za-z_]\w*)\s+(0[xX][0-9A-Fa-f]+|\d+)\b",
     re.MULTILINE,
 )
-CELL_ID = re.compile(r"X1_TEXT_CELL\s*\(\s*(X1_TEXT_OV01_[A-Z0-9_]+)\s*\)")
+CELL_ID = re.compile(r"X1_TEXT_CELL\s*\(\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)")
 KEY_LINE = re.compile(r"^([a-z][a-z0-9_]*)\s+", re.IGNORECASE)
 FIELDS = ("name", "description", "initial")
 ORDER_STRIDE = 0x100000
@@ -140,12 +142,12 @@ def _split_top_level(text: str, separator: str = ",") -> List[str]:
     return [part for part in parts if part]
 
 
-def _cell_key(expression: str) -> Optional[str]:
-    """Convert one Zohar X1_TEXT_CELL enum expression into its text-table key."""
+def _cell_key(expression: str, unit: str = "OV01") -> Optional[str]:
+    """Convert one Zohar X1_TEXT_CELL enum expression into its unit's text-table key."""
     match = CELL_ID.search(expression)
-    if not match:
+    if not match or match.group(1) != unit.upper():
         return None
-    return match.group(1)[len("X1_TEXT_OV01_"):].lower()
+    return match.group(2).lower()
 
 
 def parse_ethname_tables(source: str) -> Dict[str, List[Dict[str, Optional[str]]]]:
@@ -179,9 +181,9 @@ def parse_ethname_tables(source: str) -> Dict[str, List[Dict[str, Optional[str]]
             if len(help_fields) > 2:
                 raise ValueError(f"{table_name}[{index}]: unexpected help-field count")
             values = {
-                "name": _cell_key(top_fields[0]),
-                "description": _cell_key(help_fields[0]) if help_fields else None,
-                "initial": _cell_key(help_fields[1]) if len(help_fields) > 1 else None,
+                "name": _cell_key(top_fields[0], "OV01"),
+                "description": _cell_key(help_fields[0], "OV01") if help_fields else None,
+                "initial": _cell_key(help_fields[1], "OV01") if len(help_fields) > 1 else None,
             }
             parsed.append(values)
         tables[table_name] = parsed
@@ -190,7 +192,7 @@ def parse_ethname_tables(source: str) -> Dict[str, List[Dict[str, Optional[str]]
     return tables
 
 
-def parse_pointer_cell_arrays(source: str) -> Dict[str, List[Optional[str]]]:
+def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List[Optional[str]]]:
     """Read pointer arrays and singleton pointers backed by direct X1_TEXT_CELL references."""
     tables: Dict[str, List[Optional[str]]] = {}
     count_defines = {
@@ -203,7 +205,7 @@ def parse_pointer_cell_arrays(source: str) -> Dict[str, List[Optional[str]]]:
         open_at = declaration.end() - 1
         close_at = _matching_brace(source, open_at)
         entries = _split_top_level(source[open_at + 1:close_at])
-        keys = [_cell_key(entry) for entry in entries]
+        keys = [_cell_key(entry, unit) for entry in entries]
         # Arrays of file paths and other non-text pointers are not part of this bridge.
         if not any(key is not None for key in keys):
             continue
@@ -223,7 +225,7 @@ def parse_pointer_cell_arrays(source: str) -> Dict[str, List[Optional[str]]]:
 
     for declaration in POINTER_SCALAR_DECL.finditer(source):
         table_name = declaration.group(1)
-        key = _cell_key(declaration.group(2))
+        key = _cell_key(declaration.group(2), unit)
         if key is None:
             continue
         if table_name in tables:
@@ -292,6 +294,10 @@ def build_report(
     tables: Dict[str, List[Dict[str, Optional[str]]]],
     valid_keys: Set[str],
     pointer_tables: Optional[Dict[str, List[Optional[str]]]] = None,
+    *,
+    group_prefix: str = "OV01 ",
+    source_id_prefix: str = "ovl:OV01.OVL:",
+    family: str = "ov01",
 ) -> Dict[str, Any]:
     pointer_tables = pointer_tables or {}
     all_table_names = set(tables) | set(pointer_tables)
@@ -301,9 +307,9 @@ def build_report(
 
     for row in rows:
         group = row.get("grp")
-        if not isinstance(group, str) or not group.startswith("OV01 "):
+        if not isinstance(group, str) or not group.startswith(group_prefix):
             continue
-        owner = group[5:].strip()
+        owner = group[len(group_prefix):].strip()
         if owner not in all_table_names:
             continue
         considered += 1
@@ -323,9 +329,9 @@ def build_report(
         except (TypeError, ValueError) as exc:
             unmapped.append({**base, "status": "unmapped", "reason": str(exc)})
             continue
-        if not source_id.startswith("ovl:OV01.OVL:"):
+        if not source_id.startswith(source_id_prefix):
             unmapped.append({**base, "record_index": index, "status": "unmapped",
-                             "reason": "row id does not identify OV01.OVL"})
+                             "reason": f"row id does not identify {source_id_prefix}"})
             continue
         context = row.get("ctx")
         context_owner = context.split(";", 1)[0].strip() if isinstance(context, str) else ""
@@ -380,7 +386,7 @@ def build_report(
         if key not in valid_keys:
             unmapped.append({**base, "record_index": index, "fields": fields,
                              "candidate_keys": candidates, "status": "unmapped",
-                             "reason": "the source key is absent from ov01.en.txt"})
+                             "reason": "the source key is absent from the selected Zohar text table"})
             continue
 
         mapped.append({**base, "record_index": index, "fields": fields,
@@ -403,16 +409,17 @@ def build_report(
                 unmapped.append({
                     **entry,
                     "status": "conflict",
-                    "reason": "multiple OV01 strings resolve to this Zohar key with different text",
+                    "reason": "multiple executable strings resolve to this Zohar key with different text",
                 })
             else:
                 still_mapped.append(entry)
         mapped = still_mapped
 
     return {
-        "schema": "zohar-x1-ovl-table-bridge-v1",
+        "schema": "zohar-x1-elf-text-bridge-v1",
+        "family": family,
         "input_format": "JessiGodsibb Xenosaga I txfam_ovl.dump rows.json",
-        "method": "OV01 symbol + encoded record index + structured field/pointer-array position -> X1_TEXT_CELL key",
+        "method": f"{group_prefix.strip()} symbol + encoded index + structured field/pointer-cell position -> X1_TEXT_CELL key",
         "counts": {
             "input_rows": len(rows),
             "matched_owner_rows": considered,
@@ -429,7 +436,7 @@ def build_report(
             "This is a local correlation report, not an import-ready translation mod.",
             "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
             "Rows that report multiple fields are mapped only when all fields resolve to the same Zohar key.",
-            "Static pointer arrays are mapped by the encoded index only when their C initializer has a direct X1_TEXT_CELL at that position.",
+            "Static pointer arrays and singleton pointers are mapped by the encoded index only when their C initializer has a direct X1_TEXT_CELL at that position.",
             "The source text is copied only into the generated local report; do not commit that report.",
         ],
     }
@@ -441,6 +448,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="local rows.json created by txfam_ovl.py dump")
     parser.add_argument("--out", required=True, type=Path,
                         help="where to write the local mapping report JSON")
+    parser.add_argument("--family", choices=("ov01", "main"), default="ov01",
+                        help="executable family to correlate (default: OV01 overlay)")
     parser.add_argument("--source-c", type=Path, default=SOURCE_C,
                         help="Zohar data_eth_name_get.c (default: this fork's source)")
     parser.add_argument("--text-table", type=Path, default=TEXT_TABLE,
@@ -448,6 +457,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--source-menu-c", type=Path,
                         default=ROOT / "games" / "x1" / "src" / "ov01" / "menu.c",
                         help="Zohar OV01 menu.c with direct text-cell pointer arrays")
+    parser.add_argument("--source-main-c", type=Path, default=MAIN_SOURCE_C,
+                        help="Zohar main-program source with direct text-cell pointer arrays")
+    parser.add_argument("--main-text-table", type=Path, default=MAIN_TEXT_TABLE,
+                        help="Zohar main.en.txt (default: this fork's table)")
     args = parser.parse_args(argv)
 
     try:
@@ -456,13 +469,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raw_rows = raw_rows.get("rows")
         if not isinstance(raw_rows, list) or not all(isinstance(r, dict) for r in raw_rows):
             raise ValueError("rows-json must contain a JSON array of row objects")
-        source = args.source_c.read_text(encoding="utf-8-sig")
-        menu_source = args.source_menu_c.read_text(encoding="utf-8-sig")
-        text_table = args.text_table.read_text(encoding="utf-8-sig")
-        tables = parse_ethname_tables(source)
-        pointer_tables = parse_pointer_cell_arrays(menu_source)
-        valid_keys = parse_ov01_keys(text_table)
-        report = build_report(raw_rows, tables, valid_keys, pointer_tables)
+        if args.family == "ov01":
+            source = args.source_c.read_text(encoding="utf-8-sig")
+            menu_source = args.source_menu_c.read_text(encoding="utf-8-sig")
+            text_table = args.text_table.read_text(encoding="utf-8-sig")
+            tables = parse_ethname_tables(source)
+            pointer_tables = parse_pointer_cell_arrays(source, "OV01")
+            menu_pointer_tables = parse_pointer_cell_arrays(menu_source, "OV01")
+            duplicates = set(pointer_tables) & set(menu_pointer_tables)
+            if duplicates:
+                raise ValueError(f"duplicate pointer-table owners across source files: {sorted(duplicates)}")
+            pointer_tables.update(menu_pointer_tables)
+            valid_keys = parse_ov01_keys(text_table)
+            report = build_report(raw_rows, tables, valid_keys, pointer_tables, family="ov01")
+        else:
+            main_source = args.source_main_c.read_text(encoding="utf-8-sig")
+            main_text_table = args.main_text_table.read_text(encoding="utf-8-sig")
+            main_pointer_tables = parse_pointer_cell_arrays(main_source, "MAIN")
+            main_valid_keys = parse_ov01_keys(main_text_table)
+            report = build_report(
+                raw_rows, {}, main_valid_keys, main_pointer_tables,
+                group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main"
+            )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:

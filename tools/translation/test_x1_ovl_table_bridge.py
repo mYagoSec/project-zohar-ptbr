@@ -23,6 +23,10 @@ class EthNameTableTests(unittest.TestCase):
             raise AssertionError(f"duplicate pointer-table owners across source files: {sorted(duplicates)}")
         cls.pointer_tables.update(menu_pointer_tables)
         cls.valid_keys = bridge.parse_ov01_keys(cls.table_text)
+        cls.main_source = (ROOT / "games/x1/src/main/e_battle_win_open.c").read_text(encoding="utf-8")
+        cls.main_table_text = (ROOT / "games/x1/text/main.en.txt").read_text(encoding="utf-8")
+        cls.main_pointer_tables = bridge.parse_pointer_cell_arrays(cls.main_source, "MAIN")
+        cls.main_valid_keys = bridge.parse_ov01_keys(cls.main_table_text)
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
         expected = {
@@ -83,6 +87,93 @@ class EthNameTableTests(unittest.TestCase):
         )
         self.assertEqual(by_source[rows[2]["id"]]["zohar_key"], "eth_name_m_text")
         self.assertEqual(report["counts"]["mapped"], 3)
+
+    def test_main_executable_pointer_arrays_and_keys_are_present(self):
+        self.assertEqual(
+            {name: len(entries) for name, entries in self.main_pointer_tables.items()},
+            {"msg00_1_0036D600": 3, "msg01_2_0036D610": 5},
+        )
+        referenced = {
+            key for entries in self.main_pointer_tables.values() for key in entries if key is not None
+        }
+        self.assertTrue(referenced)
+        self.assertTrue(referenced.issubset(self.main_valid_keys))
+
+    def test_main_executable_battle_messages_map_to_main_text_keys(self):
+        rows = [{
+            "id": "ovl:SLUS_204.69:0036d600",
+            "grp": "SLUS_204.69 msg00_1_0036D600",
+            "ord": 0x0006d600,
+            "ctx": "msg00_1_0036D600",
+            "src": "Main PT 0",
+            "font": "field",
+        }, {
+            "id": "ovl:SLUS_204.69:0036d604",
+            "grp": "SLUS_204.69 msg00_1_0036D600",
+            "ord": 0x0016d604,
+            "ctx": "msg00_1_0036D600",
+            "src": "Main PT 1",
+            "font": "field",
+        }, {
+            "id": "ovl:SLUS_204.69:0036d608",
+            "grp": "SLUS_204.69 msg00_1_0036D600",
+            "ord": 0x0026d608,
+            "ctx": "msg00_1_0036D600",
+            "src": "Main PT 2",
+            "font": "field",
+        }, {
+            "id": "ovl:SLUS_204.69:0036d610",
+            "grp": "SLUS_204.69 msg01_2_0036D610",
+            "ord": 0x0006d610,
+            "ctx": "msg01_2_0036D610",
+            "src": "Main PT 3",
+            "font": "field",
+        }, {
+            "id": "ovl:SLUS_204.69:0036d614",
+            "grp": "SLUS_204.69 msg01_2_0036D610",
+            "ord": 0x0016d614,
+            "ctx": "msg01_2_0036D610",
+            "src": "Main PT 4",
+            "font": "field",
+        }, {
+            "id": "ovl:SLUS_204.69:0036d618",
+            "grp": "SLUS_204.69 msg01_2_0036D610",
+            "ord": 0x0026d618,
+            "ctx": "msg01_2_0036D610",
+            "src": "Main PT 5",
+            "font": "field",
+        }, {
+            "id": "ovl:SLUS_204.69:0036d61c",
+            "grp": "SLUS_204.69 msg01_2_0036D610",
+            "ord": 0x0036d61c,
+            "ctx": "msg01_2_0036D610",
+            "src": "Main PT 6",
+            "font": "field",
+        }, {
+            "id": "ovl:SLUS_204.69:0036d620",
+            "grp": "SLUS_204.69 msg01_2_0036D610",
+            "ord": 0x0046d620,
+            "ctx": "msg01_2_0036D610",
+            "src": "Main PT 7",
+            "font": "field",
+        }]
+        report = bridge.build_report(
+            rows, {}, self.main_valid_keys, self.main_pointer_tables,
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main"
+        )
+        mapped = {entry["source_id"]: entry["zohar_key"] for entry in report["mappings"]}
+        self.assertEqual(mapped, {
+            rows[0]["id"]: "weakness_prefix_text",
+            rows[1]["id"]: "rare_item_prefix_text",
+            rows[2]["id"]: "item_prefix_text",
+            rows[3]["id"]: "t_pts_text",
+            rows[4]["id"]: "e_pts_text",
+            rows[5]["id"]: "s_pts_text",
+            rows[6]["id"]: "exp_text",
+            rows[7]["id"]: "money_text",
+        })
+        self.assertEqual(report["family"], "main")
+        self.assertEqual(report["counts"]["mapped"], 8)
 
     def test_enemy_player_status_and_singleton_pointer_tables_are_parsed(self):
         expected = {
