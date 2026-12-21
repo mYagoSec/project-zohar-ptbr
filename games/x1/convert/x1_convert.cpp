@@ -101,6 +101,22 @@ bool ends_with(const std::string &text, const char *suffix) {
     return true;
 }
 
+/* A short byte prefix makes malformed packed-file diagnostics actionable without dumping
+ * potentially large or copyrighted game data. */
+std::string hex_prefix(const uint8_t *data, size_t size) {
+    static const char digits[] = "0123456789abcdef";
+    const size_t count = std::min<size_t>(size, 16);
+    std::string text;
+    text.reserve(count * 3);
+    for (size_t i = 0; i < count; i++) {
+        if (i)
+            text += ' ';
+        text += digits[data[i] >> 4];
+        text += digits[data[i] & 0x0F];
+    }
+    return text;
+}
+
 std::string manifest_text(const DiscIdentity &id, uint64_t entry_count) {
     std::string text;
     text += "format = \"zohar main pack\"\n";
@@ -304,6 +320,7 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
                                        (expanded_ok ? std::string("expanded size mismatch")
                                                     : std::string("ARX decode failed: ") + zgc::arx_error_name(arx_failure)) +
                                        ", stored=" + std::to_string(f.stored_size) +
+                                       ", prefix=" + hex_prefix(stored.data(), stored.size()) +
                                        ", header_packed=" +
                                        (valid_arx_header ? std::to_string(header_packed_size) : std::string("invalid")) +
                                        ", header_unpacked=" +
