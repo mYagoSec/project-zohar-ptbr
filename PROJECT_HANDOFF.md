@@ -553,3 +553,14 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Corrigido `tests/test_x1_convert.cpp` para verificar `files_expanded == 1` tanto na chamada interrompida quanto na retomada, com comentários explicando as duas fases. O comentário do campo em `x1_convert.h` agora esclarece que a contagem é somente das expansões feitas na chamada atual, excluindo entradas retomadas. Commits: `356c7089b2f8558a696ce0cf0e79e4fbbbf7c181` e `bbd9a4ed32fd3f62de5c5ece53a02d84d428ebf1`.
 - HEAD atual desta anotação: `bbd9a4ed32fd3f62de5c5ece53a02d84d428ebf1`. A correção ainda não foi compilada/testada pela CI. Não usar o artefato anterior nem declarar o fallback ARX validado.
 - Próxima tarefa: executar novamente o workflow manual apenas para `windows-x86_64`, com tag vazia e `publish=false`. Se todos os testes passarem, inspecionar o pacote e então repetir a conversão da mesma ISO de Episode I.
+
+
+### 21/12/2026 — CI automatizada para a branch de desenvolvimento
+
+- Para evitar que o usuário precise iniciar manualmente cada validação, o workflow `.github/workflows/ci.yml` agora também dispara em `push` para `work/ptbr-compat`. O gatilho manual `workflow_dispatch` foi preservado.
+- A matriz permanece estática e exclusiva para `windows-x86_64` em `windows-2022`. Os passos de Configure, Build, testes sintéticos, criação do arquivo de distribuição e upload do artefato agora executam tanto em `workflow_dispatch` quanto em `push`.
+- O job `release` continua restrito a `workflow_dispatch` com `publish=true` e tag preenchida. Um push na branch de desenvolvimento **não publica Release**.
+- Pushes que alterem somente `PROJECT_HANDOFF.md`, `PROJECT_CONTEXT.md` ou `docs/**` são ignorados pelo gatilho, para evitar compilações completas por mudanças documentais. Se um mesmo commit também alterar arquivos fora desses caminhos, a CI executa normalmente.
+- A alteração de workflow foi commitada em `b1578629e904a1f164f263fab1ffde1208a119b0`; o ajuste para ignorar documentação isolada em `e36e7249655741b32488c2a1c2b38e16c8341c06`.
+- A branch contém também a correção da expectativa de `files_expanded` nos commits `356c7089b2f8558a696ce0cf0e79e4fbbbf7c181` e `bbd9a4ed32fd3f62de5c5ece53a02d84d428ebf1`. A correção ainda depende de resultado real do CTest no Windows.
+- Próxima tarefa imediata: acompanhar a execução de push criada pela atualização do workflow, confirmar que ela usa o HEAD atual e inspecionar build, testes e artefato. Não pedir ao usuário para clicar em Run workflow enquanto esse gatilho automático estiver ativo.
