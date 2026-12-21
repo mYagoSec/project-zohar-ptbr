@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+"""Build a local Zohar X1 text-table CSV from a mapped retail translation dump.
+
+The input report comes from x1_ovl_table_bridge.py after txfam_ovl.py has dumped
+the user's translated retail image. The base CSV must come from zmod extract on
+the matching, unmodified base data. This tool preserves that CSV's original and
+context columns while encoding each translated string with the extractor's
+font-aware txcodec and storing the resulting bytes as Zohar hexadecimal tags.
+
+It does not read an ISO, create a ZPK, or alter game files. Keep the report and
+generated CSV local until they have been checked with zmod diff and zmod check.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+
+FAMILY_TABLE = {
+    "main": "menus.csv",
+    "ov01": "battle.csv",
+}
+SUPPORTED_FONTS = {"field", "battle", "ascii"}
+REQUIRED_COLUMNS = ("id", "context", "original", "text")
+
+
+def load_txcodec(path: Path):
+    """Load the extractor's txcodec.py and its sibling font.py without vendoring it."""
+    path = path.resolve()
+    if not path.is_file():
+        raise ValueError(f"txcodec.py does not exist: {path}")
+    sys.path.insert(0, str(path.parent))
+    spec = importlib.util.spec_from_file_location("x1_external_txcodec", path)
+    if spec is None or spec.loader is None:
+        raise ValueError(f"cannot load txcodec.py: {path}")
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        raise ValueError(f"cannot import the extractor's txcodec.py: {exc}") from exc
+    for name in ("FIELD", "BATTLE", "ASCII", "FONT0", "FONT1", "from_display"):
+        if not hasattr(module, name):
+            raise ValueError(f"txcodec.py does not provide {name}")
+    return module
+
+
+def raw_bytes_tag(data: bytes) -> str:
+    """Represent bytes as Zohar's {XX YY ...} form, which text_import copies verbatim."""
+    if not data:
+        raise ValueError("the encoded text is empty")
+    if 0 in data:
+        raise ValueError("the encoded text contains a zero byte")
+    return "{" + " ".join(f"{byte:02x}" for byte in data) + "}"
+
+
+def read_base_csv(path: Path) -> Tuple[List[Dict[str, str]], Dict[str, Dict[str, str]]]:
+    """Read the authoritative zmod-extract CSV and index rows by their stable id."""
+    if not path.is_file():
+        raise ValueError(f"base CSV does not exist: {path}")
+    with path.open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if reader.fieldnames is None or tuple(reader.fieldnames[:4]) != REQUIRED_COLUMNS:
+            raise ValueError(
+                "the first four base CSV columns must be id,context,original,text"
+            )
+        rows: List[Dict[str, str]] = []
+        by_id: Dict[str, Dict[str, str]] = {}
+        for line, raw in enumerate(reader, start=2):
+            row = {column: (raw.get(column) or "") for column in REQUIRED_COLUMNS}
+            if not row["id"]:
+                raise ValueError(f"base CSV line {line}: empty id")
+            if row["id"] in by_id:
+                raise ValueError(f"base CSV line {line}: duplicate id {row['id']}")
+            rows.append(row)
+            by_id[row["id"]] = row
+    return rows, by_id
+
+
+def prepare_rows(
+    report: Dict[str, Any],
+    base_rows: List[Dict[str, str]],
+    base_by_id: Dict[str, Dict[str, str]],
+    codec: Any,
+    *,
+    family: Optional[str] = None,
+    face: str = "font1",
+    include_flagged: bool = False,
+    allow_warnings: bool = False,
+) -> Tuple[List[Dict[str, str]], Dict[str, Any]]:
+    """Return a complete CSV table and a report of applied/refused mapping rows."""
+    report_family = report.get("family")
+    selected_family = family or report_family
+    if selected_family not in FAMILY_TABLE or selected_family != report_family:
+        raise ValueError(
+            f"report family {report_family!r} does not match the requested family {selected_family!r}"
+        )
+    face_constant = getattr(codec, face.upper(), None)
+    if face_constant is None:
+        raise ValueError(f"txcodec.py does not provide the requested face {face!r}")
+
+    mappings = report.get("mappings")
+    if not isinstance(mappings, list):
+        raise ValueError("bridge report has no mappings array")
+
+    updated = {row["id"]: dict(row) for row in base_rows}
+    applied: Dict[str, Tuple[bytes, str]] = {}
+    refused: List[Dict[str, str]] = []
+    warning_rows: List[Dict[str, str]] = []
+
+    for item in mappings:
+        if not isinstance(item, dict):
+            refused.append({"source_id": "", "key": "", "reason": "mapping row is not an object"})
+            continue
+        source_id = str(item.get("source_id") or "")
+        key = str(item.get("zohar_key") or "")
+        text = item.get("source_text")
+        font_name = str(item.get("font") or "").lower()
+        hide = str(item.get("hide") or "").strip()
+        lock = str(item.get("lock") or "").strip()
+
+        if not key or key not in base_by_id:
+            refused.append({
+                "source_id": source_id, "key": key,
+                "reason": "the mapped key is absent from the base zmod-extract CSV",
+            })
+            continue
+        if not isinstance(text, str) or not text:
+            refused.append({"source_id": source_id, "key": key, "reason": "source text is empty"})
+            continue
+        if (hide or lock) and not include_flagged:
+            flags = "; ".join(part for part in (f"hide: {hide}" if hide else "",
+                                                   f"lock: {lock}" if lock else "") if part)
+            refused.append({
+                "source_id": source_id, "key": key,
+                "reason": f"source row is hidden/locked ({flags}); pass --include-flagged only after review",
+            })
+            continue
+        try:
+            if font_name not in SUPPORTED_FONTS:
+                raise ValueError(f"unknown source font {font_name!r}; expected field, battle or ascii")
+            font = getattr(codec, font_name.upper())
+            raw, warnings = codec.from_display(text, font=font, ctl="c0", face=face_constant)
+            raw = bytes(raw)
+        except Exception as exc:
+            refused.append({
+                "source_id": source_id, "key": key,
+                "reason": f"{font_name or 'unknown'} font encoding failed: {exc}",
+            })
+            continue
+
+        if warnings:
+            message = "; ".join(str(w) for w in warnings)
+            if not allow_warnings:
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": f"font codec reported a lossy/unsupported character: {message}",
+                })
+                continue
+            warning_rows.append({"source_id": source_id, "key": key, "warning": message})
+
+        try:
+            tagged = raw_bytes_tag(raw)
+        except ValueError as exc:
+            refused.append({"source_id": source_id, "key": key, "reason": str(exc)})
+            continue
+
+        prior = applied.get(key)
+        if prior is not None:
+            prior_bytes, prior_source_id = prior
+            if prior_bytes != raw:
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": f"another source row ({prior_source_id}) maps to this key with different bytes",
+                })
+            continue
+        applied[key] = (raw, source_id)
+        updated[key]["text"] = tagged
+
+    ordered = [updated[row["id"]] for row in base_rows]
+    summary = {
+        "schema": "zohar-x1-font-aware-import-adapter-v1",
+        "family": selected_family,
+        "target_table": FAMILY_TABLE[selected_family],
+        "face_for_field_font": face,
+        "base_rows": len(base_rows),
+        "bridge_mappings": len(mappings),
+        "encoded_rows": len(applied),
+        "refused_rows": len(refused),
+        "warning_rows": len(warning_rows),
+        "bridge_unmapped_rows": (report.get("counts") or {}).get("unmapped_or_ambiguous"),
+        "bridge_key_conflicts": (report.get("counts") or {}).get("key_conflicts"),
+        "refused": refused,
+        "warnings": warning_rows,
+        "notes": [
+            "The base CSV's id, context and original fields are preserved from zmod extract.",
+            "The text field contains raw-byte tags so Zohar text_import preserves the txcodec bytes exactly.",
+            "Run zmod diff and zmod check on the generated tree; the game hook still validates ids, conversions and cell sizes.",
+            "This adapter does not create a ZPK and does not change any ISO or game data.",
+        ],
+    }
+    return ordered, summary
+
+
+def write_csv(path: Path, rows: List[Dict[str, str]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(REQUIRED_COLUMNS), lineterminator="\r\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", required=True, type=Path,
+                        help="local JSON report from x1_ovl_table_bridge.py")
+    parser.add_argument("--family", choices=("main", "ov01"),
+                        help="must match the family in the bridge report; inferred when omitted")
+    parser.add_argument("--base-csv", required=True, type=Path,
+                        help="the matching original CSV from zmod extract (menus.csv or battle.csv)")
+    parser.add_argument("--out-csv", required=True, type=Path,
+                        help="destination CSV in a separate edited tree")
+    parser.add_argument("--txcodec", required=True, type=Path,
+                        help="txcodec.py from the Xenosaga1PythonExtractor checkout")
+    parser.add_argument("--face", choices=("font0", "font1"), default="font1",
+                        help="field-font face; MAIN menus and this bridge's overlay rows normally use font1")
+    parser.add_argument("--include-flagged", action="store_true",
+                        help="also encode bridge rows marked hidden/locked (review each first)")
+    parser.add_argument("--allow-warnings", action="store_true",
+                        help="accept txcodec's fallback/loss warnings instead of refusing those rows")
+    parser.add_argument("--report-out", type=Path,
+                        help="optional adapter report path (defaults beside --out-csv)")
+    args = parser.parse_args(argv)
+
+    try:
+        report = json.loads(args.report.read_text(encoding="utf-8-sig"))
+        if report.get("schema") != "zohar-x1-elf-text-bridge-v1":
+            raise ValueError("input report does not have the expected X1 bridge schema")
+        family = args.family or report.get("family")
+        if family not in FAMILY_TABLE:
+            raise ValueError(f"unsupported bridge family: {family!r}")
+        expected_name = FAMILY_TABLE[family]
+        if args.base_csv.name.lower() != expected_name:
+            raise ValueError(f"{family} requires a base CSV named {expected_name}")
+        if args.out_csv.resolve() == args.base_csv.resolve():
+            raise ValueError("--out-csv must be separate from --base-csv; keep the zmod extract tree intact")
+
+        codec = load_txcodec(args.txcodec)
+        base_rows, base_by_id = read_base_csv(args.base_csv)
+        output_rows, summary = prepare_rows(
+            report, base_rows, base_by_id, codec,
+            family=family, face=args.face,
+            include_flagged=args.include_flagged, allow_warnings=args.allow_warnings,
+        )
+        if summary["encoded_rows"] == 0:
+            raise ValueError("no bridge mappings could be encoded; see the adapter report for refusals")
+        write_csv(args.out_csv, output_rows)
+        report_path = args.report_out or args.out_csv.with_suffix(".adapter-report.json")
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    print(
+        f"{family}: encoded {summary['encoded_rows']} rows to {args.out_csv}; "
+        f"{summary['refused_rows']} refused, {summary['warning_rows']} warning rows; "
+        f"details: {report_path}"
+    )
+    return 1 if summary["refused_rows"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
