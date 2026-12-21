@@ -99,8 +99,12 @@ struct Reader {
 
 } // namespace
 
+bool arx_header_matches_game(const uint8_t *data, size_t size) {
+    return size >= 16 && word_at(data, 0) == kMagic && word_at(data, 3) == 0;
+}
+
 bool arx_is_packed(const uint8_t *data, size_t size) {
-    return size >= kDataWord * 4 && word_at(data, 0) == kMagic && word_at(data, 3) == 0;
+    return size >= kDataWord * 4 && arx_header_matches_game(data, size);
 }
 
 uint32_t arx_expanded_size(const uint8_t *data) {
