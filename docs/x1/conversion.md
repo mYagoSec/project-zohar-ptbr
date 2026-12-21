@@ -16,8 +16,9 @@ Each game module brings its own converter, because the archive formats and the d
 | `x1_archive.h`, `x1_archive.cpp` | The archive groups of the disc and their directories |
 | `engine/include/engine/zgc_arx.h`, `zgc_arx.cpp` | The packed file format, shared by the games |
 | `engine/include/engine/zgc_release.h`, `zgc_release.cpp` | The releases of a game, the program each runs, and the reading of a pack's manifest, shared by the games |
-| `x1_gsmem.h`, `x1_gsmem.cpp` | A model of the texture area of the console's graphics memory |
-| `x1_xtx.h`, `x1_xtx.cpp` | The texture set file |
+| `x1_gsmem.h`, `x1_gsmem.cpp` | Episode I's model of the texture area of the console's graphics memory |
+| `x1_xtx.h` | Episode I's include of the shared texture set parser |
+| `engine/include/engine/zgc_xtx.h`, `engine/convert/zgc_xtx.cpp` | The shared XTX parser and the uploads it reads from the file |
 | `x1_lex.h`, `x1_lex.cpp` | The model file |
 | `x1_font_twin.h`, `x1_font_twin.cpp` | The font twin |
 | `x1_texture_twin.h`, `x1_texture_twin.cpp` | The texture set twin, also for effect files |
@@ -57,8 +58,9 @@ Some files are packed with the game's own format, ARX (`engine/include/engine/zg
 | Function | Purpose |
 | --- | --- |
 | `arx_is_packed` | True for data that starts with the header (at least 34 words, the magic, a zero flags word) |
-| `arx_expanded_size` | The size from the header |
-| `arx_expand` | Expands, false for a damaged stream, one that ends early, or an expanded size over 64 MiB. With `past_end` given, a stream that ends early by at most one sector reads zero words past the end and says how many |
+| `arx_expanded_size` | The expanded size from the header |
+| `arx_packed_size` | The packed file size declared by the header |
+| `arx_expand` | Expands the stream. Optional `ArxError` output distinguishes an invalid header, an output size over 64 MiB, an invalid prefix code and a truncated stream. With `past_end` given, a stream that ends early by at most one sector reads zero words past the end and says how many |
 | `arx_pack` | Packs data by the same rules, for tests and tools |
 
 The game also expands ARX data while it runs, for the packed members of scene archives (`src/main/xgl_timer0.c`).
