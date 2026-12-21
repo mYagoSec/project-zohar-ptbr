@@ -94,6 +94,8 @@ def prepare_rows(
     allow_warnings: bool = False,
 ) -> Tuple[List[Dict[str, str]], Dict[str, Any]]:
     """Return a complete CSV table and a report of applied/refused mapping rows."""
+    if report.get("schema") != "zohar-x1-elf-text-bridge-v1":
+        raise ValueError("input report does not have the expected X1 bridge schema")
     report_family = report.get("family")
     selected_family = family or report_family
     if selected_family not in FAMILY_TABLE or selected_family != report_family:
