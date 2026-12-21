@@ -1,0 +1,9 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Project Zohar PT-BR (Local)",
+  "repo": "mYagoSec/project-zohar-ptbr",
+  "start": {
+    "program": ["zohar.exe", "zohar"]
+  }
+}
