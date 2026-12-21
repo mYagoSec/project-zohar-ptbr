@@ -50,7 +50,7 @@ On `work/ptbr-compat`:
 
 - Commit `35aab4233ff1afc841f1070b27b39ad0e93a0ca7`: expanded the error details for packed-file conversion failures. It now reports whether expansion failed or the sizes disagree, along with stored size, ARX header size (when the header is valid), directory-declared size, expanded size (when available), and zero words read past end.
 - Commit `3d9b3850e7ef5a14076ff2f1249be7504295f304`: added a synthetic conversion test that changes only the archive directory's declared unpacked size and checks that the diagnostic reports the mismatch.
-- Commit `88da17e9a9e324cc32b8b1e9d8e4032857c83858`: added a second synthetic conversion test that corrupts the ARX stream with a reserved invalid code and checks that the decode-failure diagnostic is distinct from the size-mismatch diagnostic.
+- Commit `88da17e9a9e324cc32b15b30fa6b0b63e5d97229`: added a second synthetic conversion test that corrupts the ARX stream with a reserved invalid code and checks that the decode-failure diagnostic is distinct from the size-mismatch diagnostic.
 
 The converter still rejects the failing file. No validation has been removed and no damaged data is silently accepted. The test has been added but still needs to be run in a build/CI environment.
 
