@@ -480,7 +480,7 @@ def build_report(
             "mapped": len(mapped),
             "unmapped_or_ambiguous": len(unmapped),
             "key_conflicts": len(conflicts),
-            "ignored_rows": len(rows) - considered,
+            "ignored_non_table_rows": len(rows) - considered,
         },
         "mappings": mapped,
         "unmapped": unmapped,
