@@ -21,7 +21,11 @@ enum class ArxError {
 /* A stable, human-readable short name for an ARX error. */
 const char *arx_error_name(ArxError error);
 
-/* True when the data starts with the header of a packed file. */
+/* True when the first and fourth words match the game's own ARX test (magic and zero flags).
+ * This does not guarantee that the complete table or stream is present. The original file
+ * reader copies a directory-marked "packed" file as-is when this test does not match. */
+bool arx_header_matches_game(const uint8_t *data, size_t size);
+/* True when the complete ARX header is present and valid. */
 bool arx_is_packed(const uint8_t *data, size_t size);
 /* The size the data expands to, from its header. */
 uint32_t arx_expanded_size(const uint8_t *data);
