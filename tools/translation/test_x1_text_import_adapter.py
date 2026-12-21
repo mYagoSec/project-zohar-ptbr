@@ -113,6 +113,16 @@ class ImportAdapterTests(unittest.TestCase):
         self.assertEqual(summary["face_for_field_font"], "font1")
         self.assertEqual(self.codec.calls[0], ("Aperte Start", "field", "c0", "font1"))
 
+    def test_ov12_agws_weapon_rows_target_agws_game_csv_with_the_program_font(self):
+        rpt = report([mapping("battle_key", "Espingarda leve", "field")], family="ov12")
+        output, summary = adapter.prepare_rows(
+            rpt, self.rows, self.by_id, self.codec, family="ov12"
+        )
+        self.assertEqual(output[1]["text"], "{45 73 70 69 6e 67 61 72 64 61 20 6c 65 76 65}")
+        self.assertEqual(summary["target_table"], "agws-game.csv")
+        self.assertEqual(summary["face_for_field_font"], "font1")
+        self.assertEqual(self.codec.calls[0], ("Espingarda leve", "field", "c0", "font1"))
+
     def test_ov11_gallery_rows_target_casino_csv_with_the_program_font(self):
         rpt = report([mapping("battle_key", "Galeria", "field")], family="ov11")
         output, summary = adapter.prepare_rows(

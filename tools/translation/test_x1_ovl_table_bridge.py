@@ -51,6 +51,14 @@ class EthNameTableTests(unittest.TestCase):
         cls.ov02_valid_keys = bridge.parse_ov01_keys(
             (ROOT / "games/x1/text/ov02.en.txt").read_text(encoding="utf-8")
         )
+        cls.ov12_rg_disp_source = (ROOT / "games/x1/src/ov12/rg_disp.c").read_text(encoding="utf-8")
+        cls.ov12_xrg_event_source = (ROOT / "games/x1/src/ov12/xrg_event.c").read_text(encoding="utf-8")
+        cls.ov12_pointer_tables = bridge.parse_ov12_weapon_pointer_tables(
+            cls.ov12_rg_disp_source, cls.ov12_xrg_event_source
+        )
+        cls.ov12_valid_keys = bridge.parse_ov01_keys(
+            (ROOT / "games/x1/text/ov12.en.txt").read_text(encoding="utf-8")
+        )
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
         expected = {
@@ -140,6 +148,75 @@ class EthNameTableTests(unittest.TestCase):
                 "sim_song_of_nephilim_name",
                 "database_title_text",
                 "data_base_analysis_info_hint_text",
+            ],
+        )
+        self.assertEqual(report["counts"]["mapped"], 4)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 4)
+
+    def test_ov12_weapon_pointer_arrays_preserve_the_original_word_stride(self):
+        disp = self.ov12_pointer_tables["s_aWepPicTbl_0"]
+        event = self.ov12_pointer_tables["s_aWepTbl_0"]
+        self.assertEqual(len(disp), 36 * 8)
+        self.assertEqual(len(event), 41 * 2)
+        self.assertEqual(
+            [index for index, key in enumerate(disp) if key is not None],
+            list(range(0, 36 * 8, 8)),
+        )
+        self.assertEqual(
+            [index for index, key in enumerate(event) if key is not None],
+            list(range(0, 41 * 2, 2)),
+        )
+        self.assertEqual(disp[0], "rg_disp_s_a_wep_pic_tbl_0_swd21ag")
+        self.assertEqual(disp[8], "rg_disp_s_a_wep_pic_tbl_0_lg24vx")
+        self.assertEqual(disp[280], "rg_disp_s_a_wep_pic_tbl_0_lw_vx4")
+        self.assertEqual(event[0], "event_weapon_swd21ag_name")
+        self.assertEqual(event[2], "event_weapon_lg24vx_name")
+        self.assertEqual(event[80], "event_weapon_def_vx_name")
+        all_keys = {
+            key
+            for entries in self.ov12_pointer_tables.values()
+            for key in entries
+            if key is not None
+        }
+        self.assertEqual(len(all_keys), 77)
+        self.assertTrue(all_keys.issubset(self.ov12_valid_keys))
+
+    def test_ov12_refuses_struct_stride_or_member_layout_drift(self):
+        changed_layout = self.ov12_rg_disp_source.replace(
+            "unsigned char unmodeled_04[12];",
+            "unsigned char unmodeled_04[8];",
+            1,
+        )
+        with self.assertRaisesRegex(ValueError, "record layout changed"):
+            bridge.parse_ov12_weapon_pointer_tables(changed_layout, self.ov12_xrg_event_source)
+
+    def test_ov12_rows_map_by_pointer_word_offset_not_logical_record_index(self):
+        rows = []
+        for owner, word_index, source_text, address in (
+            ("s_aWepPicTbl_0", 0, "Swd21AG PT", 0x00A26A20),
+            ("s_aWepPicTbl_0", 280, "LW-VX4 PT", 0x00A26B20),
+            ("s_aWepTbl_0", 2, "LG24VX PT", 0x00A4F2A0),
+            ("s_aWepTbl_0", 80, "DEF-VX PT", 0x00A4F3A0),
+        ):
+            rows.append({
+                "id": f"ovl:OV12.OVL:{address:x}",
+                "grp": f"OV12 {owner}",
+                "ord": word_index * bridge.ORDER_STRIDE + (address & 0xFFFFF),
+                "ctx": owner,
+                "src": source_text,
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov12_valid_keys, self.ov12_pointer_tables,
+            group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+        )
+        self.assertEqual(
+            [item["zohar_key"] for item in report["mappings"]],
+            [
+                "rg_disp_s_a_wep_pic_tbl_0_swd21ag",
+                "rg_disp_s_a_wep_pic_tbl_0_lw_vx4",
+                "event_weapon_lg24vx_name",
+                "event_weapon_def_vx_name",
             ],
         )
         self.assertEqual(report["counts"]["mapped"], 4)

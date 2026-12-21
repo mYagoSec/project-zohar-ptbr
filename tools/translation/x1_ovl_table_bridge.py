@@ -57,6 +57,15 @@ OV02_POINTER_SOURCES = (
     ROOT / "games" / "x1" / "src" / "ov02" / "tya_uml.c",
     ROOT / "games" / "x1" / "src" / "ov02" / "umn_guno_data_base_get.c",
 )
+OV12_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov12.en.txt"
+OV12_RG_DISP_SOURCE = ROOT / "games" / "x1" / "src" / "ov12" / "rg_disp.c"
+OV12_XRG_EVENT_SOURCE = ROOT / "games" / "x1" / "src" / "ov12" / "xrg_event.c"
+OV12_RG_WPN_PIC_COUNT = 36
+OV12_RG_WPN_PIC_RECORD_BYTES = 32
+OV12_RG_WPN_PIC_RECORD_WORDS = 8
+OV12_EVENT_WEAPON_COUNT = 41
+OV12_EVENT_WEAPON_RECORD_BYTES = 8
+OV12_EVENT_WEAPON_RECORD_WORDS = 2
 
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
 POINTER_ARRAY_DECL = re.compile(
@@ -374,6 +383,158 @@ def parse_registered_pointer_cell_files(
     return tables
 
 
+def _parse_ov12_registered_struct_pointer_table(
+    source: str,
+    *,
+    source_label: str,
+    owner: str,
+    declaration_type: str,
+    count_macro: str,
+    expected_count: int,
+    expected_record_fields: int,
+    record_bytes: int,
+    record_words: int,
+    type_layout: re.Pattern[str],
+    pointer_member: str,
+) -> List[Optional[str]]:
+    """Read a fixed-layout 32-bit struct array whose first field is a registered text pointer.
+
+    The extractor reports generic OV12 pointer references in four-byte word order.
+    Keep every non-pointer word as None so a row's order remains the byte offset
+    of the pointer within the original array, not the logical C record index.
+    """
+    if record_bytes != record_words * 4:
+        raise ValueError(f"{owner}: record size is not an exact number of 32-bit words")
+    if not type_layout.search(source):
+        raise ValueError(f"{source_label}: {owner} record layout changed; refusing the old pointer stride")
+
+    count_match = re.search(
+        rf"^\s*#\s*define\s+{re.escape(count_macro)}\s+(\d+)\b",
+        source,
+        re.MULTILINE,
+    )
+    if count_match is None or int(count_match.group(1)) != expected_count:
+        raise ValueError(
+            f"{source_label}: {count_macro} must remain {expected_count} for {owner}"
+        )
+
+    declaration = re.search(
+        rf"static\s+{re.escape(declaration_type)}\s+{re.escape(owner)}"
+        rf"\s*\[\s*{re.escape(count_macro)}\s*\]\s*=\s*\{{",
+        source,
+    )
+    if declaration is None:
+        raise ValueError(f"{source_label}: expected the {owner}[{count_macro}] initializer")
+
+    open_at = declaration.end() - 1
+    close_at = _matching_brace(source, open_at)
+    records = _split_top_level(source[open_at + 1:close_at])
+    if len(records) != expected_count:
+        raise ValueError(
+            f"{source_label}: {owner} declares {expected_count} records but has {len(records)} initializers"
+        )
+
+    initializer_keys: List[str] = []
+    for index, record in enumerate(records):
+        if not record.startswith("{"):
+            raise ValueError(f"{source_label}: {owner}[{index}] is not a struct initializer")
+        record_end = _matching_brace(record, 0)
+        fields = _split_top_level(record[1:record_end])
+        if len(fields) != expected_record_fields:
+            raise ValueError(
+                f"{source_label}: {owner}[{index}] has {len(fields)} initializer fields; "
+                f"expected {expected_record_fields}"
+            )
+        key = _cell_key(fields[0], "OV12")
+        if key is None:
+            raise ValueError(f"{source_label}: {owner}[{index}].{pointer_member} is not an OV12 X1_TEXT_CELL")
+        initializer_keys.append(key)
+
+    owner_pointer_uses = len(re.findall(
+        rf"X1_TEXT_POINTER_CELL\s*\(\s*{re.escape(owner)}\s*\[",
+        source,
+    ))
+    registration = re.compile(
+        rf"X1_TEXT_POINTER_CELL\s*\(\s*{re.escape(owner)}\s*\[\s*(\d+)\s*\]"
+        rf"\s*\.\s*{re.escape(pointer_member)}\s*,\s*X1_TEXT_OV12_([A-Z0-9_]+)\s*\)"
+    )
+    registered: Dict[int, str] = {}
+    for match in registration.finditer(source):
+        index = int(match.group(1))
+        key = match.group(2).lower()
+        if index >= expected_count:
+            raise ValueError(f"{source_label}: {owner}[{index}] registration is outside the array")
+        if index in registered:
+            raise ValueError(f"{source_label}: {owner}[{index}] has duplicate text-pointer registrations")
+        registered[index] = key
+
+    if owner_pointer_uses != expected_count or len(registered) != expected_count:
+        raise ValueError(
+            f"{source_label}: expected exactly {expected_count} registrations of "
+            f"{owner}[index].{pointer_member}; found {owner_pointer_uses} pointer-cell uses "
+            f"and {len(registered)} matching registrations"
+        )
+    if set(registered) != set(range(expected_count)):
+        raise ValueError(f"{source_label}: {owner} registrations do not cover every array index")
+    for index, key in enumerate(initializer_keys):
+        if registered[index] != key:
+            raise ValueError(
+                f"{source_label}: {owner}[{index}] initializer key {key} disagrees with "
+                f"its {pointer_member} registration {registered[index]}"
+            )
+
+    slots: List[Optional[str]] = [None] * (expected_count * record_words)
+    for index, key in enumerate(initializer_keys):
+        slots[index * record_words] = key
+    return slots
+
+
+def parse_ov12_weapon_pointer_tables(
+    rg_disp_source: str, xrg_event_source: str
+) -> Dict[str, List[Optional[str]]]:
+    """Build sparse four-byte pointer-slot maps for the two explicitly registered OV12 weapon arrays."""
+    rg_disp_layout = re.compile(
+        r"typedef\s+struct\s*\{\s*const\s+char\s*\*\s*name\s*;"
+        r"\s*unsigned\s+char\s+unmodeled_04\s*\[\s*12\s*\]\s*;"
+        r"\s*unsigned\s+int\s+uvwh\s*\[\s*4\s*\]\s*;\s*\}\s*RgWpnPicEntry\s*;",
+        re.DOTALL,
+    )
+    event_layout = re.compile(
+        r"struct\s+XrgEventWeaponEntry\s*\{\s*const\s+char\s*\*\s*weapon_name\s*;"
+        r"\s*int\s+weapon_id\s*;\s*\}",
+        re.DOTALL,
+    )
+    tables = {
+        "s_aWepPicTbl_0": _parse_ov12_registered_struct_pointer_table(
+            rg_disp_source,
+            source_label="ov12/rg_disp.c",
+            owner="s_aWepPicTbl_0",
+            declaration_type="RgWpnPicEntry",
+            count_macro="RG_WPN_PIC_COUNT",
+            expected_count=OV12_RG_WPN_PIC_COUNT,
+            expected_record_fields=3,
+            record_bytes=OV12_RG_WPN_PIC_RECORD_BYTES,
+            record_words=OV12_RG_WPN_PIC_RECORD_WORDS,
+            type_layout=rg_disp_layout,
+            pointer_member="name",
+        ),
+        "s_aWepTbl_0": _parse_ov12_registered_struct_pointer_table(
+            xrg_event_source,
+            source_label="ov12/xrg_event.c",
+            owner="s_aWepTbl_0",
+            declaration_type="struct XrgEventWeaponEntry",
+            count_macro="XRG_EVENT_WEAPON_COUNT",
+            expected_count=OV12_EVENT_WEAPON_COUNT,
+            expected_record_fields=2,
+            record_bytes=OV12_EVENT_WEAPON_RECORD_BYTES,
+            record_words=OV12_EVENT_WEAPON_RECORD_WORDS,
+            type_layout=event_layout,
+            pointer_member="weapon_name",
+        ),
+    }
+    return tables
+
+
 def parse_ov11_viewer_cells(source: str) -> Dict[str, List[Optional[str]]]:
     """Map the two registered pointer fields of each x1_ViewerText record by exact layout.
 
@@ -666,12 +827,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="local rows.json created by txfam_ovl.py dump")
     parser.add_argument("--out", required=True, type=Path,
                         help="where to write the local mapping report JSON")
-    parser.add_argument("--family", choices=("ov01", "main", "ov02", "ov11"), default="ov01",
+    parser.add_argument("--family", choices=("ov01", "main", "ov02", "ov11", "ov12"), default="ov01",
                         help="executable family to correlate (default: OV01 overlay)")
     parser.add_argument("--source-ov02-c", type=Path, action="append", default=None,
                         help="OV02 source with explicit static pointer-cell registrations (repeatable)")
     parser.add_argument("--ov02-text-table", type=Path, default=OV02_TEXT_TABLE,
                         help="Zohar ov02.en.txt (default: this fork table)")
+    parser.add_argument("--source-ov12-rg-disp-c", type=Path, default=OV12_RG_DISP_SOURCE,
+                        help="OV12 rg_disp.c with the registered weapon-picture name pointers")
+    parser.add_argument("--source-ov12-xrg-event-c", type=Path, default=OV12_XRG_EVENT_SOURCE,
+                        help="OV12 xrg_event.c with the registered event-weapon name pointers")
+    parser.add_argument("--ov12-text-table", type=Path, default=OV12_TEXT_TABLE,
+                        help="Zohar ov12.en.txt (default: this fork table)")
     parser.add_argument("--source-ov11-c", type=Path, default=OV11_SOURCE,
                         help="OV11 cajino_get.c with registered gallery viewer cells")
     parser.add_argument("--ov11-text-table", type=Path, default=OV11_TEXT_TABLE,
@@ -742,7 +909,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 raw_rows, {}, ov02_valid_keys, ov02_pointer_tables,
                 group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
             )
-        else:
+        elif args.family == "ov11":
             ov11_source = args.source_ov11_c.read_text(encoding="utf-8-sig")
             ov11_text_table = args.ov11_text_table.read_text(encoding="utf-8-sig")
             ov11_pointer_tables = parse_ov11_viewer_cells(ov11_source)
@@ -750,6 +917,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             report = build_report(
                 raw_rows, {}, ov11_valid_keys, ov11_pointer_tables,
                 group_prefix="OV11 ", source_id_prefix="ovl:OV11.OVL:", family="ov11",
+            )
+        else:
+            rg_disp_source = args.source_ov12_rg_disp_c.read_text(encoding="utf-8-sig")
+            xrg_event_source = args.source_ov12_xrg_event_c.read_text(encoding="utf-8-sig")
+            ov12_text_table = args.ov12_text_table.read_text(encoding="utf-8-sig")
+            ov12_pointer_tables = parse_ov12_weapon_pointer_tables(rg_disp_source, xrg_event_source)
+            ov12_valid_keys = parse_ov01_keys(ov12_text_table)
+            missing_keys = {
+                key
+                for entries in ov12_pointer_tables.values()
+                for key in entries
+                if key is not None and key not in ov12_valid_keys
+            }
+            if missing_keys:
+                raise ValueError(f"OV12 pointer registrations reference missing text-table keys: {sorted(missing_keys)}")
+            report = build_report(
+                raw_rows, {}, ov12_valid_keys, ov12_pointer_tables,
+                group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
             )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

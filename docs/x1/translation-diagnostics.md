@@ -43,7 +43,7 @@ This report is an initial triage that does not require uploading an ISO, patch, 
 
 ## Importing the executable's translated strings
 
-The local bridge and font-aware adapter provide a controlled route for MAIN, OV01, a verified subset of OV02 pointer arrays, and the explicitly registered OV11 gallery captions. They do not edit the disc or create a pack.
+The local bridge and font-aware adapter provide a controlled route for MAIN, OV01, a verified subset of OV02 pointer arrays, the explicitly registered OV11 gallery captions, and two layout-checked OV12 weapon-name arrays. They do not edit the disc or create a pack.
 
 1. In a local checkout of the external Xenosaga I extractor, dump the rows from the user's own disc to a temporary file:
 
@@ -51,16 +51,17 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    python .\txfam_ovl.py dump --iso "D:\Games\Xenosaga.iso" --out "$env:TEMP\x1-rows.json"
    ```
 
-2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV11 adds the gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout:
+2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV11 adds the gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout. OV12 adds 36 RgWpnPicEntry name pointers at an eight-word record stride and 41 XrgEventWeaponEntry name pointers at a two-word stride; the parser keeps empty word slots between them and refuses source-layout drift:
 
    ```powershell
    python .\tools\translation\x1_ovl_table_bridge.py --family main --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-main-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov01 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov01-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov02 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov02-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov11 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov11-map.json"
+   python .\tools\translation\x1_ovl_table_bridge.py --family ov12 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov12-map.json"
    ```
 
-3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, and the currently mapped OV11 gallery captions use `text/casino.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
+3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, the currently mapped OV11 gallery captions use `text/casino.csv`, and the OV12 weapon-name subset uses `text/agws-game.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
 
    ```powershell
    zmod extract --game x1 "C:\Work\x1-base" text/**
@@ -73,17 +74,30 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov01-map.json" --base-csv "C:\Work\x1-base\text\battle.csv" --out-csv "C:\Work\PTBR-Mod\text\battle.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov02-map.json" --base-csv "C:\Work\x1-base\text\title-and-terminal.csv" --out-csv "C:\Work\PTBR-Mod\text\title-and-terminal.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov11-map.json" --base-csv "C:\Work\x1-base\text\casino.csv" --out-csv "C:\Work\PTBR-Mod\text\casino.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
+   python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-ov12-map.json" --base-csv "C:\Work\x1-base\text\agws-game.csv" --out-csv "C:\Work\PTBR-Mod\text\agws-game.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
    ```
 
-   The mapping is deliberate: MAIN feeds `menus.csv`; OV01 feeds `battle.csv`; OV02 feeds `title-and-terminal.csv` for the 45 static pointer cells described above; OV11 feeds `casino.csv`, currently only for the 60 registered gallery caption cells. The executable's program tables use field face `font1`; OV01 rows may additionally use the dedicated `battle` grid or the ASCII tag font. The extractor decodes these rows with control mode `c0`, which the adapter also uses. `font0` is the scene/event-dialogue face and is not a valid choice for these program tables.
+   The mapping is deliberate: MAIN feeds `menus.csv`; OV01 feeds `battle.csv`; OV02 feeds `title-and-terminal.csv` for the 45 static pointer cells described above; OV11 feeds `casino.csv`, currently only for the 60 registered gallery caption cells; OV12 feeds `agws-game.csv`, currently only for the 36 + 41 layout-checked weapon-name pointers. The executable's program tables use field face `font1`; OV01 rows may additionally use the dedicated `battle` grid or the ASCII tag font. The extractor decodes these rows with control mode `c0`, which the adapter also uses. `font0` is the scene/event-dialogue face and is not a valid choice for these program tables.
 
 The adapter preserves the base CSV's IDs, contexts and original texts, and replaces only mapped `text` cells. It writes its refusal/warning report outside the mod tree (by default, one directory above it), including when zero rows can be encoded. Keep that report and the extractor dump out of the mod and out of Git: they contain source text and mapping metadata from the user's own disc. Do not move the report into `PTBR-Mod\text`.
 
 Review every unresolved mapping and refusal. Hidden/locked rows and codec warnings are refused unless the corresponding opt-in flags are explicitly passed; those flags are not a bulk "fix" and must only be used after the individual rows have been reviewed. Then run `zmod diff` and `zmod check` on the edited tree, and fix every rejected row before using the mod. `zmod check` remains the authority for Zohar IDs, placeholders/conversions, glyph support and fixed-size cells.
 
-Coverage is intentionally limited at this stage to MAIN, 45 verified static pointer cells in OV02, OV01 and the 60 explicitly registered gallery caption cells in OV11. The remaining OV02 entries, other 9 casino table rows, other executable overlays, event-scene text, binary data tables, fonts/glyphs and translated images/textures require separate verified mapping/asset work. The current automated tests use synthetic bridge/codec fixtures and a C++ raw-byte-tag round trip; they do not prove that a real dump from the user's patched disc has been imported or displayed in-game. The OV11 source map uses the extractor's pointer-reference order: x1_ViewerText has 30 records with two 32-bit pointer slots each, and the extractor numbers those slots at four-byte stride.
+Coverage is intentionally limited at this stage to MAIN, 45 verified static pointer cells in OV02, OV01, 60 explicitly registered gallery caption cells in OV11, and 77 layout-checked weapon-name pointers in OV12. The remaining OV02 entries, other 9 casino table rows, OV10 writable character buffers, other executable overlays, event-scene text, binary data tables, fonts/glyphs and translated images/textures require separate verified mapping/asset work. The current automated tests use synthetic bridge/codec fixtures and a C++ raw-byte-tag round trip; they do not prove that a real dump from the user's patched disc has been imported or displayed in-game. The OV11 source map uses the extractor's pointer-reference order: x1_ViewerText has 30 records with two 32-bit pointer slots each, and the extractor numbers those slots at four-byte stride.
 
 
 ### Current overlay boundary
 
 The OV11 bridge currently maps only the 60 gallery caption cells explicitly registered through X1_TEXT_POINTER_CELL(x1_ViewerText[record].text[field], key). The header declares 30 records, each containing two four-byte pointers (60 slots total); the extractor derives slot order from the pointer location at four-byte stride. The parser rejects duplicate or out-of-range registrations, and the test verifies that all 60 slots are populated and their keys exist in ov11.en.txt. The remaining casino table rows are not covered by this mapping. No other overlay family is enabled by the bridge yet.
+
+
+### OV12 weapon-name pointer boundary
+
+The OV12 source bridge currently maps only `s_aWepPicTbl_0[*].name` in `rg_disp.c` and
+`s_aWepTbl_0[*].weapon_name` in `xrg_event.c`. The first record type is verified as
+32 bytes (8 four-byte words) with the pointer at offset 0; the second is 8 bytes (2
+four-byte words), also with the pointer at offset 0. The mapper therefore places keys
+at word slots 0, 8, 16, ... for the 36 picture records and 0, 2, 4, ... for the 41 event
+records, preserving all intervening non-pointer slots as empty. It checks the C type
+layout, array count, every initializer key, every explicit pointer registration and
+the existence of all 77 keys in `ov12.en.txt`. Other OV12 text remains unmapped.
