@@ -89,6 +89,19 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(report["mappings"], [])
         self.assertEqual(report["unmapped"][0]["status"], "ambiguous")
 
+    def test_shared_pointer_across_two_tables_is_not_guessed(self):
+        row = {
+            "id": "ovl:OV01.OVL:a3f7e8",
+            "grp": "OV01 ethNameTbl",
+            "ord": 0xF7E8,
+            "ctx": "ethNameTbl; name; also itmNameTbl",
+            "src": "Medica PT",
+        }
+        report = bridge.build_report([row], self.tables, self.valid_keys)
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"][0]["status"], "ambiguous")
+        self.assertIn("another record table", report["unmapped"][0]["reason"])
+
     def test_shared_key_with_conflicting_source_text_is_rejected(self):
         rows = [{
             "id": "ovl:OV01.OVL:a3f7e8",
