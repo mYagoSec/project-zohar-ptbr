@@ -268,6 +268,47 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* A malformed ARX code is reported separately from a size mismatch. */
+    {
+        const std::filesystem::path bad_disc_dir = dir / "disc_bad_stream";
+        const std::filesystem::path bad_payload_file = bad_disc_dir / "ARCHIVE.01";
+        std::filesystem::copy(dir / "disc", bad_disc_dir, std::filesystem::copy_options::recursive);
+        std::ifstream payload_input(bad_payload_file, std::ios::binary);
+        std::vector<uint8_t> payload((std::istreambuf_iterator<char>(payload_input)),
+                                     std::istreambuf_iterator<char>());
+        /* The model follows font1.tex in the same data piece. Its ARX bitstream starts at word 34.
+         * 11111 is the reserved invalid five-bit prefix in the ARX code table. */
+        const size_t model_offset = ((font.size() + 2047) / 2048) * 2048;
+        const size_t invalid_code_at = model_offset + 34 * 4;
+        ZTEST_CHECK(payload.size() >= invalid_code_at + 4);
+        if (payload.size() >= invalid_code_at + 4) {
+            payload[invalid_code_at] = 0x00;
+            payload[invalid_code_at + 1] = 0x00;
+            payload[invalid_code_at + 2] = 0x00;
+            payload[invalid_code_at + 3] = 0xF8;
+            write_file(bad_payload_file, payload);
+        }
+
+        std::filesystem::create_directories(dir / "out_bad_stream");
+        int bad_error = 0;
+        ZdDisc *bad_disc = zd_open(bad_disc_dir.string().c_str(), &bad_error);
+        ZTEST_CHECK(bad_disc != nullptr);
+        if (bad_disc) {
+            x1::ConvertOptions bad_options;
+            bad_options.output_dir = (dir / "out_bad_stream").string();
+            bad_options.skip_checks = true;
+            x1::ConvertReport bad_report;
+            ZTEST_CHECK_EQ(x1::convert_main_pack(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
+            ZTEST_CHECK(bad_report.error.find("reason=ARX stream could not be expanded") != std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("header_unpacked=" + std::to_string(model.size())) !=
+                        std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("directory_unpacked=" + std::to_string(model.size())) !=
+                        std::string::npos);
+            ZTEST_CHECK(bad_report.error.find("expanded=failed") != std::string::npos);
+            zd_close(bad_disc);
+        }
+    }
+
     std::string verify_error;
     ZTEST_CHECK_EQ(verify_pack(report.pack_path, ConvertControl{}, verify_error), Z_OK);
     ZfsSystem *fs = zfs_create(1);
