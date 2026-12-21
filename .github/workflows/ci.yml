@@ -153,7 +153,7 @@ jobs:
 
       - name: Configure
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-        run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF -DZOHAR_BUILD_TESTS=${{ github.event_name == 'workflow_dispatch' && 'ON' || 'OFF' }}
+        run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF -DZOHAR_BUILD_TESTS=ON
 
       - name: Build
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
