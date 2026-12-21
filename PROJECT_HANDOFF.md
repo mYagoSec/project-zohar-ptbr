@@ -583,3 +583,33 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - O contêiner externo e o ZIP interno passaram em `testzip()`; o pacote interno contém 91 entradas. Os 10 arquivos PE encontrados (executáveis e DLLs) têm máquina `0x8664` (AMD64). Confirmados `zohar.exe`, `zconv.exe`, `zmod.exe` e `recomplauncher.json`, cujo nome é `Project Zohar PT-BR (Local)`, repositório `mYagoSec/project-zohar-ptbr`, início por `zohar.exe`. O manifesto foi conferido como JSON válido.
 - O job `release` terminou `skipped`: nenhuma GitHub Release pública foi criada. A execução foi exclusivamente Windows x86_64.
 - A execução #6 prova build, testes sintéticos selecionados, scanner legal do pacote e integridade/arquitetura do arquivo distribuído. **Ainda não prova conversão da ISO PT-BR do usuário, execução do jogo em Windows real ou integração local no RecompLauncher.** O próximo passo é o usuário extrair esse pacote e repetir a conversão da mesma ISO de Episode I, observando se o fallback mantém `bar_m.xtx` e se o processo avança até verificar main pack e gerar o render pack. Caso apareça uma falha no render, tratá-la como etapa separada do ARX/main pack.
+
+
+### 21/12/2026 — primeira conversão completa e validação real em jogo da ISO PT-BR (Episode I)
+
+- O usuário repetiu a conversão no pacote Windows x86_64 produzido pela CI #6, usando a ISO `C:\\Users\\Yago\\Desktop\\Demais pastas\\xdelta\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`, no destino padrão `%APPDATA%\\zohar\\data\\x1`.
+- A primeira tentativa foi interrompida manualmente pelo usuário em 19% (8.636/9.188 arquivos). Na execução seguinte, o mecanismo de retomada reutilizou 8.891 entradas de uma execução anterior e escreveu 297 arquivos novos. **A interrupção não corrompeu a conversão.**
+- Resultado final informado pelo usuário:
+  - `convert 100% (9188 of 9188 files)`
+  - `verify 100% (9189 of 9189 files)`
+  - todas as etapas de renderização concluíram (2/2, 3032/3032, 2530/2530, 2119/2119, 1221/1221, 112/112);
+  - `verified: .../x1/main.zpk`
+  - `render pack built`
+- **O usuário iniciou o jogo pelo `zohar.exe` e confirmou que ele funciona e exibe conteúdo da tradução PT-BR.** Isto é a primeira validação de jogo real do fluxo desta ISO, além dos testes sintéticos da CI.
+- O usuário relata cobertura parcial da tradução: diálogos e textos de cutscenes aparecem em português, mas ainda há textos de combate/outras interfaces não traduzidos; algumas imagens/texturas da tradução também não aparecem. Ele também percebeu que uma indicação/prompt de pressionar START para pular uma cutscene, presente no fluxo anterior, não aparece agora. Ainda não há exemplos visuais, logs ou identificação do asset exato; não classificar esses sintomas como uma falha única antes de investigar.
+- A ISO continua classificada pelo conversor como `data untested`, diferente dos hashes de catálogo SLUS-20469 e Undub v1.0b. A conversão e a renderização foram concluídas, mas a compatibilidade integral de todos os recursos da tradução ainda não foi demonstrada.
+- A documentação existente do projeto já define mecanismos apropriados que devem ser investigados antes de criar outro sistema:
+  - Episode I tem tabelas de textos substituíveis por mods, inclusive `battle.csv` (Ether, técnicas, nomes de inimigos e mensagens de batalha) e `menus.csv`, além das tabelas de diálogo/eventos;
+  - o modding aceita substituições de imagens individuais em PNG/DDS para texturas de cenário, personagens, objetos, telas 2D, interface de batalha, efeitos e fontes;
+  - há exportação/dump de imagens para o formato de mod, e suporte a legendas externas `.cap` junto dos filmes quando fornecidas por um mod;
+  - algumas imagens que o jogo decodifica ou cria durante a execução não são twins e não participam do atual mecanismo de substituição/dump; twins sem caminho de origem conhecido também não são substituíveis/dumpáveis. Estas são limitações documentadas que podem explicar parte das lacunas, mas precisam ser correlacionadas a exemplos reais.
+- Nova frente aprovada para investigação: transformar a tradução parcial atual em uma camada/mod PT-BR do Zohar, mapear os textos de combate e menus que ainda faltam, identificar texturas/twins não reconhecidas, e recuperar a indicação de pular cutscene quando possível. Preservar a ISO e os dados originais; não enfraquecer parsers ou validações para forçar assets desconhecidos a carregar.
+- Nova frente de integração: o usuário descreveu um frontend Steam que é provavelmente o **RetroArch**, por reunir núcleos, filtros CRT/shaders, overlays e RetroAchievements. A pesquisa confirmou que o RetroAchievements já possui conjuntos PS2 para Episode I (game 3155), Episode II (3157) e Episode III (3212). A política atual para recomps/decomps permite integração com os conjuntos existentes em **casual mode apenas**; Hardcore e leaderboards não podem ser usados. A orientação oficial recomenda `rcheevos/rc_client`, identificação por hash RA do disco original e leitura de memória original do console.
+- A ISO traduzida atual é considerada `untested` pelo Zohar; isso não prova que o hash RA falhará, mas a identificação do conjunto precisa ser testada. Idealmente manter o hash do disco USA reconhecido e portar as alterações da tradução para um mod separado, em vez de depender do hash de uma ISO modificada.
+- Não assumir que o RetroArch possa aplicar seus shaders/overlays ao processo nativo `zohar.exe`: o Zohar não roda como um core Libretro. Para conseguir o visual CRT no Zohar, investigar um pós-processamento/shader nativo no renderer. RetroAchievements é uma integração separada e tecnicamente viável no próprio Zohar por `rcheevos`, sujeita à política acima. A integração já existente com RecompLauncher é somente um manifesto de inicialização, não uma integração de vídeo ou conquistas.
+- Próximas prioridades:
+  1. coletar exemplos específicos (tela/foto do texto de combate, imagem traduzida ausente, prompt START) e logs do Zohar;
+  2. mapear os itens no sistema de text tables, data tables, textura/twin e recursos de filme; preparar um mod PT-BR incremental;
+  3. avaliar identificação por hash e memória para `rcheevos` nos três episódios;
+  4. desenhar uma camada de shader CRT nativa que não dependa de hospedar o jogo no RetroArch.
+- Não afirmar que as lacunas foram corrigidas, que RetroAchievements já funciona no Zohar, ou que qualquer integração foi testada. Esta seção registra os relatos e a pesquisa inicial; não houve alteração de código nesta etapa.
