@@ -51,6 +51,7 @@ On `work/ptbr-compat`:
 - Commit `35aab4233ff1afc841f1070b27b39ad0e93a0ca7`: expanded the error details for packed-file conversion failures. It now reports whether expansion failed or the sizes disagree, along with stored size, ARX header size (when the header is valid), directory-declared size, expanded size (when available), and zero words read past end.
 - Commit `3d9b3850e7ef5a14076ff2f1249be7504295f304`: added a synthetic conversion test that changes only the archive directory's declared unpacked size and checks that the diagnostic reports the mismatch.
 - Commit `88da17e9a9e324cc32b15b30fa6b0b63e5d97229`: added a second synthetic conversion test that corrupts the ARX stream with a reserved invalid code and checks that the decode-failure diagnostic is distinct from the size-mismatch diagnostic.
+- Commits `3004549dbbfeded2131b5a4268f93b8cfc88cfe5` and `c7574a758cb47e6d9c9bd5d73340cfec5e0d272c`: extended the shared synthetic disc fixture to encode packed entries and added an Episode II conversion test for a valid ARX stream whose directory size is wrong.
 
 The converter still rejects the failing file. No validation has been removed and no damaged data is silently accepted. The test has been added but still needs to be run in a build/CI environment.
 
@@ -68,12 +69,26 @@ The converter still rejects the failing file. No validation has been removed and
 6. Inspect Episode II's independent converter and the available PT-BR patch data.
 7. Test the Episode III `xs3-ptbr.zpk` mod with the current upstream version, separately from the Episode I/II disc-patch work.
 
+## CI and local package workflow
+
+The upstream `.github/workflows/ci.yml` originally skipped configure/build/artifact steps on a manual run when the optional `tag` field was empty; it only prepared the FFmpeg cache. That made the earlier manual-build instructions incorrect.
+
+The work branch now changes manual workflow dispatch behavior:
+- Manual dispatch always configures, builds, packages and uploads a GitHub Actions artifact, even with an empty tag.
+- Manual dispatch enables `ZOHAR_BUILD_TESTS` and runs `test_x1_convert`, `test_game_convert` and `legal_scan_archive`.
+- A new `publish` input defaults to `false`. A manually dispatched build is not published as a GitHub release unless the user deliberately enables publishing and supplies a tag.
+- The Release tag workflow remains as upstream for deliberate tagged releases.
+- The release legal-scan allowlist now accepts the root-level `recomplauncher.json`.
+- The package comments, build guide and bundled README explain the optional local RecompLauncher use.
+
+No workflow run has been dispatched from this conversation, so these steps and the new tests remain unexecuted.
+
 ## Current status
 
 - Fork created; `main` is at the upstream `0.4.1` commit.
 - `work/ptbr-compat` created from that same upstream commit.
 - Episode I detailed ARX diagnostics and two synthetic regression tests (directory/header size mismatch, invalid ARX stream) are committed.
-- Episode II now reports the same diagnostic details when it chooses to expand an ARX payload; its existing packed-header detection behavior is unchanged.
+- Episode II now reports detailed ARX diagnostics and has a synthetic end-to-end size-mismatch test; its existing packed-header detection behavior is unchanged.
 - Optional local RecompLauncher manifest and package installation rule are committed. It is not a catalog submission and is not listed publicly.
+- Manual Actions builds now have a safe build-only default, run converter and package-audit tests, and retain a downloadable build artifact.
 - Root cause of `bar_m.xtx` remains unknown until the new diagnostic is run against the user's disc.
-- The diagnostic test and RecompLauncher local-build registration still need to be run/verified.
