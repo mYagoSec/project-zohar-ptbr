@@ -868,3 +868,33 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - A CI usa relatórios e codecs sintéticos. O adaptador ainda não foi executado com um dump real do disco/patch local do usuário e com o `txcodec.py` real do extractor; `zmod diff`, `zmod check` e a confirmação dentro do jogo continuam pendentes para essa tradução.
 - O trabalho cobre agora um caminho técnico de importação para MAIN e OV01, não a tradução completa do Episode I. Outras overlays, textos de cenas, tabelas binárias, fontes/glyphs e imagens/texturas continuam sendo frentes separadas.
 - Próximo bloco: ampliar o mapeamento estrutural/verificável das famílias de texto restantes e das tabelas de dados do X1, sem fuzzy matching e sem declarar cobertura real com base apenas em contagens de IDs.
+
+
+
+### 21/12/2026 — mapeamento estrutural inicial da galeria OV11
+
+#### Implementação
+- Foi adicionada a família ov11 ao bridge de Episode I. O parser lê somente as chamadas explícitas X1_TEXT_POINTER_CELL(x1_ViewerText[record].text[field], X1_TEXT_OV11_...) de games/x1/src/ov11/cajino_get.c.
+- O layout foi conferido em games/x1/include/ov11/cajino_get.h: x1_ViewerText[30], cada registro com dois ponteiros de 32 bits. O extractor txfam_ovl.py identifica o owner x1_ViewerText e calcula a ordem dos ponteiros com stride de 4 bytes; o índice linear correto é record * 2 + field. Não foi usado fuzzy matching nem associação por semelhança do texto.
+- O parser recusa registro/campo fora do layout e registro duplicado. Os testes verificam que as 60 posições possuem chave, que as chaves existem em ov11.en.txt, e que exemplos iniciais/finais são associados pelo índice real.
+- O adaptador agora aceita ov11 e direciona esse relatório para text/casino.csv. O perfil permanece field/font1 com controle c0, igual às demais tabelas de programa.
+- docs/x1/translation-diagnostics.md agora documenta os três destinos existentes: MAIN → menus.csv, OV01 → battle.csv, OV11 → casino.csv (somente as 60 legendas mapeadas).
+
+#### Commits e validação
+- 3ca98e8a93dedb6124a113607d95646012ac393f — implementação inicial do mapeamento OV11 e suporte no adaptador. A CI #50922438864 falhou em duas expectativas de teste: o índice 58 era KOS-MOS CG, não Shion CG; Shion CG está no índice 56.
+- 5e0010169817800ac8ea176d3aae1e3ba6cad2b6 — correção da ordem real dos índices e da documentação. A CI #50922664056 ainda falhou porque a amostra foi ampliada para seis células, mas a asserção de total ainda esperava quatro.
+- 4ed1c6c149a733b6a074f5cd6ec462de0e580113 — correção das duas contagens de teste. A GitHub Actions #50922810428 terminou em SUCCESS: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50922810428
+- No run aprovado passaram 26 testes do bridge, 16 testes do adaptador, verificação PowerShell 5.1, instalação das dependências Windows, Configure e Build completos, CTest sintético e criação do arquivo Windows. O CTest selecionou 9 testes, com 0 falhas; test_text_forms e test_zr_image_replace_default ficaram Skipped. A regressão de tags hexadecimais multibyte continuou sendo compilada e exercitada pelo caminho de verificação do codec antes da guarda de dados locais, conforme registrado no marco anterior.
+- O arquivo zohar-0.4.1-windows-x86_64.zip foi gerado e enviado como artefato zohar-windows-x86_64. O job release ficou skipped; nenhuma Release pública foi criada.
+- As duas falhas intermediárias foram exclusivamente expectativas incorretas dos novos testes; a execução final do commit acima passou por todas as etapas do workflow.
+
+#### Estado Git
+- HEAD de work/ptbr-compat: 4ed1c6c149a733b6a074f5cd6ec462de0e580113.
+- Comparação confirmada contra main: 131 commits à frente, 0 atrás. A base continua edad942ec37448c0740d9e282a8aaea24f88583e.
+- main do fork e OpokXeno/project-zohar permanecem inalterados. O porte dos quatro commits upstream posteriores à versão 0.4.1 já estava presente antes deste bloco.
+
+#### Limites e próxima etapa
+- As 60 posições são as células de texto registradas no código do port, não uma garantia de que o dump real contenha 60 strings independentes: o extractor agrupa referências ao mesmo endereço e escolhe a menor ordem. A associação por dump real ainda precisa ser conferida com os relatórios locais do disco/patch do usuário.
+- Ainda não foi executado o adaptador com txcodec.py real, CSV-base de dados locais, zmod diff/zmod check, nem confirmado em jogo. A CI usou fixtures sintéticas; não prova cobertura PT-BR funcional.
+- O restante de casino.csv (9 linhas), os outros overlays, cenas, tabelas binárias, glyphs/fontes e assets gráficos permanecem pendentes.
+- Próximo alvo de análise: overlay OV02 e title-and-terminal.csv. Já foram localizados registros simples de ponteiros/arrays em task_umn_top_win.c, title_hdd_install.c, tsk_umn_mail_pas.c, tsk_umn_plugin_pas.c, tsk_umn_simulation_pas.c, tya_uml.c e umn_guno_data_base_get.c. Antes de ativar a família, conferir colisões de nomes de símbolos estáticos entre translation units e separar os membros aninhados de structs, que o parser atual não interpreta. Preservar a recusa de mapeamentos ambíguos.
