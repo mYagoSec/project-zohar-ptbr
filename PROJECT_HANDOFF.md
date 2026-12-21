@@ -85,8 +85,8 @@ Na verificação de **21/12/2026**:
 - O commit anterior relevante, `621647e8724b1f28a4fe2bc509e228e24e83d421`, corrige um problema em que as telas de Save/Load do Episode II e a verificação de dados do Episode I podiam ficar presas em “Checking save data”.
 - A release 0.4.1 inclui essa correção do Episode II. A release 0.4.0 trouxe melhorias amplas de desempenho, frame pacing, carregamento e outras áreas.
 - A branch `main` do nosso fork estava no mesmo commit upstream `edad942ec37448c0740d9e282a8aaea24f88583e`.
-- Nossa branch `work/ptbr-compat` estava **44 commits à frente e 0 atrás** de `main`, sem divergência pendente nessa comparação, após os commits de documentação desta sessão.
-- O último commit de implementação antes do bloco de documentação era `317df0f73385892fbdab03e14d2cc8f260a5de41`. Os commits seguintes documentaram o projeto e substituíram o antigo `PROJECT_CONTEXT.md` por um redirecionamento para este handoff.
+- Nossa branch `work/ptbr-compat` está **45 commits à frente e 0 atrás** de `main`, sem divergência pendente nessa comparação.
+- O último commit de implementação antes do bloco de documentação era `317df0f73385892fbdab03e14d2cc8f260a5de41`. O HEAD atual da branch, `bb2cb380f97d8356643190a2cd651a4f1f50991e`, registra a documentação permanente.
 
 Isso é um registro histórico, não uma afirmação permanente. Refaça a verificação upstream em cada nova sessão.
 
@@ -297,7 +297,7 @@ Antes de usar essa instrução em uma sessão futura, confira se há release mai
 ## 7. Testes e validação — estado verdadeiro
 
 
-**No fechamento de 21/12/2026, não havia execução do GitHub Actions associada aos commits da branch `work/ptbr-compat`.** A consulta de workflow runs para a branch retornou zero execuções. Portanto, não declarar os testes como aprovados.
+**Na verificação de 21/12/2026, o HEAD `bb2cb380f97d8356643190a2cd651a4f1f50991e` não tinha execução do GitHub Actions associada.** A consulta de runs da branch retornou `total_count=0`, e a lista de PRs do fork também estava vazia. Portanto, não declarar os testes como aprovados. O workflow não é acionado por push nessa branch; o primeiro teste precisa ser iniciado manualmente pela tela Actions.
 
 | Item | Situação |
 |---|---|
@@ -467,6 +467,15 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 ---
 
 ## 11. Registro de sessão
+
+### 21/12/2026 — conferência de continuidade e revisão pré-CI
+
+- Reconsultada a release do upstream: **0.4.1**, publicada em 20/12/2026 às 23:45:10 UTC. O `main` do upstream permanece em `edad942ec37448c0740d9e282a8aaea24f88583e`; não havia commits mais novos para portar.
+- Confirmado que o `main` do fork permanece no mesmo commit upstream. O HEAD de `work/ptbr-compat` é `bb2cb380f97d8356643190a2cd651a4f1f50991e`, com comparação de **45 commits à frente e 0 atrás**.
+- Conferidos os arquivos alterados de ARX, conversores X1/X2, testes sintéticos, workflow, pacote e manifesto RecompLauncher. A revisão estática não encontrou motivo comprovado para alterar o código antes do primeiro build.
+- Confirmado que `test_x1_convert` e `test_game_convert` estão registrados no CMake. `legal_scan_archive` usa a fixture `release_archive`, cuja preparação é acrescentada automaticamente pelo CTest quando o teste dependente é selecionado.
+- **Actions continua sem execuções** para a branch; não houve build, teste ou artefato produzido. O workflow só dispara por tag, por push com condições específicas em `main`, ou por `workflow_dispatch`. A execução Windows precisa ser iniciada pelo botão **Run workflow**, com `target=windows-x86_64`, `tag` vazio e `publish=false`.
+- Nenhum arquivo de código foi alterado nesta etapa. Próxima tarefa: executar a CI manual do Windows e corrigir somente falhas demonstradas pelos logs.
 
 ### 21/12/2026 — documentação permanente de continuidade
 
