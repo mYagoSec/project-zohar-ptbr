@@ -248,20 +248,17 @@ Arquivo:
 
 O workflow upstream tinha uma lacuna: a execução manual com campo `tag` vazio não fazia o configure/build/pacote como se esperava; em vez disso, as etapas de build eram puladas.
 
-Na branch de trabalho:
-- uma execução manual configura, compila, cria o pacote e envia o pacote como artefato do workflow;
+Na branch de trabalho, o workflow foi adaptado para este fork pessoal e ficou restrito a **Windows 64 bits (x86_64)**:
+- o único gatilho é `workflow_dispatch`; não há disparo automático por push nem por tag;
+- o único valor disponível e padrão de `target` é `windows-x86_64`;
+- a matriz é fixa em `windows-2022`, sem caminhos alternativos de Linux ou macOS;
+- a execução manual configura, compila, testa, empacota e envia o pacote como artefato do workflow;
 - a execução manual ativa `ZOHAR_BUILD_TESTS`;
-- são executados os testes selecionados de conversão e auditoria;
-- existe o input `publish`, cujo padrão é `false`;
-- com `publish` desligado e `tag` vazio, não deve haver publicação de uma nova GitHub Release;
-- a execução manual produz um artefato do Actions para inspeção/download. Isso **não** equivale a publicar uma Release.
+- os testes selecionados são `test_x1_convert`, `test_game_convert` e `legal_scan_archive`; este último depende da fixture `release_archive`, então o CTest também executa `package_archive`;
+- existe o input `publish`, cujo padrão é `false`; uma GitHub Release só pode ser publicada por uma execução manual com `publish=true` e uma `tag` informada;
+- o artefato do Actions é separado de uma GitHub Release.
 
-Os testes configurados na execução manual são:
-- `test_x1_convert`
-- `test_game_convert`
-- `legal_scan_archive`
-
-A compilação ainda usa o preset `release`. Embora a base do workflow upstream mantenha opções para outros sistemas, nosso escopo de build, testes e pacote é exclusivamente `windows-x86_64`. O valor padrão do input `target` foi alterado para `windows-x86_64` para evitar disparos acidentais de uma matriz multiplataforma.
+A compilação usa o preset `release`. Não executar builds, testes ou pacotes de Linux/macOS neste fork.
 
 ---
 
@@ -297,28 +294,40 @@ Antes de usar essa instrução em uma sessão futura, confira se há release mai
 ## 7. Testes e validação — estado verdadeiro
 
 
-**A execução manual `50739079008` foi iniciada em 21/12/2026 para o commit `2eb6dce5faf38b7e58b8e07fa4b96de9592721a7`, com o único job `windows-x86_64`.** Na última consulta, o job ainda estava em execução, compilando FFmpeg pelo ambiente MSYS2. Ainda não há build, testes ou artefato concluídos; não declarar nenhum teste como aprovado. Linux/macOS estão fora do escopo deste fork.
+**A execução manual `50739079008` foi concluída com sucesso em 21/12/2026**, testando o commit `2eb6dce5faf38b7e58b8e07fa4b96de9592721a7` no único job `windows-x86_64`. O configure, a compilação do FFmpeg, o build completo do Zohar, os testes selecionados, o pacote e o upload do artefato terminaram com sucesso.
 
 | Item | Situação |
 |---|---|
-| Alterações ARX no código | Commitadas, ainda sem validação de build |
-| Testes ARX do Episode I | Escritos/ajustados, ainda não executados |
-| Teste sintético ARX do Episode II | Escrito, ainda não executado |
-| Testes XTX/texture twin existentes | Inspecionados; ainda não executados nesta branch |
-| Build Windows x86_64 | Em execução no Actions #50739079008; ainda sem resultado final |
-| Build Linux/macOS | Fora do escopo; não será executado |
-| `legal_scan_archive` | Incluído na execução manual, ainda não executado |
-| Pacote com manifesto RecompLauncher | Preparado, ainda não validado por build |
+| Compilação FFmpeg Windows | Aprovada na CI #50739079008 |
+| Build completo Windows x86_64 | Aprovado na CI #50739079008 |
+| Testes ARX do Episode I (`test_x1_convert`) | Aprovados |
+| Teste sintético ARX do Episode II (`test_game_convert`) | Aprovado |
+| Testes XTX/texture twin existentes | Não foram selecionados para execução neste run; continuam pendentes de execução |
+| `package_archive` | Aprovado (executado pela fixture de `legal_scan_archive`) |
+| `legal_scan_archive` | Aprovado |
+| Resultado CTest | 4/4 testes passaram; 0 falhas; 14,55 segundos |
+| Pacote Windows com manifesto RecompLauncher | Gerado e inspecionado; ZIP íntegro, 91 entradas |
+| Arquitetura PE dos executáveis e DLLs principais | Verificada como AMD64 (x86_64) |
+| GitHub Release pública | Não publicada; job `release` foi ignorado |
 | Execução real no RecompLauncher | Ainda não testada |
-| Conversão da ISO PT-BR de Episode I após o diagnóstico | Pendente |
+| Conversão da ISO PT-BR de Episode I após o diagnóstico | Pendente de teste pelo usuário |
 | Conversão da tradução de Episode II | Pendente |
 | Instalação/execução do mod PT-BR de Episode III | Pendente |
 
-### Como disparar o primeiro build manual
+### Primeira build Windows concluída
 
-A execução inicial já foi iniciada pelo usuário: [CI Windows x86_64 — Run #50739079008](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50739079008). As opções usadas foram `target=windows-x86_64`, `tag` vazio e `publish=false`. A execução em andamento é a única plataforma que deve ser acompanhada. Em futuras execuções manuais, o `target` já virá por padrão como `windows-x86_64`.
+- Run: [CI Windows x86_64 — #50739079008](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50739079008)
+- Commit efetivamente compilado: `2eb6dce5faf38b7e58b8e07fa4b96de9592721a7`.
+- Resultado: job `windows-x86_64` = `success`; job `release` = `skipped`.
+- CTest executou `package_archive` (4,46 s), `legal_scan_archive` (9,84 s), `test_x1_convert` (0,07 s) e `test_game_convert` (0,14 s): **100% passaram, 0 falhas, 14,55 s no total**.
+- Artefato Actions: `zohar-windows-x86_64`, ID `17412606703`, tamanho do contêiner `32.960.049` bytes, SHA-256 do contêiner `71c91238cdc361bddf76f15c2f11125af05403f89ebc8d8a0038be9b5d4d73fb`, expiração registrada em 21/03/2027.
+- ZIP de distribuição interno: `zohar-0.4.1-windows-x86_64.zip`, 33.033.399 bytes; SHA-256 `85c89878a4d9127399e14cca505350b44de05f2789e6d6d4ebcc65b85255448d`.
+- Integridade ZIP confirmada; 91 entradas e 82.079.967 bytes descompactados. Inclui `zohar.exe`, `zconv.exe`, `zmod.exe`, as DLLs de FFmpeg e DXC, `recomplauncher.json`, os packs de textos e os documentos de licença.
+- Os executáveis `zohar.exe`, `zconv.exe`, `zmod.exe` e as DLLs principais verificadas têm PE Machine `0x8664` (AMD64). O manifesto local do RecompLauncher está presente.
+- O ZIP testado foi baixado e inspecionado no ambiente de trabalho; o pacote interno está em `zohar-0.4.1-windows-x86_64.zip`.
+- Não foi executado em um PC Windows real nem pelo RecompLauncher do usuário. A conversão de uma ISO PT-BR real também não foi testada nesta etapa.
 
-Quando houver uma falha, leia os logs do job e identifique a etapa e o erro reais. Não corrigir por suposição. Se uma etapa passar, registrar o link e o resultado exato do run.
+Não há mais nada a fazer para iniciar a CI inicial. Próximo passo: o usuário extrair o pacote Windows, testar a mesma ISO de Episode I que falhava e trazer o relatório ARX completo de `data\\char\\citi\\bar_m.xtx`.
 
 ---
 
@@ -458,6 +467,17 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 ---
 
 ## 11. Registro de sessão
+
+### 21/12/2026 — primeiro build Windows aprovado e artefato verificado
+
+- A CI manual #50739079008 concluiu com `success` no job `windows-x86_64`. O job secundário `release` ficou `skipped`; nenhuma Release pública foi criada.
+- A compilação completa do FFmpeg e do Zohar passou. O CTest executou 4 testes (incluindo `package_archive` pela fixture de `legal_scan_archive`) e todos passaram: `package_archive`, `legal_scan_archive`, `test_x1_convert`, `test_game_convert`.
+- Foi gerado o pacote `zohar-0.4.1-windows-x86_64.zip`, baixado e inspecionado. O ZIP passou no teste de integridade e contém 91 entradas; executáveis principais e DLLs verificadas são PE AMD64. O manifesto `recomplauncher.json` também está incluído.
+- SHA-256 do ZIP de distribuição: `85c89878a4d9127399e14cca505350b44de05f2789e6d6d4ebcc65b85255448d`. O contêiner externo do GitHub Actions tem outro digest, registrado no bloco 7.
+- Os quatro testes passaram em 14,55 s. Os testes específicos de XTX/texture twin não foram selecionados para execução e ainda não devem ser declarados aprovados.
+- O pacote não foi executado em uma máquina Windows real; a integração com o RecompLauncher local e o teste de conversão da ISO PT-BR ainda dependem do usuário.
+- O workflow foi endurecido para este fork: somente `workflow_dispatch`, somente opção `windows-x86_64`, matriz estática `windows-2022`, sem gatilhos de push/tag, e publicação de Release apenas com `publish=true` e tag informada manualmente.
+- Próxima tarefa: disponibilizar ao usuário o ZIP Windows aprovado, pedir o teste com a mesma ISO de Episode I e recolher o diagnóstico detalhado do ARX para `data\\char\\citi\\bar_m.xtx`.
 
 ### 21/12/2026 — escopo exclusivo Windows 64 bits e primeira CI iniciada
 
