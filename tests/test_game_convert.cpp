@@ -7,6 +7,7 @@
  * game's data is in its folder. The discs are small folders written by the test in the layouts of
  * the three games. */
 #include "conversion.h"
+#include "engine/zgc_arx.h"
 #include "synthetic_iso.h"
 #include "x1_convert.h"
 #include "x2_convert.h"
@@ -48,13 +49,16 @@ struct Group {
         directory.push_back(static_cast<uint8_t>(up));
         name(text);
     }
-    void add(const char *text, const std::vector<uint8_t> &stored) {
-        directory.push_back(static_cast<uint8_t>(1 + name_size(text)));
+    void add(const char *text, const std::vector<uint8_t> &stored, int unpacked = -1) {
+        directory.push_back(static_cast<uint8_t>((unpacked >= 0 ? 0x40 : 0) | (1 + name_size(text))));
         name(text);
         for (int i = 0; i < 3; i++)
             directory.push_back(static_cast<uint8_t>(next_sector >> (8 * i)));
         for (int i = 0; i < 4; i++)
             directory.push_back(static_cast<uint8_t>(stored.size() >> (8 * i)));
+        if (unpacked >= 0)
+            for (int i = 0; i < 3; i++)
+                directory.push_back(static_cast<uint8_t>(unpacked >> (8 * i)));
         size_t at = data.size();
         data.resize(at + (stored.size() + 2047) / 2048 * 2048, 0);
         std::memcpy(&data[at], stored.data(), stored.size());
@@ -214,6 +218,40 @@ int main(int argc, char **argv) {
     episode3_disc(dir / "x3_asia_disc1", "SCAJ_201.79", 1, 101, true);
     episode2_disc(dir / "other_game", "SLUS_999.99", 1);
     write_file(dir / "not_a_disc.iso", synthetic_iso::pattern(5000, 12));
+
+    /* A synthetic Episode II disc with a valid ARX stream but a directory size that disagrees
+     * with the ARX header. It exercises the same failure path used by the launcher and zconv. */
+    {
+        const std::filesystem::path bad_disc_dir = dir / "x2_bad_arx_size";
+        boot(bad_disc_dir, "SLUS_208.92");
+        Group common(false), story(false);
+        std::vector<uint8_t> plain = synthetic_iso::pattern(512, 61);
+        std::vector<uint8_t> packed = zgc::arx_pack(plain.data(), plain.size());
+        common.add("credit.bin", synthetic_iso::pattern(300, 62));
+        common.add("probe.xtx", packed, static_cast<int>(plain.size() + 4));
+        common.write(bad_disc_dir, 0);
+        story.folder(0, "map");
+        story.add("cf7001.bin", synthetic_iso::pattern(300, 63));
+        story.write(bad_disc_dir, 1);
+
+        std::filesystem::path out = dir / "data" / "x2_bad_arx_size";
+        std::filesystem::create_directories(out);
+        int bad_error = 0;
+        ZdDisc *bad_disc = zd_open(bad_disc_dir.string().c_str(), &bad_error);
+        ZTEST_CHECK(bad_disc != nullptr);
+        if (bad_disc) {
+            x2::ConvertOptions bad_options;
+            bad_options.output_dir = out.string();
+            bad_options.skip_checks = true;
+            x2::ConvertReport bad_report;
+            ZTEST_CHECK_EQ(x2::convert_disc(bad_disc, bad_options, bad_report), Z_ERROR_CORRUPT);
+            ZTEST_CHECK(has(bad_report.error.c_str(), "reason=expanded size mismatch"));
+            ZTEST_CHECK(has(bad_report.error.c_str(), "header_unpacked=" + std::to_string(plain.size()).c_str()));
+            ZTEST_CHECK(has(bad_report.error.c_str(), "directory_unpacked=" +
+                            std::to_string(plain.size() + 4).c_str()));
+            zd_close(bad_disc);
+        }
+    }
 
     /* ---- Which game, release, program and disc, by the structure ---- */
     {
