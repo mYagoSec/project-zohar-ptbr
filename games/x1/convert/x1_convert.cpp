@@ -294,12 +294,13 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
                     bool valid_arx_header = zgc::arx_is_packed(stored.data(), stored.size());
                     uint32_t header_unpacked_size =
                         valid_arx_header ? zgc::arx_expanded_size(stored.data()) : 0;
-                    bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end);
+                    zgc::ArxError arx_failure = zgc::ArxError::None;
+                bool expanded_ok = zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end, &arx_failure);
                     if (!expanded_ok || expanded.size() != f.unpacked_size) {
                         report.error = "packed file does not expand to its directory size: " + f.path +
                                        " (reason=" +
                                        (expanded_ok ? std::string("expanded size mismatch")
-                                                    : std::string("ARX stream could not be expanded")) +
+                                                    : std::string("ARX decode failed: ") + zgc::arx_error_name(arx_failure)) +
                                        ", stored=" + std::to_string(f.stored_size) +
                                        ", header_unpacked=" +
                                        (valid_arx_header ? std::to_string(header_unpacked_size) : std::string("invalid")) +
