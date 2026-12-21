@@ -256,6 +256,8 @@ int main(int argc, char **argv) {
     report = {};
     ZTEST_CHECK_EQ(x1::convert_main_pack(disc, options, report), Z_ERROR_BUSY);
     ZTEST_CHECK_EQ(report.files_written, 2);
+    /* The packed model was expanded before the interruption. */
+    ZTEST_CHECK_EQ(report.files_expanded, 1);
     ZTEST_CHECK(!std::filesystem::exists(dir / "out" / "main.zpk"));
     options.stop_after_files = 0;
     int progress_calls = 0;
@@ -265,7 +267,8 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(report.files_resumed, 2);
     ZTEST_CHECK_EQ(report.files_written, 4);
     ZTEST_CHECK_EQ(progress_calls, 4);
-    ZTEST_CHECK_EQ(report.files_expanded, 2);
+    /* The resumed model is reused; only the remaining packed voice file is expanded now. */
+    ZTEST_CHECK_EQ(report.files_expanded, 1);
     ZTEST_CHECK(report.notes.size() == 1 &&
                 report.notes[0].find("data\\char\\citi\\bar_m.xtx") != std::string::npos &&
                 report.notes[0].find("kept stored bytes unchanged") != std::string::npos);
