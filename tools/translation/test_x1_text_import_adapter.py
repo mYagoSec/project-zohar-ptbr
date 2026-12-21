@@ -5,6 +5,7 @@ import contextlib
 import csv
 import io
 import json
+import os
 import tempfile
 import unittest
 
@@ -196,7 +197,7 @@ class ImportAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "PTBR-Mod" / "text" / "menus.csv"
             report_path = adapter.default_report_path(output)
-            self.assertEqual(report_path.parent, Path(tmp))
+            self.assertTrue(os.path.samefile(report_path.parent, Path(tmp)))
             self.assertFalse(adapter._is_within(report_path, output.parent.parent))
 
     def test_cli_writes_refusal_report_even_when_no_row_can_be_encoded(self):
