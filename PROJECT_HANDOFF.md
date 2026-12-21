@@ -543,3 +543,13 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Adicionado teste unitário específico para a outra condição da regra original: assinatura `ARX` com quarto word diferente de zero deve falhar em `arx_header_matches_game` e `arx_is_packed`. Commit: `65989f1cf26c27e677e14b51faf88166a954a90d`.
 - Ajuste de formatação em `docs/x1/conversion.md`: commit `39067aef1cb12514cb4a269050c2d073b8d2724f`.
 - HEAD confirmado na conferência: `347bc79c4fd88dbd9148c3537df6e07257ac8729`; `work/ptbr-compat` estava 68 commits à frente e 0 atrás de `main`, cujo SHA-base segue `edad942ec37448c0740d9e282a8aaea24f88583e`. Não havia run `workflow_dispatch` associado ao HEAD. **Ainda não houve build/CTest após as alterações ARX desta etapa; toda a validação permanece pendente da próxima CI manual Windows x86_64.**
+
+
+### 21/12/2026 — primeira CI após o fallback ARX e correção do teste de retomada
+
+- A execução manual #50754603290 testou o commit `55067e4c9a46fb9fac52695da38265abee78322c`, na opção `windows-x86_64`. A configuração e a compilação completa do Zohar passaram.
+- O CTest executou quatro testes: `package_archive` e `legal_scan_archive` passaram; `test_game_convert` passou; `test_x1_convert` falhou em uma única asserção, após 140 verificações: esperava `report.files_expanded == 2`, mas recebeu 1. Não houve artefato gerado porque o job terminou em falha; o job `release` foi ignorado.
+- A falha estava na expectativa do teste de conversão interrompida/retomada, não na compilação nem no fallback ARX. A primeira chamada para depois de dois arquivos, e o segundo deles (`pc01.chr`) já é expandido nessa chamada. Na retomada, o ZPK reconhece os dois arquivos concluídos e os reaproveita; portanto, eles não são expandidos novamente nem entram na contagem da nova chamada. Entre os arquivos restantes, só `v.vds` é ARX e é expandido. O valor 1 na chamada de retomada está correto.
+- Corrigido `tests/test_x1_convert.cpp` para verificar `files_expanded == 1` tanto na chamada interrompida quanto na retomada, com comentários explicando as duas fases. O comentário do campo em `x1_convert.h` agora esclarece que a contagem é somente das expansões feitas na chamada atual, excluindo entradas retomadas. Commits: `356c7089b2f8558a696ce0cf0e79e4fbbbf7c181` e `bbd9a4ed32fd3f62de5c5ece53a02d84d428ebf1`.
+- HEAD atual desta anotação: `bbd9a4ed32fd3f62de5c5ece53a02d84d428ebf1`. A correção ainda não foi compilada/testada pela CI. Não usar o artefato anterior nem declarar o fallback ARX validado.
+- Próxima tarefa: executar novamente o workflow manual apenas para `windows-x86_64`, com tag vazia e `publish=false`. Se todos os testes passarem, inspecionar o pacote e então repetir a conversão da mesma ISO de Episode I.
