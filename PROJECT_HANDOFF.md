@@ -1265,3 +1265,59 @@ O workflow `ci`, execução [51048506269](https://github.com/mYagoSec/project-zo
 - `Install tools (Windows)` — sucesso.
 
 No momento deste registro, o job `windows-x86_64` continua executando etapas posteriores de build/testes do projeto; não registrar o workflow inteiro como verde até o término.
+
+## CURRENT CONTINUATION CHECKPOINT — 22 December 2026
+
+This is the newest handoff point for the next ChatGPT conversation. Read this section first, then follow the earlier project rules and technical history above.
+
+### Repository and protection boundaries
+- Fork: mYagoSec/project-zohar-ptbr; active branch: work/ptbr-compat.
+- Branch HEAD when this checkpoint was prepared: 3a739a37b3bc063c489e2cb7cde743c98f958f30 (documentation-only commit). Latest code/test change: 18ff0215c9126b2da7b1eb22a906986e0de75ea8.
+- Fork main and upstream OpokXeno/project-zohar remain untouched. Do not merge/rebase/push to them, create releases, or modify local game data/ISO.
+- Current branch comparison at checkpoint: 183 commits ahead, zero behind of fork main.
+
+### Confirmed work already complete
+1. Six program tables have a locally validated draft: 1,085 unique text keys encoded; 197 flagged rows still refused; zero codec warnings accepted. The last successful local zmod diff/check had 0 errors and 0 conflicts. No ZPK has been created or installed.
+2. The single codec warning eth_name_domo_text was resolved locally from DOMO-β to DOMO-Beta. Only this one battle.csv ID changed in that correction. Local draft and backups are on the user's PC; do not ask the user to upload extracted strings or ISO.
+3. The 197 flag refusals were classified: 65 hide only (18 debug/format, 24 Japanese developer labels, 23 not-word-like fragments) and 132 hide+lock (54 paths, 77 identifiers, one pointer word). None was admitted; no flags or opt-in switches were used.
+4. The new bridge alias allow-list and regression tests were committed:
+   - OV02: moji00.0 -> moji00_0, moji01.1 -> moji01_1, mes.7 -> mes_7, text2.2 -> text2_2, text2.4 -> text2_4.
+   - OV12: only s_aWepTbl.0 -> s_aWepTbl_0, with pointer-index and independent ELF-address agreement required.
+   - Do NOT alias s_aWepPicTbl.0: although its 36 pointer slots and stride are proven, rg_disp.c uses those strings as image lookup identifiers in strcasecmp, not player-facing text. A regression test ensures they remain ignored.
+   - OV02 msg00.0, msg00.1 and text.3 remain unmapped because their C owner/record relationships are not unambiguous.
+5. The test code includes regressions for these aliases, the OV12 address/pointer cross-check and exclusion of non-text image IDs. GitHub CI successfully completed the X1 bridge tests, X1 font-aware adapter tests, PowerShell 5.1 syntax validation and Windows tool installation.
+
+### CI status at this checkpoint
+- Workflow run 51048506269 tests code commit 18ff0215c9126b2da7b1eb22a906986e0de75ea8.
+- It was still in progress when checked; active job windows-x86_64, current step Build. No failed steps observed. Do not claim the full workflow is green until the run's final conclusion is success.
+- A later documentation-only commit (this handoff checkpoint) does not alter the tested source code.
+
+### Immediate next action — user has NOT run the new local bridge refresh script yet
+The most recent assistant response supplied a complete PowerShell 5.1 script. It downloads the exact bridge from code commit 18ff0215c9126b2da7b1eb22a906986e0de75ea8, backs up the existing local x1_ovl_table_bridge.py under %TEMP%\x1-ptbr-preserved-backups\, then runs only local OV02/OV12 report generation. The script asserts:
+- OV02: exactly 19 mappings (5 previously mapped ListText + 14 new entries from five aliases), zero unresolved and zero conflicts.
+- OV12: 86 mappings, zero unresolved/conflicts; 41 s_aWepTbl.0 rows must have method elf-address+pointer-index; s_aWepPicTbl.0 must remain absent from mappings.
+- The new report directory is printed as %TEMP%\x1-bridge-alias-review-<guid>\; reports are x1-ov02-map.json and x1-ov12-map.json.
+- Script changes only the local bridge file and creates local JSON reports/backups. It does not change translation CSVs, extracted data, ISO, flags or ZPK.
+- Wait for the user's console output before supplying another command. Do not ask them to repeat already-known paths.
+
+### What to do after the local report script succeeds
+1. Inspect generated OV02 mapping entries by key/index only (avoid printing source strings); verify the 14 expected keys are the cells registered in the C source. Check duplicate zohar_key values and source-row hide/lock flags (the adapter must still refuse flags).
+2. Run x1_text_import_adapter.py on the new OV02 and OV12 reports against the original base CSVs, each into a separate candidate directory. Do not write directly over the draft.
+3. Verify adapter outcomes and compare candidate CSVs with the existing draft: only new unique IDs may change, no context/original values may change, no conflicts, no warnings, no hidden/locked lines admitted. Keep backups outside text/.
+4. If candidate diffs are strictly expected, promote the two CSVs with backups and run clean zmod diff plus zmod check. Preserve the intended six-table structure except for whichever tables are actually affected; do not assume family count equals changed-table count.
+5. Update this handoff and diagnostics after the milestone, then resume remaining visible text coverage and the rest of Episode I scope: scene/script text, binary data tables, remaining executable text, fonts/glyphs, graphic assets, then in-game validation. No ZPK until sufficiently broad coverage and review are complete.
+
+### Known local paths (do not ask user to repeat)
+- Retail ISO: C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso
+- Local fork checkout: C:\Users\Yago\project-zohar-ptbr
+- Zohar 0.4.1 zmod: C:\Users\Yago\Desktop\Demais pastas\zohar-0.4.1-windows-x86_64\zohar-0.4.1-windows-x86_64\zmod.exe
+- Extractor checkout: C:\Users\Yago\Xenosaga1PythonExtractor
+- Original local dump: %TEMP%\x1-ovl-rows-0407b0579e474735bf32ef87d4da0f90.json
+- Original bridge reports: %TEMP%\x1-bridge-reports-535e6c93040c4b57905f19cfd95c7e88\
+- Existing local draft: %TEMP%\x1-ptbr-mod-draft-8536778a3de3469d8c7ace698492e339\
+- Preserved backups: %TEMP%\x1-ptbr-preserved-backups\
+- Original base CSV root: %TEMP%\x1-zohar-base-babb94a78ded4fa59b5e089b6f9768c2\text\
+- Latest local OV01 adapter report for the resolved beta fix: %TEMP%\x1-ov01-beta-adapter-8b3a4ffb073d4bdeb2b5ae7525618321.json.
+- Adapter code: tools/translation/x1_text_import_adapter.py; bridge code: tools/translation/x1_ovl_table_bridge.py.
+
+Never include local extracted source strings, ISO data or private reports in GitHub commits. The handoff preserves paths, hashes, counts, validation results and decisions, not user-local source contents.

@@ -401,3 +401,13 @@ Although the 36 `s_aWepPicTbl.0` pointers have a proven 32-byte record stride, `
 ### CI result for explicit owner aliases (22 December 2026)
 
 Workflow `ci`, run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269): the X1 overlay-to-table bridge tests, font-aware adapter tests, PowerShell 5.1 syntax check, and Windows tool installation all completed successfully. The overall `windows-x86_64` job was still running later build/test steps at the time of this entry; do not report the entire workflow as passed until its final conclusion is success.
+
+### Current handoff checkpoint (22 December 2026)
+
+Current tested code commit: 18ff0215c9126b2da7b1eb22a906986e0de75ea8; active branch latest at checkpoint is documentation-only commit 3a739a37b3bc063c489e2cb7cde743c98f958f30. Full continuation instructions and local paths are in the current checkpoint section of PROJECT_HANDOFF.md.
+
+The new explicit alias bridge and regression tests passed CI's X1 mapping tests, adapter tests, PowerShell 5.1 syntax check and Windows tool installation. Workflow run 51048506269 remained in progress at the Build step; no failures were observed, but the overall CI result was not final.
+
+The user has not run the newly provided PowerShell script that downloads the exact tested bridge commit, backs up the local bridge and regenerates OV02/OV12 local reports. Wait for its output. Expected counts: OV02 19 mapped, OV12 86 mapped; the 41 event-weapon entries must show elf-address+pointer-index; the 36 image lookup identifiers must remain excluded. Do not run import/promotion or alter the draft until those report checks pass.
+
+After report success, run the real font-aware adapter into separate candidate outputs, verify new keys and flags, compare against the existing draft, then perform clean zmod diff/check. No ZPK has been created or installed.
