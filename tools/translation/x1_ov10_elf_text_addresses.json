@@ -1,0 +1,126 @@
+{
+  "schema": "zohar-x1-ov10-elf-text-address-map-v1",
+  "source": {
+    "repository": "OpokXeno/xsg-i-decomp",
+    "path": "config/symbols/ov10.renames.json",
+    "commit": "5c0dc1cc877a11e797464171b2ce85fbcf2f174d",
+    "method": "Recovered D_<8-hex> address -> recovered C symbol name -> exact tools/port/text_pass.py snake() normalization -> existing games/x1/text/ov10.en.txt key. No text similarity or fuzzy matching."
+  },
+  "layout_source": {
+    "repository": "OpokXeno/xsg-i-decomp",
+    "path": "config/objects/ov10.layout.json",
+    "commit": "5c0dc1cc877a11e797464171b2ce85fbcf2f174d",
+    "method": "Every recovered address is checked against its translation unit's .rodata address range. No writable .data or .bss entry is included."
+  },
+  "counts": {
+    "source_renames": 208,
+    "addresses": 11,
+    "distinct_keys": 11,
+    "keys_with_multiple_addresses": 0
+  },
+  "addresses": {
+    "00a4c790": "card_help_label",
+    "00a4d180": "card_text_line_font_code",
+    "00a4d508": "card_unowned_row_text",
+    "00a4d710": "card_deck_caption",
+    "00a4d720": "card_junk_caption",
+    "00a4d7c8": "card_play_discard_prompt",
+    "00a4f108": "cgp_discard_two_prompt",
+    "00a4f128": "cgp_discard_one_prompt",
+    "00a4f2f0": "cgp_block_event_prompt",
+    "00a4f308": "cgp_block_further_prompt",
+    "00a4f330": "cgp_block_select_card_hint"
+  },
+  "evidence": {
+    "00a4c790": {
+      "symbol": "cardHelpLabel",
+      "owner": "ov10/card_play_sound1",
+      "source_file": "src/ov10/card_play_sound1.c",
+      "section": ".rodata",
+      "section_start": "0x00a4bbd0",
+      "section_end": "0x00a4d130",
+      "declaration": "char cardHelpLabel[8]",
+      "usage": "The recovered source only passes it to xglFontPrint; no write/reference-as-destination was found in OV10 source."
+    },
+    "00a4d180": {
+      "symbol": "cardTextLineFontCode",
+      "owner": "ov10/card_fread",
+      "source_file": "src/ov10/card_fread.c",
+      "section": ".rodata",
+      "section_start": "0x00a4d130",
+      "section_end": "0x00a4d730"
+    },
+    "00a4d508": {
+      "symbol": "cardUnownedRowText",
+      "owner": "ov10/card_fread",
+      "source_file": "src/ov10/card_fread.c",
+      "section": ".rodata",
+      "section_start": "0x00a4d130",
+      "section_end": "0x00a4d730"
+    },
+    "00a4d710": {
+      "symbol": "cardDeckCaption",
+      "owner": "ov10/card_fread",
+      "source_file": "src/ov10/card_fread.c",
+      "section": ".rodata",
+      "section_start": "0x00a4d130",
+      "section_end": "0x00a4d730"
+    },
+    "00a4d720": {
+      "symbol": "cardJunkCaption",
+      "owner": "ov10/card_fread",
+      "source_file": "src/ov10/card_fread.c",
+      "section": ".rodata",
+      "section_start": "0x00a4d130",
+      "section_end": "0x00a4d730"
+    },
+    "00a4d7c8": {
+      "symbol": "cardPlayDiscardPrompt",
+      "owner": "ov10/ccu_038_exec_sub",
+      "source_file": "src/ov10/ccu_038_exec_sub.c",
+      "section": ".rodata",
+      "section_start": "0x00a4d730",
+      "section_end": "0x00a4da50"
+    },
+    "00a4f108": {
+      "symbol": "cgpDiscardTwoPrompt",
+      "owner": "ov10/cgp",
+      "source_file": "src/ov10/cgp.c",
+      "section": ".rodata",
+      "section_start": "0x00a4e4f0",
+      "section_end": "0x00a4f710"
+    },
+    "00a4f128": {
+      "symbol": "cgpDiscardOnePrompt",
+      "owner": "ov10/cgp",
+      "source_file": "src/ov10/cgp.c",
+      "section": ".rodata",
+      "section_start": "0x00a4e4f0",
+      "section_end": "0x00a4f710"
+    },
+    "00a4f2f0": {
+      "symbol": "cgpBlockEventPrompt",
+      "owner": "ov10/cgp",
+      "source_file": "src/ov10/cgp.c",
+      "section": ".rodata",
+      "section_start": "0x00a4e4f0",
+      "section_end": "0x00a4f710"
+    },
+    "00a4f308": {
+      "symbol": "cgpBlockFurtherPrompt",
+      "owner": "ov10/cgp",
+      "source_file": "src/ov10/cgp.c",
+      "section": ".rodata",
+      "section_start": "0x00a4e4f0",
+      "section_end": "0x00a4f710"
+    },
+    "00a4f330": {
+      "symbol": "cgpBlockSelectCardHint",
+      "owner": "ov10/cgp",
+      "source_file": "src/ov10/cgp.c",
+      "section": ".rodata",
+      "section_start": "0x00a4e4f0",
+      "section_end": "0x00a4f710"
+    }
+  }
+}

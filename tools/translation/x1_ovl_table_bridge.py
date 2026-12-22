@@ -41,6 +41,8 @@ MAIN_POINTER_SOURCES = (
 MAIN_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "main.en.txt"
 OV11_SOURCE = ROOT / "games" / "x1" / "src" / "ov11" / "cajino_get.c"
 OV11_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov11.en.txt"
+OV10_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov10.en.txt"
+OV10_ADDRESS_MAP = ROOT / "tools" / "translation" / "x1_ov10_elf_text_addresses.json"
 OV11_ADDRESS_MAP = ROOT / "tools" / "translation" / "x1_ov11_elf_text_addresses.json"
 OV11_VIEWER_RECORDS = 30
 OV11_VIEWER_FIELDS = 2
@@ -829,7 +831,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="local rows.json created by txfam_ovl.py dump")
     parser.add_argument("--out", required=True, type=Path,
                         help="where to write the local mapping report JSON")
-    parser.add_argument("--family", choices=("ov01", "main", "ov02", "ov11", "ov12"), default="ov01",
+    parser.add_argument("--family", choices=("ov01", "main", "ov02", "ov10", "ov11", "ov12"), default="ov01",
                         help="executable family to correlate (default: OV01 overlay)")
     parser.add_argument("--source-ov02-c", type=Path, action="append", default=None,
                         help="OV02 source with explicit static pointer-cell registrations (repeatable)")
@@ -843,6 +845,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="Zohar ov12.en.txt (default: this fork table)")
     parser.add_argument("--ov12-address-map", type=Path, default=OV12_ADDRESS_MAP,
                         help="recovered OV12 ELF address-to-key metadata map")
+    parser.add_argument("--ov10-text-table", type=Path, default=OV10_TEXT_TABLE,
+                        help="Zohar ov10.en.txt (default: this fork table)")
+    parser.add_argument("--ov10-address-map", type=Path, default=OV10_ADDRESS_MAP,
+                        help="recovered OV10 ELF address-to-key metadata map")
     parser.add_argument("--source-ov11-c", type=Path, default=OV11_SOURCE,
                         help="OV11 cajino_get.c with registered gallery viewer cells")
     parser.add_argument("--ov11-text-table", type=Path, default=OV11_TEXT_TABLE,
@@ -914,6 +920,43 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             report = build_report(
                 raw_rows, {}, ov02_valid_keys, ov02_pointer_tables,
                 group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+            )
+        elif args.family == "ov10":
+            ov10_text_table = args.ov10_text_table.read_text(encoding="utf-8-sig")
+            ov10_valid_keys = parse_ov01_keys(ov10_text_table)
+            ov10_address_data = json.loads(args.ov10_address_map.read_text(encoding="utf-8-sig"))
+            if ov10_address_data.get("schema") != "zohar-x1-ov10-elf-text-address-map-v1":
+                raise ValueError("ov10-address-map has an unknown schema")
+            ov10_address_map = ov10_address_data.get("addresses")
+            ov10_evidence = ov10_address_data.get("evidence")
+            if not isinstance(ov10_address_map, dict) or not isinstance(ov10_evidence, dict):
+                raise ValueError("ov10-address-map has no address or evidence dictionary")
+            if set(ov10_address_map) != set(ov10_evidence):
+                raise ValueError("ov10-address-map evidence does not cover every address")
+            if any(
+                not re.fullmatch(r"[0-9a-fA-F]{8}", str(address))
+                or not isinstance(key, str)
+                for address, key in ov10_address_map.items()
+            ):
+                raise ValueError("ov10-address-map contains an invalid address or key")
+            for address, evidence in ov10_evidence.items():
+                if not isinstance(evidence, dict) or evidence.get("section") != ".rodata":
+                    raise ValueError(f"OV10 address {address} is not backed by read-only data evidence")
+                try:
+                    address_value = int(address, 16)
+                    section_start = int(evidence["section_start"], 16)
+                    section_end = int(evidence["section_end"], 16)
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise ValueError(f"OV10 address {address} has invalid section evidence") from exc
+                if not section_start <= address_value < section_end:
+                    raise ValueError(f"OV10 address {address} falls outside its recovered .rodata extent")
+            missing_keys = set(ov10_address_map.values()) - ov10_valid_keys
+            if missing_keys:
+                raise ValueError(f"OV10 address registrations reference missing text-table keys: {sorted(missing_keys)}")
+            report = build_report(
+                raw_rows, {}, ov10_valid_keys, {},
+                group_prefix="OV10 ", source_id_prefix="ovl:OV10.OVL:", family="ov10",
+                address_map=ov10_address_map,
             )
         elif args.family == "ov11":
             ov11_source = args.source_ov11_c.read_text(encoding="utf-8-sig")

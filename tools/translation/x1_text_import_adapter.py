@@ -26,6 +26,7 @@ FAMILY_TABLE = {
     "main": "menus.csv",
     "ov01": "battle.csv",
     "ov02": "title-and-terminal.csv",
+    "ov10": "card-game.csv",
     "ov11": "casino.csv",
     "ov12": "agws-game.csv",
 }
@@ -273,7 +274,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--family", choices=tuple(FAMILY_TABLE),
                         help="must match the family in the bridge report; inferred when omitted")
     parser.add_argument("--base-csv", required=True, type=Path,
-                        help="the matching original CSV from zmod extract (menus.csv, battle.csv, title-and-terminal.csv, casino.csv or agws-game.csv)")
+                        help="the matching original CSV from zmod extract (menus.csv, battle.csv, title-and-terminal.csv, card-game.csv, casino.csv or agws-game.csv)")
     parser.add_argument("--out-csv", required=True, type=Path,
                         help="destination CSV in a separate edited tree")
     parser.add_argument("--txcodec", required=True, type=Path,

@@ -41,6 +41,12 @@ class EthNameTableTests(unittest.TestCase):
         )
         cls.main_address_map = cls.main_address_data["addresses"]
         cls.main_address_by_key = {key: address for address, key in cls.main_address_map.items()}
+        cls.ov10_text_table = (ROOT / "games/x1/text/ov10.en.txt").read_text(encoding="utf-8")
+        cls.ov10_valid_keys = bridge.parse_ov01_keys(cls.ov10_text_table)
+        cls.ov10_address_data = json.loads(
+            (ROOT / "tools/translation/x1_ov10_elf_text_addresses.json").read_text(encoding="utf-8")
+        )
+        cls.ov10_address_map = cls.ov10_address_data["addresses"]
         cls.ov11_source = (ROOT / "games/x1/src/ov11/cajino_get.c").read_text(encoding="utf-8")
         cls.ov11_text_table = (ROOT / "games/x1/text/ov11.en.txt").read_text(encoding="utf-8")
         cls.ov11_pointer_tables = bridge.parse_ov11_viewer_cells(cls.ov11_source)
@@ -321,6 +327,64 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(report["mappings"], [])
         self.assertEqual(report["unmapped"][0]["status"], "ambiguous")
         self.assertIn("disagree", report["unmapped"][0]["reason"])
+
+    def test_ov10_recovered_address_map_is_exact_and_confined_to_rodata(self):
+        self.assertEqual(self.ov10_address_data["schema"], "zohar-x1-ov10-elf-text-address-map-v1")
+        self.assertEqual(self.ov10_address_data["counts"]["source_renames"], 208)
+        self.assertEqual(len(self.ov10_address_map), 11)
+        self.assertEqual(len(set(self.ov10_address_map.values())), 11)
+        self.assertEqual(len(self.ov10_valid_keys), 416)
+        self.assertTrue(set(self.ov10_address_map.values()).issubset(self.ov10_valid_keys))
+        expected = {
+            "00a4c790": "card_help_label",
+            "00a4d180": "card_text_line_font_code",
+            "00a4d508": "card_unowned_row_text",
+            "00a4d710": "card_deck_caption",
+            "00a4d720": "card_junk_caption",
+            "00a4d7c8": "card_play_discard_prompt",
+            "00a4f108": "cgp_discard_two_prompt",
+            "00a4f128": "cgp_discard_one_prompt",
+            "00a4f2f0": "cgp_block_event_prompt",
+            "00a4f308": "cgp_block_further_prompt",
+            "00a4f330": "cgp_block_select_card_hint",
+        }
+        self.assertEqual(self.ov10_address_map, expected)
+        self.assertEqual(set(self.ov10_address_data["evidence"]), set(self.ov10_address_map))
+        for address, evidence in self.ov10_address_data["evidence"].items():
+            self.assertEqual(evidence["section"], ".rodata")
+            self.assertLessEqual(int(evidence["section_start"], 16), int(address, 16))
+            self.assertLess(int(address, 16), int(evidence["section_end"], 16))
+        help_evidence = self.ov10_address_data["evidence"]["00a4c790"]
+        self.assertEqual(help_evidence["owner"], "ov10/card_play_sound1")
+        self.assertEqual(help_evidence["symbol"], "cardHelpLabel")
+        self.assertIn("xglFontPrint", help_evidence["usage"])
+
+    def test_ov10_rows_map_by_recovered_elf_address(self):
+        rows = []
+        for index, address in enumerate(self.ov10_address_map):
+            evidence = self.ov10_address_data["evidence"][address]
+            owner = evidence["owner"].split("/", 1)[1]
+            rows.append({
+                "id": f"ovl:OV10.OVL:{address}",
+                "grp": f"OV10 {owner}",
+                "ord": index,
+                "ctx": owner,
+                "src": f"card-game source row {index}",
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov10_valid_keys, {},
+            group_prefix="OV10 ", source_id_prefix="ovl:OV10.OVL:", family="ov10",
+            address_map=self.ov10_address_map,
+        )
+        self.assertEqual(report["counts"]["mapped"], 11)
+        self.assertEqual(report["counts"]["address_map_rows"], 11)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 0)
+        self.assertEqual(
+            {entry["zohar_key"] for entry in report["mappings"]},
+            set(self.ov10_address_map.values()),
+        )
+        self.assertTrue(all(entry["mapping_method"] == "elf-address" for entry in report["mappings"]))
 
     def test_ov11_gallery_registration_matches_the_exact_30_by_2_pointer_layout(self):
         entries = self.ov11_pointer_tables["x1_ViewerText"]

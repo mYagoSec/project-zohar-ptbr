@@ -123,6 +123,16 @@ class ImportAdapterTests(unittest.TestCase):
         self.assertEqual(summary["face_for_field_font"], "font1")
         self.assertEqual(self.codec.calls[0], ("Espingarda leve", "field", "c0", "font1"))
 
+    def test_ov10_card_game_rows_target_card_game_csv_with_the_program_font(self):
+        rpt = report([mapping("battle_key", "Ajuda", "field")], family="ov10")
+        output, summary = adapter.prepare_rows(
+            rpt, self.rows, self.by_id, self.codec, family="ov10"
+        )
+        self.assertEqual(output[1]["text"], "{41 6a 75 64 61}")
+        self.assertEqual(summary["target_table"], "card-game.csv")
+        self.assertEqual(summary["face_for_field_font"], "font1")
+        self.assertEqual(self.codec.calls[0], ("Ajuda", "field", "c0", "font1"))
+
     def test_ov11_gallery_rows_target_casino_csv_with_the_program_font(self):
         rpt = report([mapping("battle_key", "Galeria", "field")], family="ov11")
         output, summary = adapter.prepare_rows(
