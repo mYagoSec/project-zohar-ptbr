@@ -249,16 +249,18 @@ Arquivo:
 O workflow upstream tinha uma lacuna: a execução manual com campo `tag` vazio não fazia o configure/build/pacote como se esperava; em vez disso, as etapas de build eram puladas.
 
 Na branch de trabalho, o workflow foi adaptado para este fork pessoal e ficou restrito a **Windows 64 bits (x86_64)**:
-- o único gatilho é `workflow_dispatch`; não há disparo automático por push nem por tag;
-- o único valor disponível e padrão de `target` é `windows-x86_64`;
-- a matriz é fixa em `windows-2022`, sem caminhos alternativos de Linux ou macOS;
-- a execução manual configura, compila, testa, empacota e envia o pacote como artefato do workflow;
-- a execução manual ativa `ZOHAR_BUILD_TESTS`;
-- os testes selecionados são `test_x1_convert`, `test_game_convert` e `legal_scan_archive`; este último depende da fixture `release_archive`, então o CTest também executa `package_archive`;
-- existe o input `publish`, cujo padrão é `false`; uma GitHub Release só pode ser publicada por uma execução manual com `publish=true` e uma `tag` informada;
+- há um gatilho automático `push` exclusivamente para `work/ptbr-compat`, ignorando mudanças limitadas a `PROJECT_HANDOFF.md`, `PROJECT_CONTEXT.md` e `docs/**`;
+- também há o gatilho `workflow_dispatch` para execuções manuais;
+- não há gatilho de tag;
+- o único valor disponível e padrão do input `target` é `windows-x86_64`;
+- a matriz é fixa em `windows-2022`; passos e builds de Linux/macOS não são executados;
+- os gatilhos `push` e `workflow_dispatch` configuram, compilam, testam, empacotam e enviam o pacote como artefato do workflow;
+- ambos ativam `ZOHAR_BUILD_TESTS`;
+- o CTest seleciona `test_text_forms`, `test_x1_convert`, `test_game_convert`, `test_x1_gsmem`, `test_x1_texture_twin`, `test_x1_render_pack`, `test_x1_font_hd_shadow`, `test_zr_image_replace_default` e `legal_scan_archive`; este último depende da fixture `release_archive`, então o CTest também executa `package_archive`;
+- existe o input `publish`, cujo padrão é `false`; a job `release` só pode publicar em uma execução manual com `publish=true` e uma `tag` informada;
 - o artefato do Actions é separado de uma GitHub Release.
 
-A compilação usa o preset `release`. Não executar builds, testes ou pacotes de Linux/macOS neste fork. **Nota de validação:** a CI #50739079008 foi executada antes do endurecimento final do workflow; ela validou com sucesso a build Windows e os testes, mas a versão mais restrita do YAML (somente `workflow_dispatch`, matriz Windows fixa e sem gatilho push/tag) ainda não recebeu uma segunda execução manual.
+A compilação usa o preset `release`. Não executar builds, testes ou pacotes de Linux/macOS neste fork. A validação mais recente e os resultados efetivamente executados estão registrados no diário de sessão ao final deste documento.
 
 ---
 
@@ -1037,3 +1039,43 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 4. Continuar excluindo os buffers mutáveis `X1_TEXT_ARRAY_CELL` de OV10 do mapeamento de ponteiros até comprovar tamanho, owner, encoding e regra de escrita. Não inferir estrutura apenas do nome da variável.
 5. Depois do OV10, priorizar os textos de tabelas de dados, scripts/cenas, fontes/glyphs e assets gráficos do Episode I. Episodes II e III vêm depois da consolidação de Episode I. Não desenvolver filtros CRT, shaders, overlays visuais ou RetroAchievements.
 6. Nenhum adaptador executado com `txcodec.py` real, CSV-base local, `zmod diff`, `zmod check` ou teste visual/no jogo foi realizado neste bloco.
+
+
+### 21/12/2026 — OV10 mapeado, upstream conferido e CI Windows confirmada
+
+#### Estado atual do Git e upstream
+- Repositório de trabalho: `mYagoSec/project-zohar-ptbr`; branch: `work/ptbr-compat`.
+- HEAD observado em 21/12/2026 às 22:55 (horário local): `9c97caf57a2af00253adcfbbe08db46a2ca8518a` — `tools: map verified OV10 card-game text addresses`.
+- A comparação de `work/ptbr-compat` com `main` confirmou **143 commits à frente e 0 atrás**. A base/merge-base e `main` continuam em `edad942ec37448c0740d9e282a8aaea24f88583e`. Não houve merge, rebase, force-push, alteração de base ou commit em `main`.
+- A release estável mais recente do upstream continua sendo `0.4.1`, publicada em 20/12/2026. A tag `0.4.1` aponta para `edad942ec37448c0740d9e282a8aaea24f88583e`; o `main` de `OpokXeno/project-zohar` está em `93fcacb9dc84c976522e223a1f2bb8d5d715a753`.
+- Foram conferidos os quatro commits upstream posteriores à tag `0.4.1`: `118717648cd96bbe3a746603e05a8b2e804bf6ad` (#129, texturas de efeitos do Episode II), `ddedf6f330b656f96f5caf5cdf4dbd887dc7961c` (#130, linhas SEF do Episode III), `b8a2e73f658c2104c275ecf19a394ee2f0e72724` (#132, ordem de sombras da fonte HD do Episode I) e `93fcacb9dc84c976522e223a1f2bb8d5d715a753` (#133, padding por célula das fontes do Episode III).
+- Os blobs dos **15 arquivos** alterados por esses quatro commits foram comparados entre `work/ptbr-compat` e o `main` upstream e estavam idênticos. As mudanças relevantes já estavam portadas; não foi necessária nova sincronização. O repositório original permaneceu somente para leitura.
+
+#### OV10 — mapeamento estático do card game
+- Commit de implementação: `9c97caf57a2af00253adcfbbe08db46a2ca8518a`.
+- Foram adicionados 11 mapeamentos exatos de endereços ELF para chaves existentes em `games/x1/text/ov10.en.txt` (416 chaves no total). Os endereços derivados de `config/symbols/ov10.renames.json` foram verificados contra as extensões `.rodata` em `config/objects/ov10.layout.json`, ambas as fontes do repositório público `OpokXeno/xsg-i-decomp`, commit fixado `5c0dc1cc877a11e797464171b2ce85fbcf2f174d`.
+- As 11 chaves são: `card_help_label`, `card_text_line_font_code`, `card_unowned_row_text`, `card_deck_caption`, `card_junk_caption`, `card_play_discard_prompt`, `cgp_discard_two_prompt`, `cgp_discard_one_prompt`, `cgp_block_event_prompt`, `cgp_block_further_prompt` e `cgp_block_select_card_hint`.
+- O bridge `tools/translation/x1_ovl_table_bridge.py` agora aceita `--family ov10`, valida schema, endereços, evidências `.rodata`, limites dos segmentos e presença das chaves na tabela de texto. O adaptador `tools/translation/x1_text_import_adapter.py` encaminha OV10 para `card-game.csv` e preserva a codificação/font face do programa (`font1`).
+- Testes adicionados ao bridge verificam as 11 associações exatas, unicidade, endereço dentro da região `.rodata`, existência das chaves entre as 416 da tabela e o mapeamento sintético das 11 linhas. O teste do adaptador confirma o destino `card-game.csv` e o uso de `font1`.
+- Buffers graváveis e dados de `.data`/`.bss` continuam excluídos. Nenhum mapeamento foi inferido por semelhança textual ou fuzzy matching. As 11 entradas cobrem apenas uma parte da tabela; não representam tradução integral do card game.
+
+#### CI do HEAD atual — resultado confirmado
+- Run: [GitHub Actions #50949064382](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50949064382), evento `push`, HEAD `9c97caf57a2af00253adcfbbe08db46a2ca8518a`. Resultado geral **success**.
+- Job `windows-x86_64`: **success**. Teste do bridge: **40 testes Python passaram**. Teste do adaptador font-aware: **19 testes Python passaram**. O parse sintático do script PowerShell 5.1 passou. Configure, Build e geração do pacote Windows passaram.
+- CTest selecionou nove casos: `package_archive`, `legal_scan_archive`, `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert`, `test_game_convert`, `test_text_forms` e `test_zr_image_replace_default`. **Sete passaram e dois foram skipped** (`test_text_forms` e `test_zr_image_replace_default)); o resumo literal do CTest foi `100% tests passed, 0 tests failed out of 9`, em 14,61 s. Os dois skipped não devem ser contados como aprovados. O teste `test_x1_font_hd_shadow` não aparece entre os nove casos desta execução e, portanto, não é declarado executado aqui.
+- Artefato: `zohar-windows-x86_64.zip`, ID `17502038540`, tamanho `32.964.429` bytes; SHA-256 do ZIP do artefato: `23c20bec7decd2843ed8d8400cdc5c29bf29d0f2aafc98cc35ba8222eb18e89d`. O pacote de distribuição gerado internamente foi `zohar-0.4.1-windows-x86_64.zip`.
+- Job `release`: **skipped**. Nenhuma GitHub Release foi criada ou publicada.
+- A CI anterior do OV11/OV12, #50947258333 (HEAD `ab61ef1`), também terminou em success; os runs #50946035441 e #50946853726 foram cancelados por commits posteriores e não contam como validações.
+
+#### Estado funcional e limites que permanecem
+- OV10 está implementado e validado por testes sintéticos/CI Windows. Ainda não houve execução de `txfam_ovl.py dump` sobre o disco local do usuário, nem validação do relatório OV10 com rows reais.
+- Ainda não foi executado o adaptador com o `txcodec.py` real, CSV-base extraído pelo `zmod extract`, `zmod diff`, `zmod check), geração/instalação de um mod PT-BR real ou teste visual/no jogo da tabela `card-game.csv`.
+- Os mapeamentos MAIN, OV01, OV02, OV10, OV11 e OV12 são infraestrutura para extrair/associar valores do disco local; eles não criam por si só um mod traduzido. A correspondência com os dados reais do usuário e a revisão de cada string continuam necessárias.
+- Nenhuma ISO, patch, dump local, asset de jogo ou outro dado protegido foi recebido ou commitado. Continuar a não solicitar esses arquivos; relatórios com strings extraídas permanecem locais.
+
+#### Próxima tarefa
+1. Avançar com a validação local do bridge no Episode I usando os dados já convertidos do usuário: o `txfam_ovl.py dump` do extractor externo e o bridge `--family ov10` podem gerar um relatório somente na máquina do usuário. Solicitar, quando necessário, apenas contagens, status de linhas não mapeadas/ambíguas e mensagens de erro — não o JSON bruto com as strings.
+2. Em seguida, validar o fluxo completo do adaptador com `txcodec.py` e o CSV-base da mesma build/data set do Zohar; comparar com `zmod diff` e validar com `zmod check` antes de considerar qualquer override utilizável.
+3. Continuar a cobertura de Episode I em ordem baseada em evidência: tabelas do programa, dados, scripts/cenas, fontes/glyphs e imagens/texturas. Não expandir mapeamentos para buffers graváveis sem conhecer tamanho, encoding e regra de escrita; não usar associação aproximada.
+4. Manter Episodes II e III no escopo final, mas só avançar para eles sem comprometer a consolidação do fluxo PT-BR de Episode I. Preservar os quatro commits upstream portados. RecompLauncher continua local; não implementar CRT, shaders, overlays ou integração pública.
+5. Antes de encerrar a próxima etapa relevante, atualizar este handoff com resultados reais de dump, adaptador, diff/check e CI — distinguindo sempre testes sintéticos de validação no jogo.
