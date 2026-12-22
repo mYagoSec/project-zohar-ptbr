@@ -469,3 +469,8 @@ The user completed the diagnostic with retained local exports (`DIAGNOSTIC_EXIT=
 - Selected assets only: 15 PNGs and four indexes; this is not a complete text-bearing texture inventory.
 
 Executable candidate counts after OV02 aliases supersede pre-alias totals: 1,097 encoded and 199 hidden/locked refusals (1,296 mappings represented in aggregate). No flag opt-ins; no ZPK.
+
+
+### Event-item mismatch — stronger code evidence (22 December 2026)
+
+The current converted `main.zpk` contains exactly 9,216 bytes / 72 records in `data/karakama/evtitem.dat`. The user's separate raw zmod extraction confirms this exact length. Independent matching decompilation at `OpokXeno/xsg-i-decomp@5c0dc1cc877a11e797464171b2ce85fbcf2f174d` confirms 255 × 0x80 = 32,640 bytes are allocated and copied into the game, and records 39 item-box references above ID 72. This could cause missing event-item names if the current pack is consumed as-is. Do not pad or synthesize rows. Next compare original ISO entry bytes using tolerant read-only parsing of XENOSAGA.00, then trace conversion only if ISO and main.zpk sizes differ.

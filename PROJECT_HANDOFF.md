@@ -1450,3 +1450,25 @@ The previously reported 1,085 encoded / 197 refused totals were before the new O
 3. After these checks, prioritize the terminal tables and scene volumes with the strongest evidence of already translated content; build an ID-based coverage ledger and avoid duplicating translations.
 
 Never publish the retained folder, report, extracted text strings or raw evtitem file to GitHub.
+
+
+### 22/12/2026 — scene audit and evtitem fixed-size loader investigation
+
+The user audited the retained export:
+- 483 scene files, 9,610 rows; classification by filename: 312 `ST####` field-map files (6,821 rows), 170 `SCE#####` story-event files (2,787 rows), one other file (2 rows).
+- User's script reported 281 scene files with heuristic signals, 202 with zero, one file with every row signaled, and zero duplicate IDs. The manually pasted regex appears altered (its final character class contains ordinary `a/o`), so the per-file signal totals/ranking must be recalculated by extracting the exact `$ptPattern` from `tools/translation/x1_ptbr_diagnostic.ps1`. The reliable earlier diagnostic's total is 2,796 heuristic signals; it is not a coverage percentage.
+- Event-item CSV: 72 unique IDs (1–72), no empty names or descriptions, 36 rows with heuristic Portuguese signs.
+- Isolated `zmod extract --raw` confirmed the file inside `main.zpk` is 9,216 bytes = 72 complete records of 128 bytes; no remainder. This confirms the Zohar pack's event-item file is 72 records, not just a CSV parsing artifact.
+
+New independent source evidence raises the severity of the discrepancy:
+- The matching decompilation `OpokXeno/xsg-i-decomp` at commit `5c0dc1cc877a11e797464171b2ce85fbcf2f174d` defines `EVT_ITEM_COUNT 255`, record size `0x80`, and `EvtItemTbl[255 * 0x80]` in `src/main/create_evt_item_get_task.c`.
+- `src/main/init_uwamono_sys.c` defines `EVT_ITEM_TABLE_SIZE 0x7F80` (32,640 bytes), clears the 255-record destination, reads `data\\karakama\\evtitem.dat`, and copies exactly `EVT_ITEM_TABLE_SIZE` bytes into `EvtItemTbl`.
+- The same decompilation's `documentation/formats/maps-and-field-data.md` says `evtitem.dat` is 32,640 bytes / 255 records and documents 39 item-box rows that reference event-item IDs above 72. If the 72-record file is what the game actually receives, those names are absent and those event-item displays could be blank. This is now a concrete potential gameplay/data integrity problem, not merely a count mismatch.
+- Zohar's `x1_table_forms.cpp` exports as many 0x80-byte records as are present in the file; its 72-row output matches the 9,216-byte pack. Do not pad the file, synthesize the missing 183 rows or edit the table until the original ISO's source entry has been measured.
+- The user's earlier generic ISO TOC parser fails on `XENOSAGA.00` at offset `0x029116` because a filename fails ASCII validation. The TOC file-entry lengths remain encoded in its header, so next try a strictly read-only tolerant scan that ignores only non-ASCII name validation while preserving all record length/offset calculations, then locate `karakama\\evtitem.dat` and read/hash its content through `ChainReader`. If parsing loses structural alignment or cannot find the exact path, stop and report the offset; do not guess.
+- Known local paths: ISO is in section 6; extractor `C:\\Users\\Yago\\Xenosaga1PythonExtractor`; Zohar raw copy `%TEMP%\\x1-evtitem-raw-check-1ee958c146374e0a80173f8019380952\\files\\data\\karakama\\evtitem.dat`; retained scene tree `%TEMP%\\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\\text\\scenes\\`.
+
+Next actions:
+1. Use a tolerant, read-only parser on the original ISO to get the exact `evtitem.dat` size/hash and compare it with the 9,216-byte main.zpk file.
+2. Re-run scene per-file signal counts using the actual regex read from the diagnostic source, and sort by signal count rather than percent alone.
+3. If original ISO has 32,640 bytes but main.zpk has 9,216, inspect the conversion pipeline and fix only the conversion/truncation cause; if the ISO itself has 9,216, investigate the translated disc's data and compare with game code before deciding on a safe repair.
