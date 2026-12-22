@@ -102,6 +102,8 @@ if ($metadata.build -ne 'usa' -or $metadata.boot -ne 'SLUS_204.69' -or
 
 Only after that probe passes may `txfam_ovl.py dump` be run. A passing metadata probe validates the executable source needed by this bridge; it does **not** validate the bigfile TOC or the scene/data chains. If the probe fails, stop and send the metadata/error text rather than trying the bridge.
 
+The user's first local run passed this metadata gate and completed the read-only dump: USA boot `SLUS_204.69`, 3,441,932 bytes, SHA-256 `68ac83ce8deff9b6a1c36fe5d188a6603041379c1518523a705b7328a9ace6df`, 9,924 `.symtab` entries, all five required overlays present, and 8,660 extracted rows (main 4,000; OV01 2,218; OV02 132; OV10 564; OV11 71; OV12 1,675). The original `region` TOC exception therefore did not block this executable-only dump. This is a local test result, not proof of TOC validity or successful text mapping.
+
 ## Running it
 
 Open PowerShell at the repository root and run:
