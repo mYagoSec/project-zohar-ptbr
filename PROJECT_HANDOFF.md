@@ -312,7 +312,7 @@ Já foi identificada uma tradução PT-BR mantida em [dhverso/xenosaga-3-ps2-ptb
 | Compilação FFmpeg Windows | Aprovada na CI #50739079008 |
 | Build completo Windows x86_64 | Aprovado na CI #50739079008 |
 | Testes ARX do Episode I (`test_x1_convert`) | Aprovados |
-| Teste sintético ARX do Episode II (`test_game_convert`) | Aprovado |
+| Teste sintético ARX do Episode II (`test_game_convert`) | Aprovado nessa CI histórica; fora do objetivo ativo do Episode I |
 | Testes XTX/texture twin existentes | Não foram selecionados para execução neste run; continuam pendentes de execução |
 | `package_archive` | Aprovado (executado pela fixture de `legal_scan_archive`) |
 | `legal_scan_archive` | Aprovado |
@@ -320,10 +320,10 @@ Já foi identificada uma tradução PT-BR mantida em [dhverso/xenosaga-3-ps2-ptb
 | Pacote Windows com manifesto RecompLauncher | Gerado e inspecionado; ZIP íntegro, 91 entradas |
 | Arquitetura PE dos executáveis e DLLs principais | Verificada como AMD64 (x86_64) |
 | GitHub Release pública | Não publicada; job `release` foi ignorado |
-| Execução real no RecompLauncher | Ainda não testada |
-| Conversão da ISO PT-BR de Episode I após o diagnóstico | Pendente de teste pelo usuário |
-| Conversão da tradução de Episode II | Pendente |
-| Instalação/execução do mod PT-BR de Episode III | Pendente |
+| Execução real no RecompLauncher | Não testada; integração opcional e não bloqueia a conclusão do Episode I |
+| Conversão e início da ISO de Episode I | Confirmados pelo usuário em 21/12/2026; conversão/render 100%, jogo inicia e mostra parte da tradução; cobertura ainda incompleta |
+| Conversão da tradução de Episode II | Adiada; fora do escopo ativo |
+| Instalação/execução do mod PT-BR de Episode III | Fora do escopo atual; existe mod `.zpk` identificado, não faz parte desta etapa |
 
 ### Primeira build Windows concluída
 
@@ -338,7 +338,7 @@ Já foi identificada uma tradução PT-BR mantida em [dhverso/xenosaga-3-ps2-ptb
 - O ZIP testado foi baixado e inspecionado no ambiente de trabalho; o pacote interno está em `zohar-0.4.1-windows-x86_64.zip`.
 - Não foi executado em um PC Windows real nem pelo RecompLauncher do usuário. A conversão de uma ISO PT-BR real também não foi testada nesta etapa.
 
-Não há mais nada a fazer para iniciar a CI inicial. Próximo passo: o usuário extrair o pacote Windows, testar a mesma ISO de Episode I que falhava e trazer o relatório ARX completo de `data\\char\\citi\\bar_m.xtx`.
+Registro histórico da CI inicial. O próximo passo descrito aqui foi superado em 21/12/2026 pela conversão completa e inicialização real do Episode I registradas na seção seguinte.
 
 ---
 
@@ -356,11 +356,11 @@ Esta é a ordem ativa. **Não iniciar tarefas específicas de Episode II ou III.
 ### Bloco B — validar o dump e os mapeamentos com a ISO local
 
 1. Reutilizar automaticamente a ISO já registrada na seção 6; não perguntar novamente o caminho.
-2. Usar o extractor externo para gerar x1-rows.json em %TEMP% e os seis relatórios locais do bridge.
-3. Revisar as contagens agregadas de linhas de entrada, correspondidas, mapeadas, não mapeadas, ambíguas e conflitantes.
-4. Corrigir incompatibilidades do bridge com evidência do dump real. Não usar associação aproximada nem enviar ao GitHub os dados extraídos.
-5. Pedir ao usuário somente a tabela de contagens e o texto de erros necessário; nunca pedir rows.json, relatórios JSON ou a ISO.
-
+2. Executar primeiro `python .\\cli.py region --iso $iso` no extractor; enviar a saída textual com build, boot, SHA-256, símbolos e inventário de overlays. Não presumir que o rótulo USA prove que a imagem é retail intacta.
+3. Revisar a saída e confirmar que a imagem é apropriada para os mapas estáticos. Só então executar `python .\\txfam_ovl.py dump --iso $iso --out $env:TEMP\\x1-rows.json`; esse comando continua válido na versão atual.
+4. Gerar os seis relatórios locais do bridge e revisar contagens de linhas de entrada, correspondidas, mapeadas, não mapeadas, ambíguas e conflitantes.
+5. Corrigir incompatibilidades do bridge com evidência do dump real. Não usar associação aproximada nem enviar ao GitHub os dados extraídos.
+6. Pedir ao usuário somente a saída textual do `region`, a tabela de contagens e o texto de erros necessário; nunca pedir `rows.json`, relatórios JSON ou a ISO.
 ### Bloco C — gerar e validar o primeiro mod de textos do Episode I
 
 1. Extrair as tabelas-base com zmod extract usando exatamente a build e o conjunto de dados que serão usados no mod.
@@ -1085,7 +1085,7 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 1. Avançar com a validação local do bridge no Episode I usando a ISO de referência já registrada acima, sem pedir novamente seu caminho. Executar `txfam_ovl.py dump` pelo extractor externo e gerar os relatórios das famílias MAIN, OV01, OV02, OV10, OV11 e OV12 somente na máquina do usuário. Solicitar, quando necessário, apenas contagens, status de linhas não mapeadas/ambíguas/conflitantes e mensagens de erro — nunca o JSON bruto com strings extraídas.
 2. Em seguida, validar o fluxo completo do adaptador com `txcodec.py` e o CSV-base da mesma build/data set do Zohar; comparar com `zmod diff` e validar com `zmod check` antes de considerar qualquer override utilizável.
 3. Continuar a cobertura de Episode I em ordem baseada em evidência: tabelas do programa, dados, scripts/cenas, fontes/glyphs e imagens/texturas. Não expandir mapeamentos para buffers graváveis sem conhecer tamanho, encoding e regra de escrita; não usar associação aproximada.
-4. Manter Episodes II e III no escopo final, mas só avançar para eles sem comprometer a consolidação do fluxo PT-BR de Episode I. Preservar os quatro commits upstream portados. RecompLauncher continua local; não implementar CRT, shaders, overlays ou integração pública.
+4. Plano daquela data: Episodes II e III ainda apareciam no escopo final. **Esse plano foi substituído em 22/12/2026** pelo escopo exclusivo de Episode I descrito no topo deste handoff. Preservar os quatro commits upstream portados; não ampliar suporte X2/X3 nesta fase. RecompLauncher continua local e opcional; não implementar CRT, shaders, overlays ou integração pública.
 5. Antes de encerrar a próxima etapa relevante, atualizar este handoff com resultados reais de dump, adaptador, diff/check e CI — distinguindo sempre testes sintéticos de validação no jogo.
 
 
@@ -1097,7 +1097,7 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Estimativa de progresso global nesta data: **aproximadamente 30%**, como avaliação orientativa por marcos funcionais (não por volume de código). Referência por área: infraestrutura/build/testes compartilhados ~85%; Episode I ~35%; Episode II ~5%; Episode III ~10%; integração local RecompLauncher ~40%. A infraestrutura tem peso menor que a conclusão funcional dos três episódios no percentual geral.
 - Motivo da estimativa: o Episode I já converte e inicia na ISO do usuário e mostra parte da tradução; há mapas e ferramentas para várias famílias de texto, mas os mapeamentos reais ainda não foram validados pelo dump local, o adaptador ainda não gerou um mod PT-BR real e fontes/glyphs, tabelas de dados e imagens/texturas continuam incompletas. Episode II ainda não foi validado ponta a ponta com a tradução; Episode III ainda não teve o mod `.zpk` instalado/testado; o manifesto RecompLauncher não foi testado em uma sessão local real.
 - HEAD da implementação validada continua em `9c97caf57a2af00253adcfbbe08db46a2ca8518a`. Imediatamente antes desta atualização documental, a branch estava no commit `3a02b129b147ea932c4a7aac5135470f67b9d78f`, **153 commits à frente e 0 atrás** de `main`; merge-base `edad942ec37448c0740d9e282a8aaea24f88583e`. Esta atualização acrescenta somente documentação; não altera o código, a base ou a sincronização upstream.
-- Próximo marco concreto: executar o dump da ISO local e gerar os seis relatórios de bridge, revisar somente as contagens de linhas mapeadas/não mapeadas/ambíguas/conflitantes e corrigir os problemas encontrados antes de passar à geração de CSVs e `zmod diff`/`zmod check`.
+- Próximo marco concreto registrado naquela data: executar o dump e gerar os seis relatórios. **Plano histórico superado** pela nova pré-verificação `cli.py region` descrita na entrada de 22/12/2026.
 
 ### 22/12/2026 — escopo reduzido para concluir somente o Episode I
 
@@ -1107,8 +1107,8 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - O trabalho anterior de X2/X3 e a instrumentação ARX compartilhada continuam no histórico da branch; não remover alterações antigas sem motivo, mas não expandir essas áreas nesta fase.
 - A estimativa global anterior de aproximadamente 30% considerava três episódios e tarefas adicionais, portanto **não representa o progresso do objetivo agora definido**. Daqui em diante, qualquer percentual deve se referir exclusivamente aos marcos funcionais do Episode I e ser apresentado como estimativa, nunca como medição exata.
 - Estado do Episode I preservado: a conversão já foi testada em jogo e parte da tradução aparece; o bridge possui famílias MAIN, OV01, OV02, OV10, OV11 e OV12; porém o dump real da ISO local, o adaptador com txcodec.py real, zmod diff, zmod check, o mod PT-BR final e a cobertura de fontes/assets ainda não foram concluídos.
-- A comparação atual da branch confirmou work/ptbr-compat **157 commits à frente e 0 atrás** de main, com merge-base edad942ec37448c0740d9e282a8aaea24f88583e. A cabeça consultada após as três atualizações documentais foi 36f3825722256145e442570b8b1f20dc5d15db4f (`docs: fix Xenosaga I extractor repository URL`). Os três commits recentes alteraram somente documentação; não há status nem execução push de CI associada a eles. O último commit de código continua sendo 9c97caf57a2af00253adcfbbe08db46a2ca8518a, validado no run #50949064382. Não usar commits documentais como prova de build/teste.
+- A comparação atual da branch confirmou work/ptbr-compat **159 commits à frente e 0 atrás** de `main`, com merge-base `edad942ec37448c0740d9e282a8aaea24f88583e`. A cabeça consultada é `84c068788ea2dc0c516270a11b57f5f12daab0be` (`docs: correct extractor workflow and branch checkpoint`). Os dois commits mais recentes desta continuação alteraram somente documentação; não há execução push de CI associada a eles. O último commit de código continua sendo `9c97caf57a2af00253adcfbbe08db46a2ca8518a`, validado no run #50949064382. Não usar commits documentais como prova de build/teste.
 - A release upstream consultada continua sendo Project Zohar **0.4.1**, publicada em 20/12/2026. Não foi identificada uma atualização posterior nesta verificação.
-- Confirmado o repositório canônico do extractor como [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor); o caminho do antigo proprietário `LinuxJessi` redireciona para esse repositório, então usar diretamente o nome canônico. O comando `txfam_ovl.py dump` continua suportado; não houve remoção desse subcomando. O extractor também tem `cli.py region`, que deve ser executado primeiro e revisado antes do bridge para confirmar boot ELF, hash, símbolos e overlays da imagem local. O nome da pasta local Xenosaga1PythonExtractor permanece igual.
-- Próxima tarefa concreta: executar somente `python .\cli.py region --iso $iso` no extractor local e revisar a saída textual (boot, SHA-256, símbolo, overlays e build). Não executar o dump nem os relatórios de bridge até confirmar que a imagem corresponde à base esperada pelos mapas estáticos. Depois disso, o comando `txfam_ovl.py dump` continua sendo a entrada correta. Não solicitar ISO, JSON bruto nem strings extraídas.
+- Confirmado o repositório canônico do extractor como [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). Foi confirmado no código que `txfam_ovl.py dump --iso ... --out ...` continua suportado e gera as linhas de overlay consumidas pelo bridge; o extractor também ganhou o catálogo/editor geral, que é um fluxo distinto. Para `cli.py region` e `txfam_ovl.py dump`, os módulos envolvidos usam apenas biblioteca padrão e não exigem instalar `requirements.txt`. `cli.py region` deve ser executado primeiro e revisado antes do bridge: identifica o boot, imprime SHA-256 do executável, contagem da tabela de símbolos e inventário de overlays, mas o rótulo USA é baseado no nome do boot e não prova por si só que a imagem/overlays sejam retail intactos. O nome da pasta local Xenosaga1PythonExtractor permanece igual.
+- Próxima tarefa concreta: o usuário executar somente `python .\\cli.py region --iso $iso` no extractor local e enviar a saída textual (boot, SHA-256, símbolo, overlays e build). Não executar o dump nem os relatórios de bridge até confirmar que a imagem corresponde à base esperada pelos mapas estáticos. Depois disso, `txfam_ovl.py dump` continua sendo a entrada correta. Não solicitar ISO, JSON bruto nem strings extraídas.
 
