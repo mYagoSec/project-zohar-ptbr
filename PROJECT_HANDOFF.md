@@ -1554,3 +1554,37 @@ Current status and next work:
 2. The high-row item-table question has a static scene-script result: no explicit or dynamic placed box/table-symbol references to indices 467–500 or 546–550 were found. The local `field/item-boxes.csv` aggregate-only cross-check remains pending because that local file is not accessible from GitHub; do not claim it was inspected in this session.
 3. Continue Episode I translation planning from the corrected ST/SCE ranking already recorded above. Keep raw dialogue, local CSV exports, extracted map data, ISO and ZPK off GitHub.
 4. Do not pad `evtitem.dat`, invent missing records, modify the conversion pipeline based on the 39 rows, or create/install a ZPK without new evidence. No ZPK was created or installed in this block.
+
+
+### 22/12/2026 — aggregate-only scene ranking and item-table audit added
+
+This block adds a repeatable, local-only audit helper for the next user-side Episode I data pass. It does not add or upload any extracted game data, source dialogue, item names, descriptions, ISO content, or ZPK.
+
+Changes in `work/ptbr-compat`:
+- Added `tools/translation/x1_scene_data_audit.py` (Python standard library only). It receives the exact PT-BR heuristic regex from the existing PowerShell diagnostic, scans local `text/scenes/*.csv`, groups results into ST / SCE / other, and sorts the top 20 scene files by absolute signal count (then signal percentage and filename).
+- The helper reads `tables/field/item-boxes.csv` and reports only zero-based row IDs, event-item IDs above 72, quantities and money. It separately counts high-ID rows that are potentially effective rewards (`money == 0` and `count > 0`), because the game ignores item fields when money is nonzero.
+- It reads `tables/field/event-items.csv` only for row count and maximum numeric ID. It never serializes any event-item name or description.
+- The parser supports the converter's numeric reference output with an optional appended label, such as `73 (display name)`, by keeping only the leading numeric ID. It does not need or print the label.
+- Modified `tools/translation/x1_ptbr_diagnostic.ps1` to invoke the helper with the exact .NET regex, compare the helper's scene file/row/signal totals against the existing PowerShell counters, and fail closed if they differ. The report adds ST/SCE/other totals, top-scene ranking and numeric event-item row references.
+- Updated `docs/x1/translation-diagnostics.md` and added the new synthetic test to the Windows GitHub Actions workflow.
+
+Commits in this block (in branch order):
+- `250d6fca6b49991319fb2f29af43d56f7a058e36` — initial helper / diagnostic integration.
+- `5ce94f211cf577811096b255346abcee2337a79d` — fixed Python translation of the .NET Unicode-letter class. The first CI run failed its Unicode-boundary regression (`4 != 2`); this fix passed the helper test and PowerShell parse check in the next run.
+- `8ac18f77f93ac6d96f716b9ead498a07389420b9` — added a regression for numeric item IDs with appended labels. Its first CI run exposed a double-escaped regular expression and failed the numeric-label case.
+- `873fc520f8bb5dc5d8ed3e424b22368f8185aba1` — corrected the numeric-label regular expression to accept the exported `ID (name)` shape. The current source uses `r"([+-]?\d+)(?:\s+\([\s\S]*\))?"` and the regression covers a synthetic label, while asserting the name is absent from helper output.
+
+CI state at this handoff update:
+- Run [`51118900933`](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51118900933), head `250d6fc`: failed at the first aggregate helper regression because the Python conversion of `\p{L}` mishandled the existing character class. This failure is recorded; it is not counted as a pass.
+- Run [`51119078473`](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51119078473), head `5ce94f2`: later cancelled by a newer push after the aggregate helper's synthetic tests and PowerShell 5.1 syntax check completed successfully. Configure/build/CTest did not finish.
+- Run [`51119322777`](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51119322777), head `8ac18f7`: failed the new numeric-label regression because the helper regex was double-escaped. This was corrected in `873fc52`.
+- Run [`51119439825`](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51119439825), head `873fc52`: at the time of this update, helper tests, X1 bridge tests, X1 adapter tests, and the PowerShell 5.1 syntax check passed; CMake Configure also completed successfully. The Windows Build step was still running. No final workflow conclusion or CTest result is available yet. Do not report this run as successful until it completes.
+- No test was run against the user's local CSVs in this session; those files are not available through the repository. The prior static public-decomp scene-script scan found no literal or dynamic box/item-symbol `itemNo` constructor references to table indices 467–500 or 546–550, but that does not establish all possible runtime access paths.
+
+Current branch comparison when this section was written: `work/ptbr-compat` at `873fc520f8bb5dc5d8ed3e424b22368f8185aba1`, 199 commits ahead and 0 behind `main`; merge base remains `edad942ec37448c0740d9e282a8aaea24f88583e`. No merge, rebase, force-push, base change, public release, upstream write, ZPK creation or ZPK installation was performed.
+
+Next:
+1. Verify the final outcome of run `51119439825` and, if it did not finish, run CI again on the corrected branch head. Record actual build, CTest pass/skip/fail counts and artifact status.
+2. The user can rerun `tools/translation/x1_ptbr_diagnostic.ps1` against the existing converted Episode I data; the new section will print the local top-scene ranking and numeric high event-item rows. The full diagnostic still contains its pre-existing small heuristic text samples, so keep the whole report and extracted CSVs local and share only the new aggregate counts / row IDs / numeric item IDs / counts / money plus error text.
+3. Compare those local row IDs against map-unit `itemNo` references only when supported by actual map/script evidence. Do not assume a row is used merely because it exists in `item-boxes.csv`.
+4. Continue planning scene translation from the ranked ST/SCE set and the documented script-volume import constraints. Do not add source dialogue or user-extracted data to GitHub. No ISO, source strings, CSV export or binary data was changed or committed by this block.
