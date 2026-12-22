@@ -2,7 +2,7 @@
 
 > **Documento principal de continuidade do projeto.** Leia este arquivo inteiro antes de alterar qualquer coisa. Ele registra a finalidade do fork, as regras que não podem ser quebradas, o histórico técnico relevante, o estado real do código, os testes e a próxima ordem de trabalho.
 >
-> Última atualização: **21/12/2026**  
+> Última atualização: **22/12/2026**  
 > Branch documentada: `work/ptbr-compat`  
 > Repositório: [mYagoSec/project-zohar-ptbr](https://github.com/mYagoSec/project-zohar-ptbr)
 
@@ -12,20 +12,29 @@
 
 Este é o fork pessoal do usuário do [Project Zohar](https://github.com/OpokXeno/project-zohar), um port para PC da trilogia **Xenosaga de PlayStation 2**.
 
-O objetivo não é criar outro emulador, reimplementar o Project Zohar do zero ou transformar o projeto em um port genérico. Queremos partir do código original do Project Zohar e torná-lo utilizável com as traduções brasileiras de Xenosaga e com as versões de disco modificadas por essas traduções, mantendo o máximo possível das funcionalidades, correções, desempenho e compatibilidade do projeto upstream.
+O objetivo não é criar outro emulador, reimplementar o Project Zohar do zero ou transformar o projeto em um port genérico. Queremos partir do código original do Project Zohar e concluir uma adaptação funcional da tradução brasileira de **Xenosaga Episode I**, mantendo o máximo possível das funcionalidades, correções, desempenho e compatibilidade do projeto upstream. O histórico da branch contém investigações e testes de outros episódios, mas eles não fazem parte do objetivo ativo desta fase.
 
-### Objetivo final
+### Objetivo atual — concluir exclusivamente o Episode I
 
-Ao concluir o projeto, queremos:
+O único objetivo ativo é entregar uma versão Windows x86_64 do Project Zohar capaz de converter, iniciar e executar **Xenosaga Episode I com a tradução PT-BR PO.B.R.E./TransXeno 2.0.1 integrada**, aproveitando a ISO local do usuário e os recursos oficiais de modificação do Zohar.
 
-1. **Episode I:** conseguir identificar, converter e executar com estabilidade a versão americana de Xenosaga Episode I traduzida para PT-BR, incluindo as imagens de disco modificadas pelos patches brasileiros que estamos investigando.
-2. **Episode II:** fazer a mesma investigação e alcançar compatibilidade confiável com as versões brasileiras do segundo episódio, respeitando as particularidades de seus dois discos e de seu conversor.
-3. **Episode III:** validar e utilizar a tradução brasileira já disponibilizada como mod `.zpk` para Project Zohar, sem aplicar indevidamente patches xdelta ao disco.
-4. **Mods de tradução:** aproveitar o sistema oficial de mods `.zpk` do Zohar sempre que essa for a forma mais segura e correta de instalar a tradução. Não substituir arquivos originais sem necessidade.
-5. **RecompLauncher:** permitir que o usuário adicione e inicie sua própria compilação local do Project Zohar pelo RecompLauncher. É uma integração de uso pessoal; **não queremos publicar este fork no catálogo público do RecompLauncher**.
-6. **Manutenção:** preservar recursos e correções do upstream, manter o projeto compilável e testável e documentar o suficiente para continuar o desenvolvimento em conversas futuras. O pacote final deste fork será direcionado exclusivamente a **Windows 64 bits (x86_64)**; builds e validações de Linux/macOS estão fora do escopo.
+O projeto será considerado concluído quando:
 
-O projeto só estará concluído quando os episódios que fazem parte do escopo tiverem um fluxo de instalação/conversão documentado e testado, os casos de tradução que queremos suportar funcionarem, os testes relevantes passarem e não houver regressões conhecidas introduzidas pelo fork.
+1. A ISO USA do Episode I usada pelo usuário converter sem falhas e produzir os packs principais e de renderização válidos, sem contornar verificações de integridade.
+2. Os textos da tradução PT-BR que pertencem ao executável do PS2 forem mapeados para as tabelas equivalentes do port, codificados com o codec/fontes corretos e instalados como um mod Zohar validado.
+3. Os diálogos, cenas, mensagens, tabelas de dados e demais textos visíveis do Episode I estiverem cobertos, preservando comandos, placeholders, limites de células e caracteres.
+4. As fontes/glyphs e os recursos gráficos que a tradução realmente modifica — incluindo imagens e texturas — forem identificados e integrados quando necessário.
+5. zmod diff e zmod check aprovarem o mod; a conversão e uma sessão real do Episode I forem testadas nos pontos relevantes (início, menus, exploração, diálogos, combate e demais sistemas que usem tabelas traduzidas).
+6. O pacote Windows x86_64 final estiver documentado, reproduzível e sem regressões conhecidas introduzidas pelo fork.
+
+A conclusão é medida **somente pelo Episode I**. Não é necessário concluir a trilogia para fechar esta etapa.
+
+### Trabalho adiado ou fora do escopo
+
+- **Episode II:** adiado. Não ampliar agora o suporte à tradução, conversão ou validação do X2. Retomaremos quando o usuário estiver perto de começar a jogar Episode II.
+- **Episode III:** fora do escopo atual. Já foi identificada uma tradução PT-BR distribuída como mod .zpk para Project Zohar; não vamos recriar nem portar essa tradução. Só voltaremos ao tema se, quando o usuário chegar ao episódio, surgir uma lacuna concreta.
+- **RecompLauncher:** não é um objetivo independente nem requisito para concluir a tradução. Manter somente o que já existe e fazer a integração local mínima caso o usuário realmente precise dela para iniciar a build.
+- Alterações antigas de X2/X3 já presentes na branch são parte do histórico técnico. Não removê-las sem motivo, mas também não criar novas frentes de trabalho para esses episódios nesta fase.
 
 ### O que não queremos
 
@@ -133,7 +142,7 @@ Não era possível distinguir esses cenários pelo relatório antigo.
 
 **Atenção: “implementado/commitado” não significa “validado por execução”.** Os testes abaixo ainda precisam ser executados no CI. Consulte a seção 7.
 
-### 5.1 Diagnóstico ARX — Episode I e Episode II
+### 5.1 Diagnóstico ARX — infraestrutura compartilhada, com prioridade no Episode I
 
 Foi melhorado o diagnóstico nos conversores:
 
@@ -185,7 +194,7 @@ Foram acrescentados ou ajustados testes para:
 - diferença entre o tamanho expandido e o tamanho declarado pelo diretório;
 - diagnóstico distinto entre falha de decodificação e divergência de tamanho.
 
-### 5.4 Teste sintético do conversor do Episode II
+### 5.4 Teste sintético do conversor do Episode II — registro histórico
 
 Arquivos:
 - `tests/test_game_convert.cpp`
@@ -264,7 +273,7 @@ A compilação usa o preset `release`. Não executar builds, testes ou pacotes d
 
 ---
 
-## 6. Traduções brasileiras e como tratá-las
+## 6. Tradução brasileira e como tratá-la — escopo ativo: Episode I
 
 ### Episode I
 
@@ -283,22 +292,13 @@ O erro `bar_m.xtx` surgiu nos dois cenários. O trabalho atual está focado em d
 
 **Não assumir** que toda ISO traduzida, todo Undub ou todo patch usa exatamente a mesma estrutura. Identificar e registrar qual imagem/patch foi testado, sem redistribuir os arquivos do jogo.
 
-### Episode II
+### Episode II — adiado
 
-O escopo inclui investigar o patch brasileiro de Episode II, considerando que ele tem dois discos e que o conversor `games/x2/convert/x2_convert.cpp` tem regras próprias para os grupos comuns e os grupos de história.
+Episode II está **fora do escopo ativo**. Não realizar novas alterações de tradução, conversão ou compatibilidade específicas do X2 agora. O teste sintético e os ajustes do conversor registrados nas seções históricas foram feitos anteriormente e não significam que precisamos concluir esse episódio nesta fase. Retomar a investigação quando o usuário estiver perto de começar a jogar Episode II.
 
-Ainda não foi demonstrado que uma cópia traduzida de Episode II converte e inicia com estabilidade. O teste sintético recém-adicionado valida somente um caso específico do diagnóstico ARX, não a tradução real.
+### Episode III — fora do escopo atual
 
-### Episode III
-
-Foi encontrada a tradução brasileira mantida em:
-- [dhverso/xenosaga-3-ps2-ptbr](https://github.com/dhverso/xenosaga-3-ps2-ptbr)
-
-O histórico de pesquisa deste projeto registrou a release `v1.4.4`, com um pacote específico `XS3_PTBR_v1.4.4_ProjectZohar.zip`, que contém mod `.zpk` para o Project Zohar.
-
-O método descrito pelo autor para o Project Zohar é converter os discos americanos originais pelo próprio Zohar e depois adicionar o mod `xs3-ptbr.zpk` na página Mods. Não aplicar os patches xdelta destinados à imagem de PS2 ao disco que será convertido pelo Zohar.
-
-Antes de usar essa instrução em uma sessão futura, confira se há release mais recente da tradução e valide o procedimento com a versão atual do Zohar.
+Já foi identificada uma tradução PT-BR mantida em [dhverso/xenosaga-3-ps2-ptbr](https://github.com/dhverso/xenosaga-3-ps2-ptbr), com um pacote .zpk específico para Project Zohar no histórico de pesquisa deste projeto. Não recriar, portar nem validar essa tradução durante a fase do Episode I. Quando o usuário estiver perto de jogar Episode III, conferir a versão mais recente do mod e só investigar se surgir um problema concreto.
 
 ---
 
@@ -342,61 +342,59 @@ Não há mais nada a fazer para iniciar a CI inicial. Próximo passo: o usuário
 
 ---
 
-## 8. Próxima ordem de trabalho
+## 8. Próxima ordem de trabalho — concluir o Episode I
 
-Seguir esta ordem. Não pular a validação inicial nem começar uma correção especulativa da ISO.
+Esta é a ordem ativa. **Não iniciar tarefas específicas de Episode II ou III.** Não reabrir o escopo da trilogia sem uma decisão explícita do usuário.
 
-### Bloco A — compilar e validar a infraestrutura criada
+### Bloco A — validar o estado real da infraestrutura
 
-1. Conferir novamente o upstream.
-2. Revisar o diff de `work/ptbr-compat` contra `main` e procurar problemas nos commits recentes.
-3. Acompanhar a execução manual `50739079008` do workflow `ci`, que já foi iniciada para `windows-x86_64`, com `publish=false` e `tag` vazio.
-4. Resolver erros de compilação/teste encontrados.
-5. Confirmar que `test_x1_convert`, `test_game_convert` e `legal_scan_archive` executaram de verdade.
-6. Registrar os resultados no handoff.
+1. Conferir a release, a tag e a branch main do upstream, e comparar com work/ptbr-compat.
+2. Conferir CI/build/testes do último commit de código; não contar execuções de documentação como validação de código.
+3. Preservar os mapeamentos e o adaptador já criados para MAIN, OV01, OV02, OV10, OV11 e OV12.
+4. Tratar todos esses mapeamentos como candidatos estruturais até serem comparados com o dump real da ISO local.
 
-### Bloco B — obter diagnóstico real de Episode I
+### Bloco B — validar o dump e os mapeamentos com a ISO local
 
-1. Gerar a próxima build somente Windows x86_64 e confirmar que a nova instrumentação e os testes sintéticos passam em CI.
-2. Usar a mesma ISO/versão que anteriormente falhou, sem trocar várias variáveis ao mesmo tempo.
-3. Capturar o relatório completo da conversão. Se o arquivo não passar pela verificação de assinatura/flags ARX do jogo, esperar uma nota de fallback para bytes armazenados, não uma falha de conversão.
-4. Confirmar se o `main.zpk` termina e passa em `zconv verify`. Se falhar mais adiante, registrar o caminho, o estágio e a mensagem exata.
-5. Se o main pack passar e o erro ocorrer no render pack, investigar o conteúdo XTX real e comparar o tamanho interno do XTX com o tamanho armazenado; não confundir essa etapa com a descompressão ARX.
-6. Para um payload que passa pela verificação de ARX usada pelo jogo, continuar exigindo cabeçalho completo, stream decodificável e igualdade entre tamanho expandido e tamanho do diretório.
-7. Não remover limites de tamanho, não aceitar códigos ARX inválidos e não contornar erros de parsing XTX. O fallback sem ARX só é permitido quando a verificação original do jogo também o trataria como bytes crus.
-### Bloco C — conversão principal e render pack do Episode I
+1. Reutilizar automaticamente a ISO já registrada na seção 6; não perguntar novamente o caminho.
+2. Usar o extractor externo para gerar x1-rows.json em %TEMP% e os seis relatórios locais do bridge.
+3. Revisar as contagens agregadas de linhas de entrada, correspondidas, mapeadas, não mapeadas, ambíguas e conflitantes.
+4. Corrigir incompatibilidades do bridge com evidência do dump real. Não usar associação aproximada nem enviar ao GitHub os dados extraídos.
+5. Pedir ao usuário somente a tabela de contagens e o texto de erros necessário; nunca pedir rows.json, relatórios JSON ou a ISO.
 
-1. Verificar que o `main.zpk` é criado e passa na verificação.
-2. Se a conversão avançar para o `render.zpk`, inspecionar qualquer erro separado do parser XTX ou de geração dos texture twins.
-3. Testar os arquivos traduzidos que diferem do disco original, especialmente texturas.
-4. Confirmar que o jogo abre, inicia e percorre cenários relevantes sem crashes ou texturas ausentes.
-5. Registrar diferenças entre DUB, UNDUB, patch e eventual imagem pré-traduzida.
+### Bloco C — gerar e validar o primeiro mod de textos do Episode I
 
-### Bloco D — Episode II
+1. Extrair as tabelas-base com zmod extract usando exatamente a build e o conjunto de dados que serão usados no mod.
+2. Executar x1_text_import_adapter.py com o txcodec.py real para as famílias mapeadas.
+3. Revisar todas as recusas, linhas ocultas/bloqueadas, warnings de codec, placeholders, bytes e limites de células.
+4. Rodar zmod diff e zmod check; corrigir qualquer linha rejeitada antes de empacotar.
+5. Gerar um .zpk local de teste e confirmar que só contém overrides pretendidos.
 
-1. Ler o conversor de Episode II e os documentos específicos atualizados.
-2. Testar cada disco e a ordem de conversão prevista pelo Zohar.
-3. Diagnosticar incompatibilidades de ARX ou outros formatos separadamente das correções do Episode I.
-4. Criar fixtures e regressões para qualquer regra necessária.
-5. Validar abertura, troca de discos, carregamento, salvamento e gameplay.
+### Bloco D — fechar as lacunas de texto, cenas e tabelas de dados
 
-### Bloco E — Episode III e RecompLauncher
+1. Comparar os textos do disco traduzido com as tabelas de texto equivalentes do port.
+2. Cobrir os textos de programa ainda não mapeados, outras overlays e os dados binários de Episode I, priorizando o que o jogo realmente exibe.
+3. Cobrir as cenas e scripts sem perder comandos, placeholders, limites de tamanho ou contexto.
+4. Manter uma lista de cobertura por sistema/tabela; não declarar 100% com base em nomes de IDs ou contagens heurísticas.
 
-1. Conferir a versão mais recente da tradução brasileira.
-2. Obter o mod `.zpk` disponibilizado pelo projeto de tradução por meios apropriados.
-3. Converter os discos americanos originais usando Zohar, instalar o mod e testar a tradução em jogo.
-4. Gerar o pacote de build e verificar que `recomplauncher.json` fica ao lado do executável.
-5. Adicionar a build à biblioteca local do RecompLauncher e confirmar inicialização.
-6. Não submeter ao catálogo público.
+### Bloco E — fontes, glyphs, imagens e texturas
 
-### Bloco F — fechar e consolidar
+1. Verificar quais glifos PT-BR não existem nas fontes usadas pelo Episode I e preparar patches compatíveis.
+2. Identificar as imagens/texturas realmente alteradas pela tradução, sem presumir que toda textura precisa ser substituída.
+3. Usar os twins e dumps de runtime do Zohar para localizar recursos gráficos que aparecem apenas em menus, cenas ou combate.
+4. Validar cada asset no renderer e preservar o original quando não houver mudança necessária.
 
-1. Executar os testes relevantes e a matriz de build necessária.
-2. Verificar regressões em recursos originais do Zohar.
-3. Documentar os procedimentos finais de instalação, conversão e atualização.
-4. Atualizar este handoff e quaisquer documentos técnicos que tenham ficado desatualizados.
-5. Apresentar um resumo dos itens concluídos e pendentes ao usuário.
-6. Não fazer merge ou publicar release sem aprovação explícita.
+### Bloco F — teste final do Episode I e pacote Windows
+
+1. Converter novamente a ISO de referência e verificar main.zpk e render.zpk.
+2. Iniciar uma sessão real e verificar diálogos, menus, exploração, combate e todos os sistemas cobertos pelo mod.
+3. Verificar glyphs, fontes, imagens/texturas e eventuais warnings de montagem do mod.
+4. Executar os testes Windows x86_64 relevantes e revisar regressões em recursos originais do Zohar.
+5. Produzir o pacote final Windows e documentar instalação, conversão, instalação do .zpk e atualização.
+6. Só preparar a integração local do RecompLauncher se ela for necessária para a forma como o usuário deseja iniciar o jogo; não publicar nem cadastrar no catálogo.
+
+### Fechamento
+
+Atualizar este handoff com evidências reais de conversão, zmod diff, zmod check, testes Windows e sessão de jogo. O projeto só será marcado como concluído quando os critérios da seção 1 estiverem satisfeitos para **Episode I**. Não fazer merge ou publicar release sem aprovação explícita.
 
 ---
 
@@ -449,7 +447,7 @@ Leia primeiro e por completo o arquivo PROJECT_HANDOFF.md no meu fork mYagoSec/p
 
 https://github.com/mYagoSec/project-zohar-ptbr/blob/work/ptbr-compat/PROJECT_HANDOFF.md
 
-Esse documento explica a finalidade do projeto para nós, os objetivos para os três episódios, o histórico técnico, as regras de branch, as decisões já tomadas, o estado dos testes e a ordem de trabalho. Siga-o como documento principal de continuidade.
+Esse documento explica a finalidade do projeto para nós, o escopo ativo exclusivo do Episode I, o histórico técnico, as regras de branch, as decisões já tomadas, o estado dos testes e a ordem de trabalho. Siga-o como documento principal de continuidade.
 
 Antes de alterar o código:
 1. Confira o estado atual do fork, da branch work/ptbr-compat, dos commits recentes e das diferenças contra main.
@@ -461,8 +459,8 @@ Regras obrigatórias:
 - Trabalhe somente no meu fork mYagoSec/project-zohar-ptbr e na branch work/ptbr-compat.
 - Não altere o repositório original OpokXeno/project-zohar.
 - Não faça merge na main, não publique releases, não faça force-push e não altere a base da branch sem minha aprovação.
-- Nosso objetivo é adaptar o Project Zohar às traduções brasileiras de Xenosaga Episodes I, II e III, manter as funcionalidades originais, garantir conversão/execução estável e permitir que eu inicie minha build local pelo RecompLauncher.
-- A integração RecompLauncher é somente para uso local. Não envie o projeto ao catálogo público.
+- Nosso objetivo ativo é concluir a adaptação PT-BR de Xenosaga Episode I, manter as funcionalidades originais e garantir conversão/execução estável. Episode II fica adiado até eu estar perto de jogá-lo; Episode III fica fora do escopo porque já existe um mod PT-BR para Project Zohar.
+- RecompLauncher é somente uma conveniência local se for necessária; não é requisito independente nem publique o projeto no catálogo público.
 - Trabalhe em blocos grandes e coesos, mas sem sacrificar testes, estabilidade ou revisão. Não faça mudanças especulativas nem remova verificações só para contornar erros.
 - Não inclua nem distribua ISOs ou dados protegidos dos jogos.
 - Use o PROJECT_HANDOFF.md como referência, mas confirme o estado real do código e dos testes antes de confiar em qualquer informação histórica.
@@ -1100,4 +1098,17 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Motivo da estimativa: o Episode I já converte e inicia na ISO do usuário e mostra parte da tradução; há mapas e ferramentas para várias famílias de texto, mas os mapeamentos reais ainda não foram validados pelo dump local, o adaptador ainda não gerou um mod PT-BR real e fontes/glyphs, tabelas de dados e imagens/texturas continuam incompletas. Episode II ainda não foi validado ponta a ponta com a tradução; Episode III ainda não teve o mod `.zpk` instalado/testado; o manifesto RecompLauncher não foi testado em uma sessão local real.
 - HEAD da implementação validada continua em `9c97caf57a2af00253adcfbbe08db46a2ca8518a`. Imediatamente antes desta atualização documental, a branch estava no commit `3a02b129b147ea932c4a7aac5135470f67b9d78f`, **153 commits à frente e 0 atrás** de `main`; merge-base `edad942ec37448c0740d9e282a8aaea24f88583e`. Esta atualização acrescenta somente documentação; não altera o código, a base ou a sincronização upstream.
 - Próximo marco concreto: executar o dump da ISO local e gerar os seis relatórios de bridge, revisar somente as contagens de linhas mapeadas/não mapeadas/ambíguas/conflitantes e corrigir os problemas encontrados antes de passar à geração de CSVs e `zmod diff`/`zmod check`.
+
+### 22/12/2026 — escopo reduzido para concluir somente o Episode I
+
+- O usuário decidiu que não quer esperar pela trilogia inteira. A prioridade única agora é concluir Xenosaga Episode I com a tradução PT-BR integrada e validada.
+- Episode II fica adiado até o usuário estar perto de começar a jogá-lo. Episode III sai do escopo atual: já existe um mod PT-BR .zpk para Project Zohar e não devemos recriar uma solução sem uma lacuna concreta.
+- O RecompLauncher deixa de ser uma frente independente. Só será ajustado o mínimo necessário para iniciar a build local, caso o usuário precise disso.
+- O trabalho anterior de X2/X3 e a instrumentação ARX compartilhada continuam no histórico da branch; não remover alterações antigas sem motivo, mas não expandir essas áreas nesta fase.
+- A estimativa global anterior de aproximadamente 30% considerava três episódios e tarefas adicionais, portanto **não representa o progresso do objetivo agora definido**. Daqui em diante, qualquer percentual deve se referir exclusivamente aos marcos funcionais do Episode I e ser apresentado como estimativa, nunca como medição exata.
+- Estado do Episode I preservado: a conversão já foi testada em jogo e parte da tradução aparece; o bridge possui famílias MAIN, OV01, OV02, OV10, OV11 e OV12; porém o dump real da ISO local, o adaptador com txcodec.py real, zmod diff, zmod check, o mod PT-BR final e a cobertura de fontes/assets ainda não foram concluídos.
+- A comparação atual da branch confirmou work/ptbr-compat **154 commits à frente e 0 atrás** de main, com merge-base edad942ec37448c0740d9e282a8aaea24f88583e. A cabeça consultada foi 98262550d92f5aa20c7a0bb5f2d8c0de774d34e (docs: refresh latest branch checkpoint). O commit é documental; não há status nem execução push de CI associada a ele. Não usá-lo como prova de build/teste.
+- A release upstream consultada continua sendo Project Zohar **0.4.1**, publicada em 20/12/2026. Não foi identificada uma atualização posterior nesta verificação.
+- Corrigido o endereço do extractor do Episode I para o repositório público [LinuxJessi/Xenosaga1PythonExtractor](https://github.com/LinuxJessi/Xenosaga1PythonExtractor); o link antigo JessiGodsibb/... não deve ser usado. O nome da pasta local Xenosaga1PythonExtractor permanece igual.
+- Próxima tarefa concreta: executar o dump e os relatórios locais com a ISO cujo caminho já está registrado, e revisar apenas a tabela de contagens. Não solicitar ISO, JSON bruto nem strings extraídas.
 
