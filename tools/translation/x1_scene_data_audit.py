@@ -36,9 +36,16 @@ def _rows(path: Path, required_columns):
             yield row_number, row
 
 
-def _integer(value, path: Path, row_number: int, field: str) -> int:
+def _integer(value, path: Path, row_number: int, field: str, allow_reference_label: bool = False) -> int:
+    raw = str(value).strip()
+    if allow_reference_label:
+        # named_rows() may render a numeric reference as "73 (display name)". Keep only its ID.
+        match = re.fullmatch(r"([+-]?\\d+)(?:\\s+\\([\\s\\S]*\\))?", raw)
+        if not match:
+            raise ValueError(f"{path}: invalid integer in {field} at CSV row {row_number}")
+        raw = match.group(1)
     try:
-        return int(str(value).strip(), 10)
+        return int(raw, 10)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{path}: invalid integer in {field} at CSV row {row_number}") from exc
 
@@ -102,7 +109,7 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
         item_box_count += 1
         if (row.get("kind") or "").strip().lower() != "event_item":
             continue
-        item_id = _integer(row.get("item"), item_boxes_path, row_number, "item")
+        item_id = _integer(row.get("item"), item_boxes_path, row_number, "item", allow_reference_label=True)
         if item_id <= 72:
             continue
         row_id = _integer(row.get("id"), item_boxes_path, row_number, "id")

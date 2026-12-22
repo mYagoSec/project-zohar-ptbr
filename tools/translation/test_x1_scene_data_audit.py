@@ -37,7 +37,7 @@ class SceneDataAuditTests(unittest.TestCase):
             ])
             write_csv(root / "tables/field/item-boxes.csv",
                       ["id", "kind", "item", "count", "chance", "money"], [
-                (467, "event_item", 73, 1, 0, 0),
+                (467, "event_item", "73 (SYNTHETIC ITEM NAME)", 1, 0, 0),
                 (468, "event_item", 90, 0, 0, 0),
                 (469, "event_item", 100, 5, 0, 200),
                 (470, "item", 99, 1, 0, 0),
@@ -75,6 +75,7 @@ class SceneDataAuditTests(unittest.TestCase):
             serialized = json.dumps(result, ensure_ascii=False)
             self.assertNotIn("PRIVATE SOURCE NAME", serialized)
             self.assertNotIn("PRIVATE SOURCE DESCRIPTION", serialized)
+            self.assertNotIn("SYNTHETIC ITEM NAME", serialized)
             self.assertNotIn("não avance", serialized)
 
     def test_dotnet_letter_boundaries_are_respected(self):
