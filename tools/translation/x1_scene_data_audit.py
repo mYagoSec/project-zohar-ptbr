@@ -40,7 +40,7 @@ def _integer(value, path: Path, row_number: int, field: str, allow_reference_lab
     raw = str(value).strip()
     if allow_reference_label:
         # named_rows() may render a numeric reference as "73 (display name)". Keep only its ID.
-        match = re.fullmatch(r"([+-]?\\d+)(?:\\s+\\([\\s\\S]*\\))?", raw)
+        match = re.fullmatch(r"([+-]?\d+)(?:\s+\([\s\S]*\))?", raw)
         if not match:
             raise ValueError(f"{path}: invalid integer in {field} at CSV row {row_number}")
         raw = match.group(1)
