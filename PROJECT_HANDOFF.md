@@ -271,11 +271,11 @@ A compilação usa o preset `release`. Não executar builds, testes ou pacotes d
 #### ISO local de referência do usuário — não perguntar novamente
 
 - Caminho informado pelo usuário para a ISO americana de Xenosaga Episode I:
-  \`C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso\`
+  `C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso`
 - Reutilizar exatamente esse caminho em comandos PowerShell que precisem ler a ISO, entre aspas ou como uma string atribuída a uma variável. O caminho deve ser usado automaticamente nas próximas sessões; não pedir ao usuário para informá-lo novamente.
 - A ISO permanece na máquina do usuário. Nunca solicitar upload, copiar para o repositório, anexar em relatórios ou incluir em commits/releases.
-- Para verificações locais, confirmar apenas que o caminho existe com \`Test-Path -LiteralPath $iso\`. Se o arquivo não existir mais nesse local, perguntar somente pelo novo caminho.
-- Extractor previsto: [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor), que fornece \`txfam_ovl.py\`, \`txcodec.py\` e os módulos auxiliares. Os relatórios \`rows.json\` e \`*-map.json\` contêm strings extraídas da ISO e devem permanecer locais; pedir ao usuário somente contagens/status e mensagens de erro necessárias.
+- Para verificações locais, confirmar apenas que o caminho existe com `Test-Path -LiteralPath $iso`. Se o arquivo não existir mais nesse local, perguntar somente pelo novo caminho.
+- Extractor previsto: [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor), que fornece `txfam_ovl.py`, `txcodec.py` e os módulos auxiliares. Os relatórios `rows.json` e `*-map.json` contêm strings extraídas da ISO e devem permanecer locais; pedir ao usuário somente contagens/status e mensagens de erro necessárias.
 
 O usuário tem acesso a versões brasileiras de Episode I e também testou um patch xdelta PO.B.R.E./TransXeno aplicado sobre uma imagem americana original.
 
@@ -1089,3 +1089,14 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 3. Continuar a cobertura de Episode I em ordem baseada em evidência: tabelas do programa, dados, scripts/cenas, fontes/glyphs e imagens/texturas. Não expandir mapeamentos para buffers graváveis sem conhecer tamanho, encoding e regra de escrita; não usar associação aproximada.
 4. Manter Episodes II e III no escopo final, mas só avançar para eles sem comprometer a consolidação do fluxo PT-BR de Episode I. Preservar os quatro commits upstream portados. RecompLauncher continua local; não implementar CRT, shaders, overlays ou integração pública.
 5. Antes de encerrar a próxima etapa relevante, atualizar este handoff com resultados reais de dump, adaptador, diff/check e CI — distinguindo sempre testes sintéticos de validação no jogo.
+
+
+### 21/12/2026 — caminho da ISO local registrado e estimativa de progresso
+
+- O usuário informou o caminho fixo da ISO USA de Xenosaga Episode I: `C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso`. Esse caminho está registrado na seção Episode I deste handoff e em `docs/x1/translation-diagnostics.md`. Reutilizar automaticamente; não perguntar novamente enquanto o arquivo existir nesse local.
+- O procedimento local foi documentado com o extractor público `JessiGodsibb/Xenosaga1PythonExtractor` (Python 3.9+), clone opcional do fork `work/ptbr-compat`, geração de `x1-rows.json`, bridge das famílias MAIN/OV01/OV02/OV10/OV11/OV12 e uma tabela PowerShell de contagens agregadas. ISO, `rows.json` e relatórios `*-map.json` permanecem na máquina do usuário; solicitar somente contagens/status/erros.
+- Corrigida uma instrução de importação em `docs/x1/translation-diagnostics.md`: o CSV de saída da família OV10 deve ser `text/card-game.csv`, não `text/title-and-terminal.csv`.
+- Estimativa de progresso global nesta data: **aproximadamente 30%**, como avaliação orientativa por marcos funcionais (não por volume de código). Referência por área: infraestrutura/build/testes compartilhados ~85%; Episode I ~35%; Episode II ~5%; Episode III ~10%; integração local RecompLauncher ~40%. A infraestrutura tem peso menor que a conclusão funcional dos três episódios no percentual geral.
+- Motivo da estimativa: o Episode I já converte e inicia na ISO do usuário e mostra parte da tradução; há mapas e ferramentas para várias famílias de texto, mas os mapeamentos reais ainda não foram validados pelo dump local, o adaptador ainda não gerou um mod PT-BR real e fontes/glyphs, tabelas de dados e imagens/texturas continuam incompletas. Episode II ainda não foi validado ponta a ponta com a tradução; Episode III ainda não teve o mod `.zpk` instalado/testado; o manifesto RecompLauncher não foi testado em uma sessão local real.
+- Próximo marco concreto: executar o dump da ISO local e gerar os seis relatórios de bridge, revisar somente as contagens de linhas mapeadas/não mapeadas/ambíguas/conflitantes e corrigir os problemas encontrados antes de passar à geração de CSVs e `zmod diff`/`zmod check`.
+
