@@ -90,7 +90,17 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    python .\txfam_ovl.py dump --iso "C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso" --out "$env:TEMP\x1-rows.json"
    ```
 
-2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV10 adds 11 exact address/name entries in verified `.rodata` ranges (out of 416 table keys); writable buffers are excluded. OV11 adds 60 gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout, plus nine exact ELF address/name mappings for the remaining poker and coin-exchange text symbols from `mini_g.c`. OV12 adds 36 RgWpnPicEntry name pointers at an eight-word record stride and 41 XrgEventWeaponEntry name pointers at a two-word stride; it also validates 87 exact address/name mappings against the existing OV12 text table. Eighty-six addresses come from recovered ELF symbol names; the last, `rg_robot_spec_unarmed`, is recovered from the exact eight-byte `.data` extent of `ov12/rg_robot_spec` (`0x00a4f5e0..0x00a4f5e8`), matching the source literal `UNARMED` plus NUL. The 41 event-weapon addresses must agree with the pointer-array map; the 36 picture-name labels remain structural-only because they are not recoverable as matching OV12 text keys in the decomp symbol file. The parser keeps empty word slots between pointer records and refuses source-layout drift:
+2. Clone the fork's development branch once (or reuse your existing local checkout), then open PowerShell at its root. The fork contains the bridge and its pinned text tables:
+
+   \`\`\`powershell
+   $fork = Join-Path $env:USERPROFILE 'project-zohar-ptbr'
+   if (-not (Test-Path -LiteralPath (Join-Path $fork 'tools\translation\x1_ovl_table_bridge.py') -PathType Leaf)) {
+       git clone --branch work/ptbr-compat --single-branch https://github.com/mYagoSec/project-zohar-ptbr.git $fork
+   }
+   Set-Location -LiteralPath $fork
+   \`\`\`
+
+   Then make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV10 adds 11 exact address/name entries in verified \`.rodata\` ranges (out of 416 table keys); writable buffers are excluded. OV11 adds 60 gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout, plus nine exact ELF address/name mappings for the remaining poker and coin-exchange text symbols from \`mini_g.c\`. OV12 adds 36 RgWpnPicEntry name pointers at an eight-word record stride and 41 XrgEventWeaponEntry name pointers at a two-word stride; it also validates 87 exact address/name mappings against the existing OV12 text table. Eighty-six addresses come from recovered ELF symbol names; the last, \`rg_robot_spec_unarmed\`, is recovered from the exact eight-byte \`.data\` extent of \`ov12/rg_robot_spec\` (\`0x00a4f5e0..0x00a4f5e8\`), matching the source literal \`UNARMED\` plus NUL. The 41 event-weapon addresses must agree with the pointer-array map; the 36 picture-name labels remain structural-only because they are not recoverable as matching OV12 text keys in the decomp symbol file. The parser keeps empty word slots between pointer records and refuses source-layout drift:
 
    ```powershell
    python .\tools\translation\x1_ovl_table_bridge.py --family main --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-main-map.json"
@@ -99,7 +109,30 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    python .\tools\translation\x1_ovl_table_bridge.py --family ov10 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov10-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov11 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov11-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov12 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov12-map.json"
-   ```
+   \`\`\`
+
+   After all six reports are generated, print only aggregate counts (not the extracted strings) with:
+
+   \`\`\`powershell
+   $families = @('main', 'ov01', 'ov02', 'ov10', 'ov11', 'ov12')
+   $summary = foreach ($family in $families) {
+       $path = Join-Path $env:TEMP "x1-$family-map.json"
+       $report = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+       [pscustomobject]@{
+           Family = $family
+           InputRows = $report.counts.input_rows
+           MatchedRows = $report.counts.matched_rows
+           Mapped = $report.counts.mapped
+           UnmappedOrAmbiguous = $report.counts.unmapped_or_ambiguous
+           Ambiguous = @($report.unmapped | Where-Object status -eq 'ambiguous').Count
+           Conflicts = $report.counts.key_conflicts
+           Ignored = $report.counts.ignored_non_table_rows
+       }
+   }
+   $summary | Format-Table -AutoSize
+   \`\`\`
+
+   Send back only this table and any error text. Do not send \`x1-rows.json\` or the mapping JSON files: they contain source strings extracted from the game disc.
 
 3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, OV10 uses `text/card-game.csv`, the OV11 gallery captions and poker/coin-exchange text use `text/casino.csv`, and the OV12 weapon-name, pause, AGWS selection, and related subset uses `text/agws-game.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
 
