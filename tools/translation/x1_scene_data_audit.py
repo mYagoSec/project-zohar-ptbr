@@ -17,7 +17,7 @@ from pathlib import Path
 def _compile_pattern(dotnet_pattern: str) -> re.Pattern:
     # The diagnostic owns the canonical .NET regex. Translate only its Unicode-letter token
     # to Python's Unicode word-letter equivalent; all other regex syntax is shared here.
-    python_pattern = dotnet_pattern.replace(r"\p{L}", r"[^\W\d_]")
+    python_pattern = dotnet_pattern.replace(r"\p{L}", r"^\W\d_")
     try:
         return re.compile(python_pattern)
     except re.error as exc:
