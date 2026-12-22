@@ -368,3 +368,16 @@ The only OV01 codec refusal was `eth_name_domo_text` (source `ovl:OV01.OVL:a4d5e
 The new six-table mod passed `zmod diff` and `zmod check`: exactly six text tables, **0 errors and 0 conflicts**. Updated family totals are **1,085 encoded keys and 197 hidden/locked refusals**, with no codec warnings accepted and no opt-in flags used. The 197 flagged rows remain excluded pending an individual safety/structure audit. No ZPK was packed or installed.
 
 This validates the current encoded subset of the six mapped program tables only. It does not complete Episode I: scene and system script text (9,615 scene rows across 483 scene tables, plus system), binary data tables, the remaining executable text coverage, font/glyph patches, translated images/textures, and in-game verification remain outstanding.
+
+
+### Meaning of the 197 flagged rows (22 December 2026)
+
+The local adapter report contains 197 flag refusals: 65 rows with `hide` only and 132 with `hide+lock`; no row has `lock` alone. The public extractor implementation was inspected at `JessiGodsibb/Xenosaga1PythonExtractor`, commit `6ca3cfb008745a43b29f96dc8a7a4dceaa21d5e5` (`txfam_ovl.py`):
+
+- `hide` is a classification that keeps non-player-facing rows out of the translation editor. It is not itself the extractor's structural write lock.
+- `lock` is enforced by the extractor's validator: a row with a lock reason cannot be changed through its writer.
+- The fork's bridge adapter deliberately refuses both flags. No flags were changed and `--include-flagged` was not used.
+
+The 65 hide-only rows classify as 18 debug/format strings, 24 Japanese developer-tool labels and 23 fragments marked not word-like. The 132 hide+lock rows classify as 54 file paths/names loaded by the game, 77 internal identifiers and one pointer word that only resembles text. None of these rows was admitted to the PT-BR draft. Therefore the 197 refusals are not 197 missing player-facing translation lines; they are presently classified as developer/internal/fragment data. Keep them excluded.
+
+Next work should move to visible-text coverage and remaining mapping gaps, rather than unlocking these rows in bulk.

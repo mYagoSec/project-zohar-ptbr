@@ -1219,3 +1219,23 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 1. Gerar um resumo agregado por família, valor de `hide`, valor de `lock` e motivo, sem imprimir nem exportar os textos de origem.
 2. Distinguir flags que decorrem de metadados da extração de casos que exigem comprovação de célula/endereço/uso antes de qualquer inclusão. Não usar flags em massa.
 3. Revisar primeiro grupos com correspondência estrutural inequívoca e sem colisões; manter todos os demais excluídos.
+
+
+### 22/12/2026 — interpretação das flags do extrator e auditoria de recusas
+
+O relatório local confirmou 197 recusas com flags, distribuídas em 65 linhas somente `hide` e 132 linhas com `hide+lock`; não há `lock` isolado.
+
+A semântica foi conferida na implementação pública `txfam_ovl.py` do Xenosaga I Python Extractor, commit `6ca3cfb008745a43b29f96dc8a7a4dceaa21d5e5`:
+- `hide` classifica uma linha como não pertencente ao texto normal do jogador e a oculta do editor de tradução; por si só, não é a barreira estrutural que impede uma escrita.
+- `lock` é a barreira de escrita do próprio extrator. A validação do extrator recusa uma alteração quando `row["lock"]` está definido.
+- O nosso adaptador é intencionalmente mais conservador: recusa tanto `hide` quanto `lock`. Não alteramos flags nem ativamos `--include-flagged`.
+
+Composição atual das 65 linhas somente `hide`: 18 debug/format strings, 24 rótulos japoneses de ferramentas do desenvolvedor e 23 fragmentos classificados como não word-like. Por família:
+- MAIN: 5 debug, 9 japonês, 21 não word-like.
+- OV01: 10 debug, 11 japonês.
+- OV10: 1 japonês.
+- OV12: 3 debug, 3 japonês, 2 não word-like.
+
+As 132 linhas com `hide+lock` são: 54 caminhos/nome de arquivo carregado pelo jogo, 77 identificadores internos e um pointer word que apenas parece texto. Nenhuma foi aprovada para tradução. O extrator também possui uma regra de lock para strings cujos bytes são compartilhados/endereço interno; ela não apareceu entre estas 197 linhas.
+
+Conclusão provisória: as 197 recusas não devem ser contabilizadas como 197 linhas de diálogo ou interface PT-BR faltantes. Pelos motivos registrados, elas são classificadas como conteúdo de desenvolvedor, fragmentos ou dados internos. A decisão continua conservadora; nenhuma flag foi removida e nenhuma dessas linhas entrou no draft. Próximo: auditoria de cobertura das chaves visíveis e dos mapeamentos que ainda não foram correlacionados, não desbloqueio em massa.
