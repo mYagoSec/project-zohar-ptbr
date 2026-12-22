@@ -1045,7 +1045,8 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 
 #### Estado atual do Git e upstream
 - Repositório de trabalho: `mYagoSec/project-zohar-ptbr`; branch: `work/ptbr-compat`.
-- HEAD observado em 21/12/2026 às 22:55 (horário local): `9c97caf57a2af00253adcfbbe08db46a2ca8518a` — `tools: map verified OV10 card-game text addresses`.
+- HEAD de código observado em 21/12/2026 às 22:55 (horário local): `9c97caf57a2af00253adcfbbe08db46a2ca8518a` — `tools: map verified OV10 card-game text addresses`.
+- Após registrar este handoff, o HEAD documental da branch passou a ser `cc7f1cba9ad7157dc2801c525e6ec04942ed2a3e` (`docs: record verified OV10 bridge and CI results`); a comparação atualizada passou a **144 commits à frente e 0 atrás** de `main`. 
 - A comparação de `work/ptbr-compat` com `main` confirmou **143 commits à frente e 0 atrás**. A base/merge-base e `main` continuam em `edad942ec37448c0740d9e282a8aaea24f88583e`. Não houve merge, rebase, force-push, alteração de base ou commit em `main`.
 - A release estável mais recente do upstream continua sendo `0.4.1`, publicada em 20/12/2026. A tag `0.4.1` aponta para `edad942ec37448c0740d9e282a8aaea24f88583e`; o `main` de `OpokXeno/project-zohar` está em `93fcacb9dc84c976522e223a1f2bb8d5d715a753`.
 - Foram conferidos os quatro commits upstream posteriores à tag `0.4.1`: `118717648cd96bbe3a746603e05a8b2e804bf6ad` (#129, texturas de efeitos do Episode II), `ddedf6f330b656f96f5caf5cdf4dbd887dc7961c` (#130, linhas SEF do Episode III), `b8a2e73f658c2104c275ecf19a394ee2f0e72724` (#132, ordem de sombras da fonte HD do Episode I) e `93fcacb9dc84c976522e223a1f2bb8d5d715a753` (#133, padding por célula das fontes do Episode III).
@@ -1062,14 +1063,14 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 #### CI do HEAD atual — resultado confirmado
 - Run: [GitHub Actions #50949064382](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50949064382), evento `push`, HEAD `9c97caf57a2af00253adcfbbe08db46a2ca8518a`. Resultado geral **success**.
 - Job `windows-x86_64`: **success**. Teste do bridge: **40 testes Python passaram**. Teste do adaptador font-aware: **19 testes Python passaram**. O parse sintático do script PowerShell 5.1 passou. Configure, Build e geração do pacote Windows passaram.
-- CTest selecionou nove casos: `package_archive`, `legal_scan_archive`, `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert`, `test_game_convert`, `test_text_forms` e `test_zr_image_replace_default`. **Sete passaram e dois foram skipped** (`test_text_forms` e `test_zr_image_replace_default)); o resumo literal do CTest foi `100% tests passed, 0 tests failed out of 9`, em 14,61 s. Os dois skipped não devem ser contados como aprovados. O teste `test_x1_font_hd_shadow` não aparece entre os nove casos desta execução e, portanto, não é declarado executado aqui.
+- CTest selecionou nove casos: `package_archive`, `legal_scan_archive`, `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert`, `test_game_convert`, `test_text_forms` e `test_zr_image_replace_default`. **Sete passaram e dois foram skipped** (`test_text_forms` e `test_zr_image_replace_default`); o resumo literal do CTest foi `100% tests passed, 0 tests failed out of 9`, em 14,61 s. Os dois skipped não devem ser contados como aprovados. O teste `test_x1_font_hd_shadow` não aparece entre os nove casos desta execução e, portanto, não é declarado executado aqui.
 - Artefato: `zohar-windows-x86_64.zip`, ID `17502038540`, tamanho `32.964.429` bytes; SHA-256 do ZIP do artefato: `23c20bec7decd2843ed8d8400cdc5c29bf29d0f2aafc98cc35ba8222eb18e89d`. O pacote de distribuição gerado internamente foi `zohar-0.4.1-windows-x86_64.zip`.
 - Job `release`: **skipped**. Nenhuma GitHub Release foi criada ou publicada.
 - A CI anterior do OV11/OV12, #50947258333 (HEAD `ab61ef1`), também terminou em success; os runs #50946035441 e #50946853726 foram cancelados por commits posteriores e não contam como validações.
 
 #### Estado funcional e limites que permanecem
 - OV10 está implementado e validado por testes sintéticos/CI Windows. Ainda não houve execução de `txfam_ovl.py dump` sobre o disco local do usuário, nem validação do relatório OV10 com rows reais.
-- Ainda não foi executado o adaptador com o `txcodec.py` real, CSV-base extraído pelo `zmod extract`, `zmod diff`, `zmod check), geração/instalação de um mod PT-BR real ou teste visual/no jogo da tabela `card-game.csv`.
+- Ainda não foi executado o adaptador com o `txcodec.py` real, CSV-base extraído pelo `zmod extract`, `zmod diff`, `zmod check`,  geração/instalação de um mod PT-BR real ou teste visual/no jogo da tabela `card-game.csv`.
 - Os mapeamentos MAIN, OV01, OV02, OV10, OV11 e OV12 são infraestrutura para extrair/associar valores do disco local; eles não criam por si só um mod traduzido. A correspondência com os dados reais do usuário e a revisão de cada string continuam necessárias.
 - Nenhuma ISO, patch, dump local, asset de jogo ou outro dado protegido foi recebido ou commitado. Continuar a não solicitar esses arquivos; relatórios com strings extraídas permanecem locais.
 
