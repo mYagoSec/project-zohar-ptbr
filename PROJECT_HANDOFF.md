@@ -1163,3 +1163,18 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - O usuário identificou `zmod.exe` no pacote local `zohar-0.4.1-windows-x86_64`, e exportou os seis CSVs-base com configuração padrão (sem `--data-dir`). As contagens batem exatamente com o diagnóstico anterior: `menus.csv` 685 linhas (72.168 bytes), `battle.csv` 1.254 (145.430), `title-and-terminal.csv` 104 (17.221), `card-game.csv` 416 (86.436), `casino.csv` 69 (16.618), `agws-game.csv` 123 (11.621). Base local: `%TEMP%\x1-zohar-base-babb94a78ded4fa59b5e089b6f9768c2\text\`.
 - A identidade por número de linhas confirma que a mesma distribuição/tabelas do diagnóstico anterior está sendo utilizada. Nenhum CSV traduzido ainda foi gerado; o próximo marco é executar o adaptador local com `txcodec.py` verdadeiro, sem `--include-flagged` nem `--allow-warnings`, para medir codificação efetiva e recusas por IDs/flags/codec. Os CSVs que ele gerar serão somente drafts locais até `zmod diff` e `zmod check`.
 - Nenhuma mudança foi feita no bridge com base apenas na hipótese de separadores. Nenhum dado/JSON/asset/ISO local foi enviado ou alterado.
+
+### 22/12/2026 — adaptador executado com txcodec.py real (sem opt-ins)
+
+- O usuário executou `x1_text_import_adapter.py` com o `txcodec.py` do extractor oficial, CSVs-base recém-extraídos da distribuição Zohar local e relatórios bridge das seis famílias. Não passou `--include-flagged` nem `--allow-warnings`.
+- Resultado real do codec:
+  - MAIN `menus.csv`: 382 mapeamentos, 297 codificados, 85 recusados (`hidden_or_locked`), 0 warnings.
+  - OV01 `battle.csv`: 799 mapeamentos, 761 codificados, 38 recusados (37 `hidden_or_locked`, 1 `codec_warning`), 0 warnings aceitos.
+  - OV02 `title-and-terminal.csv`: 5/5 codificados, nenhuma recusa.
+  - OV10 `card-game.csv`: 2 mapeamentos, 1 codificado, 1 recusado (`hidden_or_locked`).
+  - OV11 `casino.csv`: 8/8 codificados.
+  - OV12 `agws-game.csv`: 86 mapeamentos, 12 codificados, 74 recusados (`hidden_or_locked`).
+- Total: **1.084 chaves únicas codificadas**, 198 recusas, nenhum warning aceito. O 1 warning do OV01 é uma recusa por segurança, não uma falha global do codec. Os CSVs produzidos são cópias completas da base com apenas os textos mapeados substituídos por tags hexadecimais; ainda não foram comparados nem validados pelo Zohar. Pastas locais: draft `%TEMP%\x1-ptbr-mod-draft-8536778a3de3469d8c7ace698492e339\`; relatórios `%TEMP%\x1-adapter-audit-7822f94f43574ee2b000be1f5f040049\`.
+- Nenhuma flag de inclusão foi usada. Não promover as linhas hidden/locked nem aceitar o warning automaticamente. Especialmente no OV12, somente 12 de 86 ficaram no draft com os filtros atuais.
+- Próximo passo: usar `zmod diff --game x1 <draft-root> <mod-folder>` para materializar apenas os rows que realmente diferem do jogo e criar manifest local, depois executar `zmod check --game x1 <mod-folder>`. A referência de comportamento/CLI é `tools/zmod/zmod_tool.cpp` upstream: diff recebe dois caminhos posicionais (árvore editada e pasta mod); check recebe a pasta mod. Só depois de `check` avaliar IDs, placeholders, glyphs, encoding e limites de célula poderemos decidir se o draft pode ser mantido. Ainda não criar ZPK nem instalar.
+- Os oito CSVs? Não: exatamente seis CSVs (menus, battle, title-and-terminal, card-game, casino, agws-game) foram gerados. A base original permanece intacta. Nenhum arquivo local foi enviado ao GitHub.
