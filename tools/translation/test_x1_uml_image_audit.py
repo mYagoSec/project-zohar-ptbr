@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Synthetic regression tests for metadata-only Episode I UML image inspection."""
+from __future__ import annotations
+
+import json
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+from x1_uml_image_audit import audit
+
+
+def jpeg_fixture(width: int = 64, height: int = 32) -> bytes:
+    # SOI + one-component SOF0 + SOS + entropy bytes + EOI.
+    sof = (
+        b"\xff\xc0\x00\x0b\x08"
+        + struct.pack(">HH", height, width)
+        + b"\x01\x01\x11\x00"
+    )
+    sos = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
+    return b"\xff\xd8" + sof + sos + b"\x11\xff\x00\xd9\x22" + b"\xff\xd9"
+
+
+def make_page(path: Path, text: bytes, images: list[tuple[int, int, bytes]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = bytearray(0x60)
+    header[:3] = b"UML"
+    body = bytearray(text + b"\0")
+    offsets: list[tuple[int, int, bytes]] = []
+    for slot, place, jpeg in images:
+        offsets.append((slot, place, jpeg))
+    data = header + body
+    for slot, place, jpeg in offsets:
+        offset = len(data)
+        struct.pack_into("<II", data, 32 + slot * 8, offset, place)
+        data.extend(jpeg)
+    path.write_bytes(data)
+
+
+class UmlImageAuditTests(unittest.TestCase):
+    def test_page_picture_slots_are_indexed_without_reading_page_text(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "files/data/umn/0001.uml"
+            first = jpeg_fixture()
+            make_page(page, b"PRIVATE PAGE TEXT", [
+                (0, 0x1234, first),
+                (3, 0x5678, first),
+            ])
+
+            result = audit(root)
+            self.assertEqual(result["pages_found"], 1)
+            self.assertEqual(result["pages_valid"], 1)
+            self.assertEqual(result["pages_with_pictures"], 1)
+            self.assertEqual(result["picture_slots_referenced"], 2)
+            self.assertEqual(result["picture_references_valid"], 2)
+            self.assertEqual(result["unique_picture_hashes"], 1)
+            self.assertEqual([item["slot"] for item in result["images"]], [0, 3])
+            self.assertEqual(result["images"][0]["place"], 0x1234)
+            self.assertEqual(result["images"][0]["width"], 64)
+            self.assertEqual(result["images"][0]["height"], 32)
+            self.assertEqual(len(result["images"][0]["sha256"]), 64)
+
+            serialized = json.dumps(result)
+            self.assertNotIn("PRIVATE PAGE TEXT", serialized)
+            self.assertNotIn(first.hex(), serialized)
+
+    def test_invalid_offsets_and_non_jpeg_references_are_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "files/data/umn/0002.uml"
+            header = bytearray(0x60)
+            header[:3] = b"UML"
+            struct.pack_into("<II", header, 32, 0x1000, 0)
+            struct.pack_into("<II", header, 40, 0x60, 0)
+            page.parent.mkdir(parents=True, exist_ok=True)
+            page.write_bytes(header + b"\0" + b"not a JPEG")
+
+            result = audit(root)
+            self.assertEqual(result["picture_slots_referenced"], 2)
+            self.assertEqual(result["picture_references_valid"], 0)
+            self.assertEqual(len(result["issues"]), 2)
+            self.assertIn("outside the page", result["issues"][0]["problem"])
+            self.assertIn("SOI marker missing", result["issues"][1]["problem"])
+
+    def test_standalone_title_jpeg_is_hashed_without_serializing_pixels(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            jpeg = jpeg_fixture(128, 64)
+            title = root / "files/data/title.jpg"
+            title.parent.mkdir(parents=True, exist_ok=True)
+            title.write_bytes(jpeg)
+
+            result = audit(root)
+            self.assertEqual(result["standalone_images"][0]["file"], "data/title.jpg")
+            self.assertEqual(result["standalone_images"][0]["width"], 128)
+            self.assertEqual(result["standalone_images"][0]["height"], 64)
+            self.assertEqual(result["standalone_images"][0]["bytes"], len(jpeg))
+            self.assertNotIn(jpeg.hex(), json.dumps(result))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -61,8 +61,20 @@ $patterns = @(
 
     "data/font0.tex",
     "data/font1.tex",
+
+    # Every UI texture family with a registered Episode I twin, including the
+    # dynamic Network Casino sheets and monitor display sheets.
     "data/endou/cfwin.xtx",
-    "data/yajima/title_obj.xtx"
+    "data/endou/menu01.xtx",
+    "data/endou/menu02.xtx",
+    "data/endou/umn/umn00.xtx",
+    "data/yajima/title_obj.xtx",
+    "data/yajima/cf_rader00.xtx",
+    "data/yamamoto/stat/stat.xtx",
+    "data/yamamoto/stat/manu.xtx",
+    "data/yamamoto/stat/cur.xtx",
+    "data/tanaka/*.xtx",
+    "data/texture/fm*.xtx"
 )
 
 $commonArgs = @("--game", "x1")
@@ -79,6 +91,49 @@ try {
         $details = ($extractOutput | ForEach-Object { "$_" }) -join [Environment]::NewLine
         throw ("zmod extract terminou com código $extractExit." + [Environment]::NewLine + $details)
     }
+
+    # The terminal's page pictures are JPEGs embedded in UML files, not texture twins.
+    # Export only those page files and the standalone title JPEG as raw data, to a separate
+    # temporary tree. The companion Python audit records metadata/hashes only, never pixels/text.
+    $pageRawRoot = Join-Path $tempRoot "terminal-page-raw"
+    $rawExtractArgs = @("extract") + $commonArgs + @(
+        $pageRawRoot,
+        "data/umn/*.uml",
+        "data/title.jpg",
+        "--raw",
+        "--quiet"
+    )
+    $rawExtractOutput = @(& $resolvedZmod @rawExtractArgs 2>&1)
+    $rawExtractExit = $LASTEXITCODE
+    if ($rawExtractExit -ne 0) {
+        $details = ($rawExtractOutput | ForEach-Object { "$_" }) -join [Environment]::NewLine
+        throw ("zmod raw page-image extract terminou com código $rawExtractExit." + [Environment]::NewLine + $details)
+    }
+
+    $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+    if ($null -eq $pythonCommand) {
+        throw "Python 3.9+ é necessário para a auditoria estrutural das imagens do terminal."
+    }
+    python -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Python 3.9 ou superior é necessário."
+    }
+
+    $pageImageAuditScript = Join-Path $PSScriptRoot "x1_uml_image_audit.py"
+    $pageImageAuditPath = Join-Path ([IO.Path]::GetTempPath()) (
+        "x1-uml-image-ledger-" + [guid]::NewGuid().ToString("N") + ".json"
+    )
+    $pageImageAuditError = Join-Path $tempRoot "uml-image-audit.stderr.txt"
+    & $pythonCommand.Source $pageImageAuditScript --root $pageRawRoot > $pageImageAuditPath 2> $pageImageAuditError
+    $pageImageAuditExit = $LASTEXITCODE
+    if ($pageImageAuditExit -ne 0 -or -not (Test-Path -LiteralPath $pageImageAuditPath -PathType Leaf)) {
+        $details = ""
+        if (Test-Path -LiteralPath $pageImageAuditError) {
+            $details = Get-Content -LiteralPath $pageImageAuditError -Raw
+        }
+        throw ("Auditoria das imagens UML falhou ({0}). {1}" -f $pageImageAuditExit, $details)
+    }
+    $pageImageAudit = Get-Content -LiteralPath $pageImageAuditPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
     $textRoot = Join-Path $tempRoot "text"
     $tablesRoot = Join-Path $tempRoot "tables"
@@ -215,23 +270,46 @@ try {
     }
 
     $assetSummary = New-Object System.Collections.Generic.List[string]
-    foreach ($asset in @("data/font0.tex", "data/font1.tex", "data/endou/cfwin.xtx", "data/yajima/title_obj.xtx")) {
-        $folder = Join-Path (Join-Path $textureRoot "data") ($asset.Substring(5).Replace("/", [IO.Path]::DirectorySeparatorChar))
-        if (Test-Path -LiteralPath $folder -PathType Container) {
-            $pngs = @(Get-ChildItem -LiteralPath $folder -File -Filter "*.png")
-            $index = Join-Path $folder "index.txt"
-            $indexLines = 0
-            if (Test-Path -LiteralPath $index) {
-                $indexLines = @(Get-Content -LiteralPath $index).Count
-            }
-            $assetSummary.Add(("{0}: {1} imagens, {2} entradas no index" -f $asset, $pngs.Count, $indexLines))
-        } else {
-            $assetSummary.Add(("{0}: sem imagens exportadas (twin ausente, sem path conhecido ou recurso não reconhecido)" -f $asset))
+    $assetDirectories = @()
+    if (Test-Path -LiteralPath $textureRoot) {
+        $assetDirectories = @(Get-ChildItem -LiteralPath $textureRoot -Recurse -Directory |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "index.txt") } |
+            Sort-Object FullName)
+    }
+    foreach ($folder in $assetDirectories) {
+        $relative = $folder.FullName.Substring($textureRoot.Length).TrimStart([IO.Path]::DirectorySeparatorChar)
+        $pngs = @(Get-ChildItem -LiteralPath $folder.FullName -File -Filter "*.png")
+        $index = Join-Path $folder.FullName "index.txt"
+        $indexLines = @(Get-Content -LiteralPath $index).Count
+        $assetSummary.Add(("{0}: {1} imagens, {2} entradas no index" -f $relative, $pngs.Count, $indexLines))
+    }
+
+    $expectedTextureAssets = @(
+        "data/font0.tex", "data/font1.tex",
+        "data/endou/cfwin.xtx", "data/endou/menu01.xtx", "data/endou/menu02.xtx",
+        "data/endou/umn/umn00.xtx",
+        "data/yajima/title_obj.xtx", "data/yajima/cf_rader00.xtx",
+        "data/yamamoto/stat/stat.xtx", "data/yamamoto/stat/manu.xtx", "data/yamamoto/stat/cur.xtx"
+    )
+    $missingAssetFolders = New-Object System.Collections.Generic.List[string]
+    foreach ($asset in $expectedTextureAssets) {
+        $relative = $asset.Substring(5).Replace("/", [IO.Path]::DirectorySeparatorChar)
+        $folder = Join-Path (Join-Path $textureRoot "data") $relative
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
+            $missingAssetFolders.Add($asset)
         }
     }
 
     $infoSummary = New-Object System.Collections.Generic.List[string]
-    foreach ($gamePath in @("data/font0.tex", "data/font1.tex", "text/main.en.txt", "text/ov01.en.txt")) {
+    $infoPaths = @(
+        "data/font0.tex", "data/font1.tex",
+        "data/endou/cfwin.xtx", "data/endou/menu01.xtx", "data/endou/menu02.xtx",
+        "data/endou/umn/umn00.xtx",
+        "data/yajima/title_obj.xtx", "data/yajima/cf_rader00.xtx",
+        "data/yamamoto/stat/stat.xtx", "data/yamamoto/stat/manu.xtx", "data/yamamoto/stat/cur.xtx",
+        "text/main.en.txt", "text/ov01.en.txt", "data/title.jpg"
+    )
+    foreach ($gamePath in $infoPaths) {
         $infoArgs = @("info") + $commonArgs + @($gamePath)
         $info = @(& $resolvedZmod @infoArgs 2>&1)
         $code = $LASTEXITCODE
@@ -259,8 +337,8 @@ try {
     $report.Add("Ferramenta: $resolvedZmod")
     $report.Add("")
     $report.Add("ESCOPO")
-    $report.Add("Exportados: tabelas de texto, tabelas de dados, fontes e algumas imagens centrais.")
-    $report.Add("Não foram exportados arquivos brutos do jogo, ISO, executáveis ou conteúdo completo de texturas.")
+    $report.Add("Exportados: tabelas de texto/dados, fontes, famílias completas de texturas de interface com twin e metadados das imagens JPEG do terminal.")
+    $report.Add("Os únicos arquivos brutos exportados nesta auditoria são páginas UML do terminal e data/title.jpg; ISO e executáveis não são copiados.")
     $report.Add("")
     $report.Add("TEXTOS")
     $report.Add(("Arquivos CSV: {0} | linhas totais: {1}" -f $textFiles.Count, $textRowCount))
@@ -297,9 +375,22 @@ try {
         foreach ($line in $dataSamples) { $report.Add("  " + $line) }
     }
     $report.Add("")
-    $report.Add("FONTES E IMAGENS-TWIN EXPORTADAS")
-    $report.Add(("Total selecionado: {0} PNGs e {1} index.txt" -f $textureFiles.Count, $indexFiles.Count))
+    $report.Add("FONTES E IMAGENS-TWIN DA INTERFACE")
+    $report.Add(("Total: {0} PNGs, {1} index.txt e {2} conjuntos exportados" -f $textureFiles.Count, $indexFiles.Count, $assetDirectories.Count))
     foreach ($line in $assetSummary) { $report.Add("  " + $line) }
+    if ($missingAssetFolders.Count -gt 0) {
+        $report.Add("Conjuntos esperados sem pasta de imagens:")
+        foreach ($asset in $missingAssetFolders) { $report.Add("  " + $asset) }
+    }
+    $report.Add("")
+    $report.Add("IMAGENS JPEG INCORPORADAS NAS PÁGINAS DO TERMINAL")
+    $report.Add(("Páginas UML encontradas: {0}; válidas: {1}; com imagens: {2}" -f $pageImageAudit.pages_found, $pageImageAudit.pages_valid, $pageImageAudit.pages_with_pictures))
+    $report.Add(("Slots referenciados: {0}; imagens válidas: {1}; hashes únicos: {2}; bytes de imagens referenciadas: {3}" -f $pageImageAudit.picture_slots_referenced, $pageImageAudit.picture_references_valid, $pageImageAudit.unique_picture_hashes, $pageImageAudit.referenced_picture_bytes))
+    $report.Add(("JPEGs avulsos: {0}; problemas estruturais: {1}" -f $pageImageAudit.standalone_images.Count, $pageImageAudit.issues.Count))
+    $report.Add("Ledger seguro (só caminhos/slots/dimensões/tamanhos/SHA-256, sem texto ou pixels): $pageImageAuditPath")
+    foreach ($issue in @($pageImageAudit.issues | Select-Object -First 20)) {
+        $report.Add(("  {0} slot {1}: {2}" -f $issue.file, $issue.slot, $issue.problem))
+    }
     $report.Add("")
     $report.Add("PRESENÇA DOS ARQUIVOS NO PACOTE / MAPA DE RECURSOS")
     foreach ($line in $infoSummary) { $report.Add("  " + $line) }
@@ -313,7 +404,9 @@ try {
     $report.Add("")
     $report.Add("OBSERVAÇÃO")
     $report.Add("Os sinais de português são heurísticos e servem para localizar conteúdo candidato; não medem percentual de tradução.")
-    $report.Add("A ausência de uma imagem exportada não prova, por si só, que ela não exista no jogo: pode não ter twin reconhecido ou exigir observação em tempo de execução.")
+    $report.Add("As texturas exportadas cobrem as famílias de interface reconhecidas pelo hook de Episode I (menus, terminal, radar, batalha, casino, monitor e fontes), não todas as texturas do mundo.")
+    $report.Add("As páginas UML também foram examinadas pelos offsets reais dos 8 slots de JPEG; o ledger contém metadados e hashes, nunca as imagens ou textos.")
+    $report.Add("A ausência de uma imagem-twin não prova que ela não exista no jogo: pode ser um JPEG/raw asset, estar dentro de outro container ou exigir observação em tempo de execução.")
 
     $fullReport = $report -join [Environment]::NewLine
     $reportDirectory = Split-Path -Parent $ReportPath
@@ -324,8 +417,11 @@ try {
     Write-Output $fullReport
     Write-Host ""
     Write-Host "Relatório salvo em: $ReportPath"
+    Write-Host "Ledger de imagens UML (metadados apenas): $pageImageAuditPath"
     if ($KeepExtractedFiles) {
         Write-Host "Arquivos exportados mantidos em: $tempRoot"
+    } else {
+        Write-Host "O ledger JSON permanece em %TEMP% mesmo quando os arquivos extraídos são removidos."
     }
 } finally {
     if (-not $KeepExtractedFiles -and (Test-Path -LiteralPath $tempRoot)) {

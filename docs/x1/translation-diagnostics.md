@@ -132,6 +132,16 @@ The diagnostic also calls `tools/translation/x1_scene_data_audit.py` with Python
 
 The extraction does not use --raw and does not copy raw game files. Selected CSV and PNG files are created in a temporary folder and removed when the script finishes, unless -KeepExtractedFiles is specified.
 
+## Visual translation inventory
+
+The PowerShell diagnostic also exports the UI texture families that Episode I's converter knows how to draw through twins: the field windows and menus, terminal sheet, title objects and radar, battle status/menu/cursor, Network Casino sheets and the monitor sheets, plus the two font files. This is a targeted UI audit, not an export of every world texture.
+
+Terminal page backgrounds are a separate format: the eight JPEG references are embedded inside each `.uml` page and do not appear as ordinary texture-twin files. The diagnostic therefore runs a second `zmod extract --raw` restricted to `data/umn/*.uml` and `data/title.jpg`, then calls `tools/translation/x1_uml_image_audit.py`. The helper validates the UML header and image offsets and reads the JPEG dimensions and byte length. It writes a local JSON ledger containing only relative paths, slot/place IDs, offsets, dimensions, sizes and SHA-256 hashes. It never writes or prints image pixels or page text. The ledger is written outside the temporary extraction folder and remains available even when the diagnostic removes its temporary files.
+
+Upload only the file named `x1-uml-image-ledger-*.json` when sharing this part of the audit. Do not upload the extracted `files/` directory or the report's local text examples. The page-image ledger lets us identify image duplicates and compare the visual resources without sharing the protected game content.
+
+This does not by itself prove that a particular image is localized, nor that every runtime image has been enumerated. The in-game texture dump option remains necessary for content drawn from other containers or generated at runtime.
+
 ## How to interpret it
 
 The report counts rows/records and looks for a number of common Portuguese terms and accented characters. This is intentionally heuristic: it will miss Portuguese sentences without those signals, may classify isolated names/words incorrectly, and does not calculate a reliable translation percentage.
