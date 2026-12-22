@@ -231,13 +231,37 @@ class EthNameTableTests(unittest.TestCase):
             self.ov12_address_data["schema"],
             "zohar-x1-ov12-elf-text-address-map-v1",
         )
-        self.assertEqual(len(self.ov12_address_map), 86)
-        self.assertEqual(len(set(self.ov12_address_map.values())), 86)
+        self.assertEqual(len(self.ov12_address_map), 87)
+        self.assertEqual(len(set(self.ov12_address_map.values())), 87)
         self.assertTrue(set(self.ov12_address_map.values()).issubset(self.ov12_valid_keys))
         self.assertEqual(self.ov12_address_map["00a51650"], "main_pause_text")
         self.assertEqual(self.ov12_address_map["00a56808"], "agws_select_cannot_equip_for_battle_text")
         self.assertEqual(self.ov12_address_map["00a586d0"], "announce_damage_format")
-        self.assertNotIn("rg_robot_spec_unarmed", self.ov12_address_map.values())
+        self.assertEqual(self.ov12_address_map["00a4f5e0"], "rg_robot_spec_unarmed")
+        layout_source = self.ov12_address_data["additional_address_sources"][0]
+        self.assertEqual(layout_source["path"], "config/objects/ov12.layout.json")
+        self.assertEqual(layout_source["owner"], "ov12/rg_robot_spec")
+        self.assertEqual(layout_source["section"], ".data")
+        self.assertEqual(layout_source["section_bytes"], 8)
+
+    def test_ov12_robot_spec_unarmed_maps_from_its_exact_eight_byte_data_extent(self):
+        row = {
+            "id": "ovl:OV12.OVL:00a4f5e0",
+            "grp": "OV12 rg_robot_spec",
+            "ord": 0,
+            "ctx": "rg_robot_spec",
+            "src": "UNARMED PT",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.ov12_valid_keys, self.ov12_pointer_tables,
+            group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+            address_map=self.ov12_address_map,
+        )
+        self.assertEqual(report["counts"]["mapped"], 1)
+        self.assertEqual(report["counts"]["address_map_rows"], 1)
+        self.assertEqual(report["mappings"][0]["zohar_key"], "rg_robot_spec_unarmed")
+        self.assertEqual(report["mappings"][0]["mapping_method"], "elf-address")
 
     def test_ov12_recovered_address_and_pointer_index_agree(self):
         row = {

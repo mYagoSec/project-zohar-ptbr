@@ -4,12 +4,12 @@
     "repository": "OpokXeno/xsg-i-decomp",
     "path": "config/symbols/ov12.renames.json",
     "commit": "5c0dc1cc877a11e797464171b2ce85fbcf2f174d",
-    "method": "Recovered D_<8-hex> address -> recovered C symbol name -> exact tools/port/text_pass.py snake() normalization -> existing games/x1/text/ov12.en.txt key. No text similarity or fuzzy matching."
+    "method": "Recovered D_<8-hex> address -> recovered C symbol name -> exact tools/port/text_pass.py snake() normalization -> existing games/x1/text/ov12.en.txt key. No text similarity or fuzzy matching. A separate final entry is recovered from the pinned per-translation-unit .data extent for rg_robot_spec; see additional_address_sources."
   },
   "counts": {
     "source_renames": 1368,
-    "addresses": 86,
-    "distinct_keys": 86,
+    "addresses": 87,
+    "distinct_keys": 87,
     "keys_with_multiple_addresses": 0
   },
   "addresses": {
@@ -98,6 +98,22 @@
     "00a59470": "event_weapon_lg10ag_name",
     "00a59478": "event_weapon_hg45vx_name",
     "00a59480": "event_weapon_lg24vx_name",
-    "00a59488": "event_weapon_swd21ag_name"
-  }
+    "00a59488": "event_weapon_swd21ag_name",
+    "00a4f5e0": "rg_robot_spec_unarmed"
+  },
+  "additional_address_sources": [
+    {
+      "repository": "OpokXeno/xsg-i-decomp",
+      "path": "config/objects/ov12.layout.json",
+      "commit": "5c0dc1cc877a11e797464171b2ce85fbcf2f174d",
+      "address": "00a4f5e0",
+      "owner": "ov12/rg_robot_spec",
+      "section": ".data",
+      "section_start": "0x00a4f5e0",
+      "section_end": "0x00a4f5e8",
+      "section_bytes": 8,
+      "literal": "UNARMED",
+      "method": "The pinned object layout assigns exactly eight .data bytes to ov12/rg_robot_spec (0x00a4f5e0..0x00a4f5e8). Its recovered source has one code string literal, \"UNARMED\", which is seven ASCII bytes plus the terminating NUL. The exact 8-byte extent identifies the literal address without matching by text similarity."
+    }
+  ]
 }
