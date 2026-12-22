@@ -1239,3 +1239,13 @@ Composição atual das 65 linhas somente `hide`: 18 debug/format strings, 24 ró
 As 132 linhas com `hide+lock` são: 54 caminhos/nome de arquivo carregado pelo jogo, 77 identificadores internos e um pointer word que apenas parece texto. Nenhuma foi aprovada para tradução. O extrator também possui uma regra de lock para strings cujos bytes são compartilhados/endereço interno; ela não apareceu entre estas 197 linhas.
 
 Conclusão provisória: as 197 recusas não devem ser contabilizadas como 197 linhas de diálogo ou interface PT-BR faltantes. Pelos motivos registrados, elas são classificadas como conteúdo de desenvolvedor, fragmentos ou dados internos. A decisão continua conservadora; nenhuma flag foi removida e nenhuma dessas linhas entrou no draft. Próximo: auditoria de cobertura das chaves visíveis e dos mapeamentos que ainda não foram correlacionados, não desbloqueio em massa.
+
+
+### 22/12/2026 — aliases explícitos para grupos OV02/OV12 (em validação CI)
+
+A revisão do dump real mostrou:
+- OV02: além dos cinco registros `ListText` já mapeados, há arrays com índices compatíveis com as declarações registradas do fork: `moji00.0` (3 slots presentes em uma tabela de 4), `moji01.1` (3 slots presentes em 4), `mes.7` (2 em 3), `text2.2` (3 em 3) e `text2.4` (3 em 4). Os grupos `msg00.0`, `msg00.1` e `text.3` continuam sem alias porque colidem com múltiplas variáveis/estruturas no código ou têm índices repetidos; não foram mapeados.
+- OV12: `s_aWepPicTbl.0` tem 36 linhas exatamente nos offsets de palavra `0, 8, ..., 280`, correspondentes aos 36 registros de 32 bytes e seus ponteiros registrados. `s_aWepTbl.0` tem 41 linhas nos offsets `0, 2, ..., 80`; além do alias estrutural, seus endereços já tinham mapeamento ELF independente.
+- O bridge passou a aplicar uma allow-list explícita de aliases de pontuação (OV02: `moji00.0`, `moji01.1`, `mes.7`, `text2.2`, `text2.4`; OV12: `s_aWepPicTbl.0`, `s_aWepTbl.0`). Ele mantém o nome bruto do grupo e registra separadamente o proprietário C canônico. Não há normalização genérica de nomes.
+- Foram adicionados testes para os aliases OV02, o stride dos ponteiros da tabela de imagens de armas OV12 e a concordância obrigatória entre índice/ponteiro e endereço ELF no OV12.
+- Antes de usar novos mapeamentos no draft, aguardar CI e regenerar somente os relatórios locais OV02/OV12; depois passar pelo adaptador real e comparar o CSV candidato. Não usar opt-ins de flags ou warnings, não criar/instalar ZPK.

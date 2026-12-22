@@ -71,6 +71,20 @@ OV12_EVENT_WEAPON_COUNT = 41
 OV12_EVENT_WEAPON_RECORD_BYTES = 8
 OV12_EVENT_WEAPON_RECORD_WORDS = 2
 
+# Retail extractor group labels differ from the decompiled C owners only by
+# punctuation. Keep this allow-list explicit; never normalize arbitrary names.
+OV02_OWNER_ALIASES = {
+    "moji00.0": "moji00_0",
+    "moji01.1": "moji01_1",
+    "mes.7": "mes_7",
+    "text2.2": "text2_2",
+    "text2.4": "text2_4",
+}
+OV12_OWNER_ALIASES = {
+    "s_aWepPicTbl.0": "s_aWepPicTbl_0",
+    "s_aWepTbl.0": "s_aWepTbl_0",
+}
+
 ARRAY_DECL = re.compile(r"static\s+EthName\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]\s*=\s*\{")
 POINTER_ARRAY_DECL = re.compile(
     r"static\s+(?:const\s+)?char\s*\*\s*([A-Za-z_]\w*)\s*\[\s*([A-Za-z_]\w*|0[xX][0-9A-Fa-f]+|\d+)?\s*\]\s*=\s*\{"
@@ -639,10 +653,21 @@ def build_report(
     source_id_prefix: str = "ovl:OV01.OVL:",
     family: str = "ov01",
     address_map: Optional[Dict[str, str]] = None,
+    owner_aliases: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     pointer_tables = pointer_tables or {}
     address_map = {str(k).lower(): str(v) for k, v in (address_map or {}).items()}
     all_table_names = set(tables) | set(pointer_tables)
+    owner_aliases = dict(owner_aliases or {})
+    for source_owner, canonical_owner in owner_aliases.items():
+        if not source_owner or canonical_owner not in all_table_names:
+            raise ValueError(
+                f"owner alias {source_owner!r} does not target a registered source table"
+            )
+        if source_owner in all_table_names and source_owner != canonical_owner:
+            raise ValueError(
+                f"owner alias source {source_owner!r} collides with a registered table"
+            )
     mapped: List[Dict[str, Any]] = []
     unmapped: List[Dict[str, Any]] = []
     considered = 0
@@ -651,7 +676,8 @@ def build_report(
         group = row.get("grp")
         if not isinstance(group, str) or not group.startswith(group_prefix):
             continue
-        owner = group[len(group_prefix):].strip()
+        source_owner = group[len(group_prefix):].strip()
+        owner = owner_aliases.get(source_owner, source_owner)
         source_id = row.get("id") if isinstance(row.get("id"), str) else ""
         source_text = row.get("src") if isinstance(row.get("src"), str) else ""
         address = _address_from_row_id(source_id, source_id_prefix)
@@ -664,7 +690,8 @@ def build_report(
             "source_id": source_id,
             "source_address": address,
             "source_text": source_text,
-            "owner_table": owner,
+            "owner_table": source_owner,
+            "canonical_owner_table": owner,
             "hide": row.get("hide"),
             "lock": row.get("lock"),
             "font": row.get("font"),
@@ -677,7 +704,7 @@ def build_report(
 
         context = row.get("ctx")
         context_owner = context.split(";", 1)[0].strip() if isinstance(context, str) else ""
-        if context_owner != owner:
+        if context_owner != source_owner:
             unmapped.append({**base, "status": "unmapped",
                              "reason": "group owner and context owner do not agree"})
             continue
@@ -805,8 +832,8 @@ def build_report(
         "counts": {
             "input_rows": len(rows),
             "matched_rows": considered,
-            "record_table_rows": sum(1 for item in mapped if item["owner_table"] in tables),
-            "pointer_array_rows": sum(1 for item in mapped if item["owner_table"] in pointer_tables),
+            "record_table_rows": sum(1 for item in mapped if item["canonical_owner_table"] in tables),
+            "pointer_array_rows": sum(1 for item in mapped if item["canonical_owner_table"] in pointer_tables),
             "address_map_rows": sum(1 for item in mapped if "elf-address" in item["mapping_method"]),
             "mapped": len(mapped),
             "unmapped_or_ambiguous": len(unmapped),
@@ -819,6 +846,7 @@ def build_report(
             "This is a local correlation report, not an import-ready translation mod.",
             "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
             "Structural pointer/index and recovered ELF-address mappings are checked against each other when both are available.",
+            "Only explicit, checked-in owner aliases are applied; the original executable group name is retained in each mapping.",
             "The recovered MAIN address map is metadata only; it contains addresses and text-table keys, not game text.",
             "The source text is copied only into the generated local report; do not commit that report.",
         ],
@@ -920,6 +948,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             report = build_report(
                 raw_rows, {}, ov02_valid_keys, ov02_pointer_tables,
                 group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+                owner_aliases=OV02_OWNER_ALIASES,
             )
         elif args.family == "ov10":
             ov10_text_table = args.ov10_text_table.read_text(encoding="utf-8-sig")
@@ -1012,7 +1041,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             report = build_report(
                 raw_rows, {}, ov12_valid_keys, ov12_pointer_tables,
                 group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
-                address_map=ov12_address_map,
+                address_map=ov12_address_map, owner_aliases=OV12_OWNER_ALIASES,
             )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

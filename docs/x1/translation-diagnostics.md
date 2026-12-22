@@ -381,3 +381,13 @@ The local adapter report contains 197 flag refusals: 65 rows with `hide` only an
 The 65 hide-only rows classify as 18 debug/format strings, 24 Japanese developer-tool labels and 23 fragments marked not word-like. The 132 hide+lock rows classify as 54 file paths/names loaded by the game, 77 internal identifiers and one pointer word that only resembles text. None of these rows was admitted to the PT-BR draft. Therefore the 197 refusals are not 197 missing player-facing translation lines; they are presently classified as developer/internal/fragment data. Keep them excluded.
 
 Next work should move to visible-text coverage and remaining mapping gaps, rather than unlocking these rows in bulk.
+
+
+### Explicit executable-owner aliases (22 December 2026; CI validation pending)
+
+The real dump showed a small, structurally provable set of punctuation-only owner mismatches:
+- OV02: `moji00.0` → `moji00_0` (3 present slots in a 4-pointer array), `moji01.1` → `moji01_1` (3/4), `mes.7` → `mes_7` (2/3), `text2.2` → `text2_2` (3/3), and `text2.4` → `text2_4` (3/4). These are backed by the fork's explicit X1_TEXT_POINTER_CELL registrations and index ordering.
+- OV12: `s_aWepPicTbl.0` → `s_aWepPicTbl_0` (36 pointers at word offsets 0, 8, …, 280 within 36 32-byte records), and `s_aWepTbl.0` → `s_aWepTbl_0` (41 pointers at word offsets 0, 2, …, 80 within 41 8-byte records). The latter also has an independent recovered ELF address map, which must agree with the structural pointer-index result.
+- `msg00.0`, `msg00.1`, and `text.3` are deliberately not aliased: multiple candidate C variables/structures or duplicate row indexes prevent an unambiguous owner-to-cell association.
+
+The bridge now has an explicit per-family alias allow-list, preserves each raw executable owner in `owner_table`, adds `canonical_owner_table`, and checks ELF-address and pointer-index candidates together. Regression tests cover the new aliases and the OV12 independent-evidence agreement. CI is pending; local reports and adapter imports must be regenerated and reviewed before changing the validated draft.

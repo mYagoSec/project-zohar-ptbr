@@ -167,6 +167,94 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(report["counts"]["mapped"], 4)
         self.assertEqual(report["counts"]["pointer_array_rows"], 4)
 
+    def test_ov02_punctuation_aliases_map_only_registered_pointer_slots(self):
+        rows = []
+        for owner, index, key, address in (
+            ("moji00.0", 2, "top_menu_simulator_title", 0x00A14510),
+            ("moji01.1", 3, "top_menu_plugin_help", 0x00A14520),
+            ("mes.7", 1, "install_unformatted_text", 0x00A14530),
+            ("text2.2", 2, "database_cancel_label", 0x00A14540),
+            ("text2.4", 3, "mail_cancel_label", 0x00A14550),
+        ):
+            rows.append({
+                "id": f"ovl:OV02.OVL:{address:x}",
+                "grp": f"OV02 {owner}",
+                "ord": index * bridge.ORDER_STRIDE + (address & 0xFFFFF),
+                "ctx": owner,
+                "src": "Texto PT-BR",
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov02_valid_keys, self.ov02_pointer_tables,
+            group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+            owner_aliases=bridge.OV02_OWNER_ALIASES,
+        )
+        self.assertEqual(
+            [item["zohar_key"] for item in report["mappings"]],
+            [
+                "top_menu_simulator_title",
+                "top_menu_plugin_help",
+                "install_unformatted_text",
+                "database_cancel_label",
+                "mail_cancel_label",
+            ],
+        )
+        self.assertEqual(report["counts"]["mapped"], 5)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 5)
+        self.assertTrue(all(
+            item["owner_table"] != item["canonical_owner_table"]
+            for item in report["mappings"]
+        ))
+
+    def test_ov12_punctuation_alias_maps_weapon_picture_pointer_stride(self):
+        rows = []
+        for word_index, key, address in (
+            (8, "rg_disp_s_a_wep_pic_tbl_0_lg24vx", 0x00A54AA0),
+            (280, "rg_disp_s_a_wep_pic_tbl_0_lw_vx4", 0x00A54980),
+        ):
+            rows.append({
+                "id": f"ovl:OV12.OVL:{address:x}",
+                "grp": "OV12 s_aWepPicTbl.0",
+                "ord": word_index * bridge.ORDER_STRIDE + (address & 0xFFFFF),
+                "ctx": "s_aWepPicTbl.0",
+                "src": "Weapon picture identifier",
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov12_valid_keys, self.ov12_pointer_tables,
+            group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+            owner_aliases=bridge.OV12_OWNER_ALIASES,
+        )
+        self.assertEqual([item["zohar_key"] for item in report["mappings"]], [
+            "rg_disp_s_a_wep_pic_tbl_0_lg24vx",
+            "rg_disp_s_a_wep_pic_tbl_0_lw_vx4",
+        ])
+        self.assertEqual(report["counts"]["mapped"], 2)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 2)
+        self.assertTrue(all(
+            item["mapping_method"] == "pointer-index"
+            for item in report["mappings"]
+        ))
+
+    def test_ov12_aliased_weapon_table_requires_address_and_pointer_agreement(self):
+        row = {
+            "id": "ovl:OV12.OVL:00a59480",
+            "grp": "OV12 s_aWepTbl.0",
+            "ord": 2 * bridge.ORDER_STRIDE + 0x59480,
+            "ctx": "s_aWepTbl.0",
+            "src": "LG24VX PT",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.ov12_valid_keys, self.ov12_pointer_tables,
+            group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+            address_map=self.ov12_address_map,
+            owner_aliases=bridge.OV12_OWNER_ALIASES,
+        )
+        self.assertEqual(report["counts"]["mapped"], 1)
+        self.assertEqual(report["mappings"][0]["zohar_key"], "event_weapon_lg24vx_name")
+        self.assertEqual(report["mappings"][0]["mapping_method"], "elf-address+pointer-index")
+
     def test_ov12_weapon_pointer_arrays_preserve_the_original_word_stride(self):
         disp = self.ov12_pointer_tables["s_aWepPicTbl_0"]
         event = self.ov12_pointer_tables["s_aWepTbl_0"]
