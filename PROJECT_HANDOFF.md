@@ -1334,3 +1334,16 @@ Resultados reais dos relatórios novos em `%TEMP%\x1-bridge-alias-review-09507bd
 ### Próximo passo imediato
 
 Executar o adaptador `x1_text_import_adapter.py` para os dois relatórios novos, usando base CSVs originais e saída candidata separada. Verificar os 14 registros OV02 novos, os 41 nomes de armas OV12 continuam sujeitos a `hide/lock` e devem ser recusados pelo adaptador quando marcados; nenhum opt-in. Comparar os candidatos com o draft existente, preservando as cinco entradas antigas de `title-and-terminal.csv` e as entradas anteriores de `agws-game.csv`. Não substituir o draft até as diferenças e flags estarem auditadas. Caminhos exatos estão no checkpoint acima e no resultado do usuário.
+
+## CHECKPOINT CORRECTION — user generated the new local bridge reports (22 December 2026)
+
+This section supersedes the earlier pending-report instruction above. The report-generation script has now been run successfully.
+
+- Local bridge backup: `%TEMP%\\x1-ptbr-preserved-backups\\x1-ovl-table-bridge-before-alias-20261222-084901.py`.
+- New report directory: `%TEMP%\\x1-bridge-alias-review-09507bd959b843c4a5f0fa879c97e3f7\\`.
+- OV02 report: 19 mapped, 0 unresolved, 0 conflicts.
+- OV12 report: 86 mapped, 0 unresolved, 0 conflicts; all 41 `s_aWepTbl.0` records use `elf-address+pointer-index`; `s_aWepPicTbl.0` is excluded.
+- No CSV was changed; no ZPK created/installed.
+- Immediate next action: run the real adapter on the new OV02/OV12 reports into separate CSV candidates using original base CSVs and `txcodec.py`, with no `--include-flagged` or `--allow-warnings`. Review hide/lock refusals, warnings, unique keys, and diffs against existing draft before promoting any candidate.
+- The branch comparison at this checkpoint is 185 ahead and 0 behind of fork `main`; `main` and upstream remain untouched.
+- CI run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269) was `in_progress` when last checked; do not claim success until its final conclusion is success.

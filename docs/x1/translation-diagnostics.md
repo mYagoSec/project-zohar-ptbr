@@ -422,3 +422,7 @@ The user ran the local bridge refresh from tested code commit `18ff0215c9126b2da
 - No CSV was changed and no ZPK was packed or installed.
 
 Next: run the real adapter on the regenerated OV02/OV12 reports into separate candidate outputs, no `--include-flagged` or `--allow-warnings`; verify flags, codec warnings, duplicate keys and CSV deltas against the original base and existing draft before promotion.
+
+### Checkpoint correction — bridge reports are now generated (22 December 2026)
+
+This supersedes the earlier note that the report-refresh script was still pending. The user's local script completed successfully: OV02 19 mapped / 0 unresolved / 0 conflicts; OV12 86 mapped / 0 unresolved / 0 conflicts. All 41 `s_aWepTbl.0` rows are checked by `elf-address+pointer-index`; image lookup identifiers remain excluded. No CSV was changed. Next: adapter audit into separate candidates, no opt-ins, then review and compare before draft promotion.
