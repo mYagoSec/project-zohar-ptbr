@@ -14,11 +14,11 @@ C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Ma
 
 Reuse this path in future PowerShell instructions; do not ask the user to provide it again. Check it with `Test-Path -LiteralPath $iso` before running a command. The ISO stays on the user's computer and must never be uploaded or committed. The extractor and bridge outputs contain extracted source strings; keep them under `$env:TEMP` and do not upload or commit them.
 
-The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. For the read-only `cli.py region` preflight and `txfam_ovl.py dump` used here, the involved modules use Python's standard library; do not install the optional/full-app requirements just for these steps. Both commands read the ISO without patching or rewriting it.
+The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). The default-branch source ZIP can be downloaded with `Invoke-WebRequest` and unpacked with `Expand-Archive`; Git is optional. It requires Python 3.9 or newer. For the read-only `cli.py region` preflight and `txfam_ovl.py dump` used here, the involved modules use Python's standard library; do not install the optional/full-app requirements just for these steps. Both commands read the ISO without patching or rewriting it.
 
 ### Prepare and run the local extractor (Windows PowerShell)
 
-If the extractor has not been cloned yet, clone it once. Then check Python and run the read-only preflight. Do not generate the rows report until the preflight output has been reviewed:
+If the extractor folder is missing, the script downloads the official GitHub ZIP and expands it locally; Git is not required. Then it checks Python and runs the read-only preflight. Do not generate the rows report until the preflight output has been reviewed:
 
 ```powershell
 $iso = 'C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso'
@@ -28,9 +28,36 @@ if (-not (Test-Path -LiteralPath $iso -PathType Leaf)) {
     throw "ISO not found: $iso"
 }
 
-if (-not (Test-Path -LiteralPath $extractor)) {
-    git clone https://github.com/JessiGodsibb/Xenosaga1PythonExtractor.git $extractor
-    if ($LASTEXITCODE -ne 0) { throw 'Could not clone the Xenosaga I extractor.' }
+if (-not (Test-Path -LiteralPath $extractor -PathType Container)) {
+    # Git is not required: download the official GitHub source ZIP with PowerShell.
+    $work = Join-Path $env:TEMP ("x1-extractor-" + [guid]::NewGuid().ToString('N'))
+    $zip = Join-Path $work 'extractor.zip'
+    $source = Join-Path $work 'Xenosaga1PythonExtractor-main'
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri 'https://github.com/JessiGodsibb/Xenosaga1PythonExtractor/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
+        Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
+
+        if (-not (Test-Path -LiteralPath (Join-Path $source 'cli.py') -PathType Leaf) -or
+            -not (Test-Path -LiteralPath (Join-Path $source 'txfam_ovl.py') -PathType Leaf)) {
+            throw 'The downloaded ZIP does not contain the expected extractor files.'
+        }
+
+        New-Item -ItemType Directory -Path $extractor -Force | Out-Null
+        Get-ChildItem -LiteralPath $source -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $extractor -Recurse -Force
+        }
+    }
+    catch {
+        throw "Could not download/extract the Xenosaga I extractor: $($_.Exception.Message)"
+    }
+    finally {
+        if (Test-Path -LiteralPath $work) {
+            Remove-Item -LiteralPath $work -Recurse -Force
+        }
+    }
 }
 elseif (-not (Test-Path -LiteralPath (Join-Path $extractor 'txfam_ovl.py') -PathType Leaf)) {
     throw "The folder exists but is not the expected extractor checkout: $extractor"
@@ -38,6 +65,8 @@ elseif (-not (Test-Path -LiteralPath (Join-Path $extractor 'txfam_ovl.py') -Path
 
 python --version
 if ($LASTEXITCODE -ne 0) { throw 'Python was not found.' }
+python -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)"
+if ($LASTEXITCODE -ne 0) { throw 'Python 3.9 or newer is required.' }
 
 # Read-only preflight: identify the disc build and inspect its boot ELF/overlays.
 python (Join-Path $extractor 'cli.py') region --iso $iso
