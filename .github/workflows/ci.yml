@@ -66,6 +66,9 @@ jobs:
       - name: Test X1 font-aware import adapter
         run: python tools/translation/test_x1_text_import_adapter.py
 
+      - name: Test X1 aggregate scene/data audit
+        run: python tools/translation/test_x1_scene_data_audit.py
+
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
         shell: powershell

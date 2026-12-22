@@ -120,6 +120,8 @@ The report can also inspect a texture dump collected during a game session:
 
 The report is saved by default to %TEMP%\zohar-x1-ptbr-diagnostic.txt. To preserve the temporary CSVs exported by zmod, use -KeepExtractedFiles; this is not needed for normal analysis.
 
+The diagnostic also calls `tools/translation/x1_scene_data_audit.py` with Python 3.9+ (standard library only). It receives the exact Portuguese-signal regex from the PowerShell script, cross-checks its scene totals against the PowerShell counters, ranks scene CSVs by absolute signal count, and lists only numeric references from `field/item-boxes.csv` where `kind=event_item` and `item > 72`. The report does not include event-item names or descriptions in this new section.
+
 ## What it collects
 
 - Text tables: scene dialogue volumes, system scripts, menus, battles, title/terminal, minigames and sound driver.
@@ -139,6 +141,8 @@ The report counts rows/records and looks for a number of common Portuguese terms
 The presence of a font file or twin only means Zohar knows it and could export its pictures. It does not guarantee every screen uses that font or that every image changed by the translation is mapped. An image shown only after opening a menu, entering a battle or watching a scene may require a runtime dump. Images decoded directly by the game without going through the twin system need a separate investigation.
 
 This report is an initial triage that does not require uploading an ISO, patch, executable or game asset. It does not inspect the original PS2 executable's embedded interface strings and does not inspect image pixels; the texture section reports only available twin exports and counts. Follow-up investigation can use the counts, resource names and small text examples it prints.
+
+The added scene ranking sorts by the number of rows that match the heuristic, not by a translation-coverage percentage. A file with more rows can rank higher simply because it contains more text. The item-box audit reports zero-based row IDs from `field/item-boxes.csv`, the actual event-item ID in the `item` column, `count`, and `money`. The game ignores the item fields when `money` is nonzero; rows with `money=0` and `count>0` are counted separately as effective high-ID rewards. These row IDs are table indexes, not proof that a box is placed in a map. Compare them with independently verified map-unit `itemNo` references before drawing a reachability conclusion.
 
 
 ## Importing the executable's translated strings

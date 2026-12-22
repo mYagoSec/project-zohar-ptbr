@@ -179,6 +179,34 @@ try {
         $dataSummary.Add(("{0}: {1} registros; {2} com sinais de PT-BR" -f $relative, $rows.Count, $signals))
     }
 
+    # A second, testable pass emits only scene counts/rankings and numeric item-table references.
+    # It receives the exact .NET regex above and converts its Unicode-category token internally.
+    $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
+    if ($null -eq $pythonCommand) {
+        throw "Python 3.9+ is required for the aggregate scene/data audit helper."
+    }
+    $auditScript = Join-Path $PSScriptRoot "x1_scene_data_audit.py"
+    $auditJsonPath = Join-Path $tempRoot "aggregate-scene-data-audit.json"
+    $auditErrorPath = Join-Path $tempRoot "aggregate-scene-data-audit.stderr.txt"
+    & $pythonCommand.Source $auditScript --root $tempRoot --pattern $ptPattern.ToString() > $auditJsonPath 2> $auditErrorPath
+    $auditExit = $LASTEXITCODE
+    if ($auditExit -ne 0) {
+        $auditDetails = ""
+        if (Test-Path -LiteralPath $auditErrorPath) {
+            $auditDetails = Get-Content -LiteralPath $auditErrorPath -Raw
+        }
+        throw ("Aggregate scene/data audit failed with code {0}. {1}" -f $auditExit, $auditDetails)
+    }
+    if (-not (Test-Path -LiteralPath $auditJsonPath -PathType Leaf)) {
+        throw "Aggregate scene/data audit did not create its JSON report."
+    }
+    $sceneDataAudit = Get-Content -LiteralPath $auditJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([int]$sceneDataAudit.scene.files -ne $sceneFiles -or
+        [int]$sceneDataAudit.scene.rows -ne $sceneRows -or
+        [int]$sceneDataAudit.scene.signals -ne $sceneSignalRows) {
+        throw "Scene audit counters disagree with the PowerShell diagnostic. Do not trust the ranking until this is resolved."
+    }
+
     $textureFiles = @()
     $indexFiles = @()
     if (Test-Path -LiteralPath $textureRoot) {
@@ -237,6 +265,14 @@ try {
     $report.Add("TEXTOS")
     $report.Add(("Arquivos CSV: {0} | linhas totais: {1}" -f $textFiles.Count, $textRowCount))
     $report.Add(("Diálogos/cenas: {0} arquivos / {1} linhas / {2} sinais PT-BR; tabelas do programa: {3} linhas / {4} sinais PT-BR" -f $sceneFiles, $sceneRows, $sceneSignalRows, $programRows, $programSignalRows))
+    $report.Add("Ranking de cenas (heurístico, por quantidade absoluta de sinais; não é percentual de tradução):")
+    foreach ($family in @("ST", "SCE", "other")) {
+        $group = $sceneDataAudit.scene.by_kind.$family
+        $report.Add(("  {0}: {1} arquivos / {2} linhas / {3} sinais" -f $family, $group.files, $group.rows, $group.signals))
+    }
+    foreach ($scene in $sceneDataAudit.scene.top_files) {
+        $report.Add(("  {0}: {1}/{2} ({3}%)" -f $scene.file, $scene.signals, $scene.rows, $scene.percent))
+    }
     foreach ($line in $textSummary) { $report.Add("  " + $line) }
     if ($sceneSamples.Count -gt 0) {
         $report.Add("Exemplos das cenas:")
@@ -250,6 +286,12 @@ try {
     $report.Add("TABELAS DE DADOS")
     $report.Add(("Arquivos CSV: {0} | registros: {1} | registros com sinais heurísticos de português: {2}" -f $tableFiles.Count, $dataRowCount, $dataSignalRows))
     foreach ($line in $dataSummary) { $report.Add("  " + $line) }
+    $report.Add("Auditoria numérica de caixas/event-items (sem nomes ou descrições):")
+    $report.Add(("  field/item-boxes.csv: {0} registros; {1} linhas event_item com ID acima de 72; {2} recompensas efetivas (money=0 e count>0)" -f $sceneDataAudit.item_boxes.rows, $sceneDataAudit.item_boxes.high_event_item_rows.Count, $sceneDataAudit.item_boxes.effective_high_event_item_rows))
+    foreach ($item in $sceneDataAudit.item_boxes.high_event_item_rows) {
+        $report.Add(("  linha {0}: event item {1}, count {2}, money {3}" -f $item.id, $item.item, $item.count, $item.money))
+    }
+    $report.Add(("  field/event-items.csv: {0} registros; maior ID {1}; esperado no inventário: 255" -f $sceneDataAudit.event_items.rows, $sceneDataAudit.event_items.max_id))
     if ($dataSamples.Count -gt 0) {
         $report.Add("Exemplos encontrados:")
         foreach ($line in $dataSamples) { $report.Add("  " + $line) }
