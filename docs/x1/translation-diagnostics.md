@@ -338,3 +338,9 @@ Static-address presence: MAIN 384/547, OV10 2/11, OV11 8/9, OV12 86/87. An absen
 Using the same default Zohar data root as the earlier diagnostic, `zmod extract --game x1 --quiet ... text/**` successfully generated the clean base CSVs: menus 685 rows, battle 1,254, title-and-terminal 104, card-game 416, casino 69, agws-game 123. These counts match the earlier diagnostic snapshot. Base output is local under `%TEMP%\x1-zohar-base-babb94a78ded4fa59b5e089b6f9768c2\text\`.
 
 Next, run the real `txcodec.py` adapter on all six reports without opt-in flags. The output CSVs remain draft/local until `zmod diff` and `zmod check` pass.
+
+### Real txcodec adapter results (22 December 2026)
+
+The six local adapter runs used the extractor's actual `txcodec.py`, the clean CSV bases exported by the user's installed Zohar 0.4.1 package, and default-safe flags (no `--include-flagged`, no `--allow-warnings`). Results: MAIN 297/382 encoded (85 hidden/locked refused); OV01 761/799 encoded (37 hidden/locked plus one codec-warning refusal); OV02 5/5; OV10 1/2 (one hidden/locked refused); OV11 8/8; OV12 12/86 (74 hidden/locked refused). Total 1,084 unique keys were encoded and 198 rows refused; no warnings were accepted. These are generated local draft CSVs, not yet accepted by Zohar. Do not promote flagged or warning rows automatically.
+
+Next validate the generated edited tree with `zmod diff --game x1 <draft-root> <mod-folder>`, then `zmod check --game x1 <mod-folder>`. Do not pack or install until check has no unresolved errors and the rows/placeholder/cell-size output has been reviewed.
