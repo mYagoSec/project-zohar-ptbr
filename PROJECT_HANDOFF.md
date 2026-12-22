@@ -981,3 +981,58 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 4. Continuar com o primeiro dump local de OV12 apenas quando o usuário quiser executá-lo; pedir somente contagens/linhas necessárias, nunca ISO ou patch.
 5. Em seguida, investigar `rg_robot_spec_unarmed` e as estruturas OV12 restantes. Manter buffers mutáveis OV10 e structs aninhadas OV02 fora da ponte de ponteiros até que seus tamanhos/strides e codificação sejam demonstrados.
 6. Prioridade maior continua a cobertura da tradução PT-BR de Episode I e, depois de consolidada, a adaptação dos Episodes II e III. Não iniciar CRT, shaders, overlays visuais ou RetroAchievements.
+
+
+### 22/12/2026 — fechamento do mapeamento de texto executável OV12 e OV11
+
+#### Estado Git e limites preservados
+- Branch de trabalho exclusiva: `work/ptbr-compat`.
+- HEAD de código: `ab61ef1f5a801ca12641402368763656d6cc1fb1` — `tools: map remaining OV11 casino text by recovered addresses`.
+- Comparação com `main`: **140 commits à frente, 0 atrás**. `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- Nenhuma alteração no upstream `OpokXeno/project-zohar`, em `main`, em tags ou releases. Nenhum merge, rebase ou force-push foi executado.
+- A auditoria do upstream/decomp continua usando as fontes públicas fixadas no commit `5c0dc1cc877a11e797464171b2ce85fbcf2f174d`; nenhum ISO, patch, dump local ou asset protegido foi recebido ou commitado.
+
+#### OV12 — todas as 123 chaves com candidatos de mapeamento
+- O mapa `tools/translation/x1_ov12_elf_text_addresses.json` contém agora **87 endereços para 87 chaves distintas** de `games/x1/text/ov12.en.txt`.
+- 86 entradas vêm da conversão exata dos nomes de símbolos recuperados em `config/symbols/ov12.renames.json`, usando a função `snake()` de `tools/port/text_pass.py`. Não houve fuzzy matching.
+- A última chave, `rg_robot_spec_unarmed`, foi associada a `0x00a4f5e0) a partir de `config/objects/ov12.layout.json`: o layout fixa a seção `.data` de `ov12/rg_robot_spec` em `0x00a4f5e0..0x00a4f5e8`, exatamente oito bytes. O código-fonte recuperado contém o literal `"UNARMED"` com sete bytes ASCII mais terminador NUL, correspondendo a essa extensão de oito bytes. A fonte e o raciocínio estão registrados no próprio JSON.
+- As duas tabelas estruturais continuam cobrindo 36 nomes em `s_aWepPicTbl_0` e 41 nomes em `s_aWepTbl_0`. As 41 chaves de evento se sobrepõem ao mapa de endereços e são conferidas em conjunto; as 36 labels de picture continuam estrutural-only.
+- União dos mapeamentos estruturais e por endereço: **123/123 chaves distintas** de `ov12.en.txt`. Isso representa cobertura estática dos identificadores existentes, não comprova que o dump de uma ISO local exponha todas as linhas nem que uma tradução já tenha sido importada/exibida no jogo.
+- Adicionado teste para o endereço final de `rg_robot_spec_unarmed`; a validação do schema agora espera 87 endereços.
+
+#### OV11 — as 69 chaves da tabela mapeadas
+- Criado `tools/translation/x1_ov11_elf_text_addresses.json` com nove pares endereço/chave distintos e exatos, derivados de `config/symbols/ov11.renames.json` no commit decomp fixado acima. Os nomes são normalizados pela mesma função `snake()`; nenhuma semelhança textual é usada.
+- As nove entradas são os quatro prompts de aposta de poker, aviso de moedas esgotadas, continuar partida, double-or-nothing, comprar moedas e sair:
+  - `00a0c130` → `poker_play5_coins_text`;
+  - `00a0c150` → `poker_play10_coins_text`;
+  - `00a0c170` → `poker_play30_coins_text`;
+  - `00a0c190` → `poker_play100_coins_text`;
+  - `00a0c1d8` → `poker_no_more_coins_text`;
+  - `00a0c1f8` → `poker_continue_game_text`;
+  - `00a0c208` → `poker_double_or_nothing_text`;
+  - `00a0c358` → `coin_exchange_buy_coins_text`;
+  - `00a0c380` → `coin_exchange_exit_text`.
+- `tools/translation/x1_ovl_table_bridge.py --family ov11` agora valida o schema, os endereços, as chaves e combina o mapa com as 60 células estruturais `x1_ViewerText[record].text[field]`.
+- A união dos 60 slots de galeria e dos nove endereços cobre as **69/69 chaves** de `ov11.en.txt`. Foram adicionados testes para a cobertura do conjunto e para o mapeamento dos nove rows via endereço ELF.
+- `docs/x1/translation-diagnostics.md` foi atualizado: a tabela destino é `text/casino.csv`, agora cobrindo galeria, poker e exchange. A conclusão de 69/69 é estática e ainda depende de validação contra dump local para confirmar exposição/ordem das linhas reais.
+
+#### Arquivos/commits deste bloco
+- `7649354e76c3c7040aca65d58e901e41cff1b17b` — `tools: map final OV12 robot-spec literal address`.
+- `ab61ef1f5a801ca12641402368763656d6cc1fb1` — `tools: map remaining OV11 casino text by recovered addresses`.
+- Arquivos OV11: novo `tools/translation/x1_ov11_elf_text_addresses.json`; atualização do bridge, dos testes e de `docs/x1/translation-diagnostics.md`.
+- Arquivos OV12: mapa por endereço, bridge, testes e diagnóstico atualizados no commit anterior.
+
+#### Validação CI — pendente no momento deste registro
+- Os runs `#50946035441` (commit `bc0c299`) e `#50946853726` (commit `7649354`) foram encerrados como **cancelled** quando commits mais novos atualizaram a mesma branch. Eles não representam falhas de teste nem validações completas.
+- A execução atual é [#50947258333](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50947258333), associada ao HEAD `ab61ef1f5a801ca12641402368763656d6cc1fb1`.
+- Na consulta deste registro, o job Windows x86_64 permanecia em andamento na etapa `Configure). Já terminaram com success: checkout/setup Python, testes do bridge overlay-to-table, testes do adaptador font-aware, verificação sintática PowerShell 5.1, instalação de ferramentas Windows e restore da biblioteca de decodificação de filmes.
+- Build, CTest sintético, criação e upload do artefato ainda não tinham resultado final. Consultar os logs depois da conclusão e registrar os números reais. Não declarar este marco validado apenas porque os testes Python iniciais passaram.
+- Os runs anteriores aprovados (#50929663429 e #50927582732) validam commits anteriores, não substituem a CI do HEAD `ab61ef1`.
+
+#### Próxima etapa técnica
+1. Fechar a CI #50947258333 e registrar os resultados exatos de testes Python, Configure, Build, CTest, artifact e job release (o esperado continua ser release skipped; não publicar release).
+2. Fazer o primeiro teste com o dump local de OV11/OV12 somente quando o usuário quiser executar os comandos na própria máquina. Pedir apenas informações/linhas necessárias do relatório; nunca pedir nem receber ISO ou patch.
+3. Próximo candidato de código: OV10 (card game). Uma triagem inicial encontrou **11 correspondências exatas** entre nomes do mapa público `ov10.renames.json` e chaves existentes de `ov10.en.txt`, dentre 416 chaves. São candidatos por endereço; ainda não foram adicionados ao bridge nem testados. Validar os símbolos/linhas e a associação de endereços antes de implementar.
+4. Continuar excluindo os buffers mutáveis `X1_TEXT_ARRAY_CELL` de OV10 do mapeamento de ponteiros até comprovar tamanho, owner, encoding e regra de escrita. Não inferir estrutura apenas do nome da variável.
+5. Depois do OV10, priorizar os textos de tabelas de dados, scripts/cenas, fontes/glyphs e assets gráficos do Episode I. Episodes II e III vêm depois da consolidação de Episode I. Não desenvolver filtros CRT, shaders, overlays visuais ou RetroAchievements.
+6. Nenhum adaptador executado com `txcodec.py` real, CSV-base local, `zmod diff`, `zmod check` ou teste visual/no jogo foi realizado neste bloco.
