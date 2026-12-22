@@ -1472,3 +1472,33 @@ Next actions:
 1. Use a tolerant, read-only parser on the original ISO to get the exact `evtitem.dat` size/hash and compare it with the 9,216-byte main.zpk file.
 2. Re-run scene per-file signal counts using the actual regex read from the diagnostic source, and sort by signal count rather than percent alone.
 3. If original ISO has 32,640 bytes but main.zpk has 9,216, inspect the conversion pipeline and fix only the conversion/truncation cause; if the ISO itself has 9,216, investigate the translated disc's data and compare with game code before deciding on a safe repair.
+
+### 22/12/2026 — corrected scene ranking and provisional ISO EVTITEM comparison
+
+The user reran the scene audit using the exact `$ptPattern` line extracted from the checked-in diagnostic script. This supersedes the earlier per-file ranking that used a manually pasted regex:
+- 483 scene CSVs / 9,610 rows / 2,796 heuristic signals.
+- 281 files have one or more signals; 202 have none.
+- ST field maps: 312 files / 6,821 rows / 2,167 signals.
+- SCE story events: 170 files / 2,787 rows / 629 signals.
+- Other: one file / two rows / zero signals.
+- Highest absolute signal counts: ST2110 132/473 (27.9%); ST0060 81/228 (35.5%); ST1210 66/135 (48.9%); ST0160 63/183 (34.4%); ST0010 47/139 (33.8%); ST1211 44/93 (47.3%); ST2160 39/77 (50.6%); ST0140 39/88 (44.3%); ST1742 39/109 (35.8%); ST0511 37/67 (55.2%); ST1800 36/88 (40.9%); ST1802 36/90 (40.0%); ST1220 35/116 (30.2%); ST1080 32/71 (45.1%); ST0100 32/78 (41.0%). Signals are only language heuristics, not translation coverage.
+
+The user's read-only ISO test reported one exact karakama/evtitem.dat match in chain 0:
+- Sector 3537; uncompressed; stored/logical size 9,216 bytes; 72 complete 128-byte records; no remainder.
+- SHA-256: ef8ae744e3e40a021b754609cf1b5386c3e4b7cb4f898c951321d3d3161433bd.
+- The extracted main.zpk raw copy has the same 9,216-byte size and SHA-256; byte comparison was true.
+- The tolerant scan read 169,984 TOC bytes, parsed 8,613 file records and tolerated 34 non-ASCII names, but then stopped on a truncated entry at 0x0297ca. Since the decomp/extractor reference describes 8,573 chain-0 entries and a complete TOC ending in its filler pattern, this scan is not a completed/independently validated full TOC parse. It did locate the target before stopping, but its filler detection must be validated, including both MONOLITHSOFT Xenosaga Episode.1 and Episode.2 variants, before treating the full archive scan as closed. Do not hide this parser caveat.
+
+The matching decompilation at OpokXeno/xsg-i-decomp commit 5c0dc1cc877a11e797464171b2ce85fbcf2f174d was inspected further:
+- EVT_ITEM_COUNT is 255 and each slot is 0x80 bytes; EvtItemTbl is a 32,640-byte destination.
+- InitUwamonoSys clears EvtItemTbl, calls xglCdReadFile for data/karakama/evtitem.dat into WorkEnd, then copies a fixed 0x7F80 bytes from WorkEnd into the destination.
+- xglCdReadFilePart reads the actual stored file length rounded to 2,048-byte sectors. For an uncompressed 9,216-byte entry, that means a 10,240-byte read region, not 32,640 bytes. The subsequent fixed-size copy therefore reads 22,400 bytes beyond the bytes supplied by that file read. This is an apparent read-past-file-buffer condition, but the destination source is shared work memory and its contents/initialization at that moment have not been established; do not label it a confirmed runtime bug yet.
+- dataEvtItmNameGet computes the 0x80-byte slot by index without a visible range check. The decomp documentation says only event items 1–72 have names and 39 item-box rows refer to IDs above 72. That is a credible runtime-risk lead, not proof that all such rows are reachable or that the displays are corrupted.
+- The decomp format document calls the file 32,640 bytes while its own item description says only records 1–72 are used; the user's current ISO entry is 9,216 bytes. This physical-size discrepancy remains unresolved until the TOC is fully validated and the exact reference-disc variant is established.
+
+Current conclusion: the current main.zpk raw evtitem.dat matches the 9,216-byte payload recovered by the user's provisional ISO scan, so there is no evidence of truncation between that recovered entry and the pack. Do not pad the file, invent records 73–255, change the converter, or create/install a ZPK yet. Next:
+1. Revalidate the ISO TOC with the extractor's full filler recognition and confirm it reaches the filler sentinel with the expected number of entries; re-check that the same target record is found exactly once.
+2. If that survives, independently audit item-box rows with event-item IDs above 72 and then trace whether those box records are referenced by actual map units/scenes.
+3. Continue scene translation planning from the corrected ST/SCE ranking; keep all extracted dialogue and local binary data off GitHub.
+
+No ISO, local extraction or draft was modified; no ZPK was created or installed.

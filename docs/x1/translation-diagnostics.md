@@ -474,3 +474,19 @@ Executable candidate counts after OV02 aliases supersede pre-alias totals: 1,097
 ### Event-item mismatch — stronger code evidence (22 December 2026)
 
 The current converted `main.zpk` contains exactly 9,216 bytes / 72 records in `data/karakama/evtitem.dat`. The user's separate raw zmod extraction confirms this exact length. Independent matching decompilation at `OpokXeno/xsg-i-decomp@5c0dc1cc877a11e797464171b2ce85fbcf2f174d` confirms 255 × 0x80 = 32,640 bytes are allocated and copied into the game, and records 39 item-box references above ID 72. This could cause missing event-item names if the current pack is consumed as-is. Do not pad or synthesize rows. Next compare original ISO entry bytes using tolerant read-only parsing of XENOSAGA.00, then trace conversion only if ISO and main.zpk sizes differ.
+
+### 22/12/2026 — corrected scene ranking and provisional ISO EVTITEM comparison
+
+Exact-filter scene audit (filter read directly from x1_ptbr_diagnostic.ps1):
+- 483 scene files / 9,610 rows / 2,796 heuristic Portuguese signals.
+- 281 files with signals; 202 without.
+- ST: 312 files / 6,821 rows / 2,167 signals. SCE: 170 files / 2,787 rows / 629 signals. Other: one file / two rows / zero signals.
+- Top files by absolute signals: ST2110 132/473; ST0060 81/228; ST1210 66/135; ST0160 63/183; ST0010 47/139; ST1211 44/93; ST2160 39/77; ST0140 39/88; ST1742 39/109; ST0511 37/67; ST1800 36/88; ST1802 36/90; ST1220 35/116; ST1080 32/71; ST0100 32/78. Heuristic signals are not a coverage percentage.
+
+Provisional read-only ISO check found karakama/evtitem.dat once in chain 0 at sector 3537, uncompressed, 9,216 bytes / 72 records, SHA-256 ef8ae744e3e40a021b754609cf1b5386c3e4b7cb4f898c951321d3d3161433bd. The raw file extracted from main.zpk was byte-identical (same size and hash).
+
+Parser caveat: the tolerant TOC scan parsed 8,613 records / 34 non-ASCII names, then stopped at truncated entry 0x0297ca. The decomp/extractor reference documents 8,573 chain-0 entries. The exact target was found before the stop, but the scan is not yet a completed TOC parse; repeat with full filler recognition for both Episode.1 and Episode.2 before closing this check.
+
+Decomp source review shows 255 table slots × 128 bytes and a fixed 32,640-byte copy, while the actual file entry measured above is 9,216 bytes. xglCdReadFilePart rounds an uncompressed 9,216-byte read to 10,240 bytes; InitUwamonoSys then copies 32,640 bytes from WorkEnd. This appears to read beyond the bytes supplied by that file read, but the initialization/content of the rest of shared work memory is not yet proven. Keep this as a potential runtime concern, not a confirmed bug. dataEvtItmNameGet has no visible bounds check; upstream docs say IDs 73–255 have no names and 39 item-box rows reference IDs above 72. This is not proof those rows are reachable or displays are corrupted.
+
+The matching ISO-entry/main.zpk bytes show no evidence of truncation along that recovered path; however, the incomplete TOC scan means the source measurement remains provisional. Do not pad/synthesize rows or modify the converter. Next: re-run a complete tolerant TOC parse with both filler patterns, then audit event-item IDs above 72 and their actual map-unit references. No local strings/assets were committed; no ZPK was created or installed.
