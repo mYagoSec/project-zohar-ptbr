@@ -1791,3 +1791,34 @@ Workflow `51195770696`, commit `57d71778414f9917a151251a7855db300743f489`:
 5. Validar no runtime que o conteúdo PT-BR já existente e suportado aparece. Distinguir explicitamente conteúdo preservado automaticamente, integrado via mod/bridge, ainda não suportado pelo port e não traduzido na ISO. Não preencher lacunas com tradução nova.
 
 Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; nenhum texto, CSV, UML, JPEG ou outro asset local foi enviado ao GitHub. Não houve merge/rebase/force-push, alteração de `main`/upstream ou publicação de Release.
+
+
+### 22/12/2026 — flags do extrator separadas e proteção permanente a linhas locked
+
+A documentação atual do Xenosaga1PythonExtractor distingue:
+- `hide`: mantém certas linhas fora da lista principal (debug, japonês de ferramentas, IDs, paths, formatos, fragments/linhas não desenhadas). Uma linha oculta pode ser traduzida apenas quando há evidência de que realmente aparece no jogo.
+- `lock`: bloqueio estrutural para identificadores, flags, nomes de classe/membro, speaker args não desenhados, palavras-chave, nomes de natives, ponteiros e dados binários. Não é elegível para importação textual.
+
+A auditoria local anterior encontrou 197 recusas: 65 hide-only e 132 hide+lock, nenhuma lock-only. As 65 hide-only foram classificadas como 18 debug/format, 24 labels japonesas de ferramentas de desenvolvedor e 23 fragmentos não verbais; as 132 hide+lock foram classificadas como 54 caminhos/nomes de arquivo, 77 identificadores internos e uma palavra de ponteiro. Logo, essas recusas já auditadas não representam 197 strings de jogador perdidas. Ainda assim, não transformar essa classificação em liberação geral.
+
+#### Alteração de segurança no adaptador
+
+O adaptador anterior tinha um único `--include-flagged`/`include_flagged`, que podia ignorar tanto `hide` quanto `lock`. Isso não respeitava a semântica distinta dos flags e criava uma possibilidade de editar estrutura por engano.
+
+Novo comportamento em `tools/translation/x1_text_import_adapter.py`:
+- Qualquer linha com `lock` é recusada incondicionalmente, mesmo quando possui também `hide`.
+- Linhas só com `hide` continuam recusadas por padrão.
+- A opção `--include-hidden` aceita apenas linhas hide-only, e só deve ser usada numa revisão individual quando houver evidência de que a string aparece no jogo.
+- `--allow-warnings` continua separado e não libera hide nem lock.
+- O relatório do adaptador agora contabiliza `hidden_rows_seen`, `hidden_rows_included` e `locked_rows_refused`.
+- Testes sintéticos garantem que linhas locked nunca são incluídas, mesmo com `--include-hidden`, e que os dois opt-ins são independentes.
+
+#### Inventário de strings do port
+
+A árvore atual contém estas contagens de chaves de texto nativas: MAIN 685, OV01 1.254, OV02 104, OV10 416, OV11 69, OV12 123 e SSD 2. Total: 2.653 chaves. A documentação `docs/x1/translations.md` anteriormente informava 103 para OV02 e 12.268 linhas totais; os arquivos de texto atuais têm 104 chaves em OV02 e 12.269 linhas no total. Corrigido para refletir o catálogo presente no branch e adicionado teste para manter as contagens consistentes. SSD continua classificado como metadado de driver, sujeito a reavaliação apenas se runtime mostrar sua aparição ao jogador.
+
+#### Restrição de colaboração
+
+O usuário informou que não tem mais cota de anexos no ChatGPT Free. **Não pedir novos uploads/anexos nem solicitar que compartilhe JSON, CSV, imagem, ISO, log ou arquivo exportado.** Continuar com revisão estática, testes no GitHub Actions, atualização de código e handoff. Quando uma ação local for indispensável, deixá-la automatizada e com resultados legíveis no próprio PC; não tornar o avanço dependente de anexar outputs ao ChatGPT. Não pedir que o usuário cole arquivos extensos.
+
+Este checkpoint não alterou ISO, pacotes, arquivos extraídos ou assets; nenhum ZPK foi criado/instalado; nenhum dado de jogo foi enviado ao GitHub. Não houve alteração de `main`/upstream, merge, rebase, force-push ou Release.

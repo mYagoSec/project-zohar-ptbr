@@ -184,7 +184,7 @@ class ImportAdapterTests(unittest.TestCase):
         _, summary = adapter.prepare_rows(rpt, self.rows, self.by_id, NulCodec())
         self.assertIn("zero byte", summary["refused"][0]["reason"])
 
-    def test_warnings_and_flagged_rows_are_refused_by_default(self):
+    def test_warnings_hidden_and_locked_rows_are_refused_by_default(self):
         rpt = report([
             mapping("main_key", "LOSSY", "field"),
             mapping("battle_key", "PT", "battle", hide="binary data"),
@@ -194,20 +194,45 @@ class ImportAdapterTests(unittest.TestCase):
         self.assertEqual(summary["encoded_rows"], 0)
         self.assertEqual(summary["refused_rows"], 3)
         self.assertIn("warning requires review", summary["refused"][0]["reason"])
-        self.assertIn("hidden/locked", summary["refused"][1]["reason"])
+        self.assertIn("hidden", summary["refused"][1]["reason"])
+        self.assertIn("locked", summary["refused"][2]["reason"])
+        self.assertEqual(summary["hidden_rows_seen"], 1)
+        self.assertEqual(summary["locked_rows_refused"], 1)
+        self.assertEqual(summary["hidden_rows_included"], 0)
 
-    def test_flags_and_warnings_require_explicit_opt_in(self):
+    def test_hide_only_rows_require_opt_in_but_locked_rows_never_can_be_included(self):
+        rpt = report([
+            mapping("battle_key", "PT hidden", "battle", hide="debug label"),
+            mapping("ascii_key", "PT locked", "ascii", hide="internal", lock="shared pointer"),
+        ])
+        output, summary = adapter.prepare_rows(
+            rpt, self.rows, self.by_id, self.codec,
+            include_hidden=True,
+        )
+        by_id = {row["id"]: row for row in output}
+        self.assertEqual(by_id["battle_key"]["text"], "{50 54 20 68 69 64 64 65 6e}")
+        self.assertEqual(by_id["ascii_key"]["text"], "Current")
+        self.assertEqual(summary["encoded_rows"], 1)
+        self.assertEqual(summary["refused_rows"], 1)
+        self.assertEqual(summary["hidden_rows_seen"], 2)
+        self.assertEqual(summary["hidden_rows_included"], 1)
+        self.assertEqual(summary["locked_rows_refused"], 1)
+        self.assertIn("locked", summary["refused"][0]["reason"])
+
+    def test_hidden_and_codec_warning_opt_ins_are_independent(self):
         rpt = report([
             mapping("main_key", "LOSSY", "field"),
             mapping("battle_key", "PT", "battle", hide="hidden"),
         ])
         _, summary = adapter.prepare_rows(
             rpt, self.rows, self.by_id, self.codec,
-            include_flagged=True, allow_warnings=True,
+            include_hidden=True, allow_warnings=True,
         )
         self.assertEqual(summary["encoded_rows"], 2)
         self.assertEqual(summary["refused_rows"], 0)
         self.assertEqual(summary["warning_rows"], 1)
+        self.assertEqual(summary["hidden_rows_included"], 1)
+        self.assertEqual(summary["locked_rows_refused"], 0)
 
     def test_program_table_face_is_fixed_to_font1(self):
         rpt = report([mapping("main_key", "PT", "field")])

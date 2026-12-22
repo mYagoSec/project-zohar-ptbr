@@ -274,7 +274,7 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
 
 The adapter preserves the base CSV's IDs, contexts and original texts, and replaces only mapped `text` cells. It writes its refusal/warning report outside the mod tree (by default, one directory above it), including when zero rows can be encoded. Keep that report and the extractor dump out of the mod and out of Git: they contain source text and mapping metadata from the user's own disc. Do not move the report into `PTBR-Mod\text`.
 
-Review every unresolved mapping and refusal. Hidden/locked rows and codec warnings are refused unless the corresponding opt-in flags are explicitly passed; those flags are not a bulk "fix" and must only be used after the individual rows have been reviewed. Then run `zmod diff` and `zmod check` on the edited tree, and fix every rejected row before using the mod. `zmod check` remains the authority for Zohar IDs, placeholders/conversions, glyph support and fixed-size cells.
+Review every unresolved mapping and refusal. Locked rows are always refused because the extractor marks them as structural/reference-only. Hide-only rows are refused by default; `--include-hidden` exists only for individual rows proven to appear in the game. Codec warnings have a separate `--allow-warnings` opt-in. Never use either opt-in in bulk. Then run `zmod diff` and `zmod check` on the edited tree, and fix every rejected row before using the mod. `zmod check` remains the authority for Zohar IDs, placeholders/conversions, glyph support and fixed-size cells.
 
 Coverage is intentionally limited at this stage to MAIN, 45 verified static pointer cells in OV02, 11 address-mapped OV10 entries out of 416 card-game keys, OV01, all 69 OV11 text keys (60 explicitly registered gallery caption cells plus nine address-mapped mini-game/coin-exchange strings), and 77 layout-checked weapon-name pointer cells plus 87 recovered-address entries in OV12 (123 distinct OV12 keys across the combined maps). The remaining 405 OV10 keys, writable character buffers, other executable overlays, event-scene text, binary data tables, fonts/glyphs and translated images/textures require separate verified mapping/asset work. The current automated tests use synthetic bridge/codec fixtures and a C++ raw-byte-tag round trip; they do not prove that a real dump from the user's patched disc has been imported or displayed in-game. The OV11 source map uses the extractor's pointer-reference order: x1_ViewerText has 30 records with two 32-bit pointer slots each, and the extractor numbers those slots at four-byte stride.
 
@@ -339,7 +339,7 @@ The low local counts for OV02, OV10 and OV11 are not to be interpreted as comple
 
 ### Second local bridge audit (22 December 2026)
 
-The user's audit found no duplicate Zohar keys within any single family. Hidden/locked rows were MAIN 85/50, OV01 37/16, OV02 0/0, OV10 1/0, OV11 0/0 and OV12 74/66; flags can overlap, and the adapter refuses rows with either flag by default. Current mappings remain MAIN 382, OV01 799, OV02 5, OV10 2, OV11 8 and OV12 86. MAIN has two conflict rows; OV01 has 18 ambiguous rows and six conflict rows. Do not enable either adapter opt-in flag in bulk.
+The user's audit found no duplicate Zohar keys within any single family. Flag counts (hide/lock) were MAIN 85/50, OV01 37/16, OV02 0/0, OV10 1/0, OV11 0/0 and OV12 74/66; flags can overlap. The current mappings remain MAIN 382, OV01 799, OV02 5, OV10 2, OV11 8 and OV12 86. MAIN has two conflict rows; OV01 has 18 ambiguous rows and six conflict rows. The adapter now refuses every locked row unconditionally and accepts hide-only rows only with the separate `--include-hidden` opt-in after confirming they appear in game. Never enable the hidden or codec-warning opt-in in bulk.
 
 The small OV02/OV10/OV11 totals and the OV12 owner `s_aWepTbl.0` (41 address-only mappings) require an audit of raw row owners and exact static-address presence. The source bridge expects structural owners `x1_ViewerText`, `s_aWepPicTbl_0` and `s_aWepTbl_0`; the period/underscore difference seen in the local OV12 output is only a hypothesis for a symbol alias until the raw owner histogram confirms it. OV10 currently exposes only two of its 11 candidate addresses. Do not change the bridge or infer additional matches from text similarity.
 
@@ -355,7 +355,7 @@ Next, run the real `txcodec.py` adapter on all six reports without opt-in flags.
 
 ### Real txcodec adapter results (22 December 2026)
 
-The six local adapter runs used the extractor's actual `txcodec.py`, the clean CSV bases exported by the user's installed Zohar 0.4.1 package, and default-safe flags (no `--include-flagged`, no `--allow-warnings`). Results: MAIN 297/382 encoded (85 hidden/locked refused); OV01 761/799 encoded (37 hidden/locked plus one codec-warning refusal); OV02 5/5; OV10 1/2 (one hidden/locked refused); OV11 8/8; OV12 12/86 (74 hidden/locked refused). Total 1,084 unique keys were encoded and 198 rows refused; no warnings were accepted. These are generated local draft CSVs, not yet accepted by Zohar. Do not promote flagged or warning rows automatically.
+The six local adapter runs used the extractor's actual `txcodec.py`, the clean CSV bases exported by the user's installed Zohar 0.4.1 package, and default-safe flags (no `--include-hidden`, no `--allow-warnings`). Results: MAIN 297/382 encoded (85 hidden/locked refused); OV01 761/799 encoded (37 hidden/locked plus one codec-warning refusal); OV02 5/5; OV10 1/2 (one hidden/locked refused); OV11 8/8; OV12 12/86 (74 hidden/locked refused). Total 1,084 unique keys were encoded and 198 rows refused; no warnings were accepted. These are generated local draft CSVs, not yet accepted by Zohar. Do not promote flagged or warning rows automatically.
 
 Next validate the generated edited tree with `zmod diff --game x1 <draft-root> <mod-folder>`, then `zmod check --game x1 <mod-folder>`. Do not pack or install until check has no unresolved errors and the rows/placeholder/cell-size output has been reviewed.
 
@@ -390,7 +390,7 @@ The local adapter report contains 197 flag refusals: 65 rows with `hide` only an
 
 - `hide` is a classification that keeps non-player-facing rows out of the translation editor. It is not itself the extractor's structural write lock.
 - `lock` is enforced by the extractor's validator: a row with a lock reason cannot be changed through its writer.
-- The fork's bridge adapter deliberately refuses both flags. No flags were changed and `--include-flagged` was not used.
+- The fork's bridge adapter deliberately refuses both flags. No flags were changed and `--include-hidden` was not used.
 
 The 65 hide-only rows classify as 18 debug/format strings, 24 Japanese developer-tool labels and 23 fragments marked not word-like. The 132 hide+lock rows classify as 54 file paths/names loaded by the game, 77 internal identifiers and one pointer word that only resembles text. None of these rows was admitted to the PT-BR draft. Therefore the 197 refusals are not 197 missing player-facing translation lines; they are presently classified as developer/internal/fragment data. Keep them excluded.
 
@@ -435,7 +435,7 @@ The user ran the local bridge refresh from tested code commit `18ff0215c9126b2da
 - The prior local bridge was backed up to `%TEMP%\x1-ptbr-preserved-backups\x1-ovl-table-bridge-before-alias-20261222-084901.py`.
 - No CSV was changed and no ZPK was packed or installed.
 
-Next: run the real adapter on the regenerated OV02/OV12 reports into separate candidate outputs, no `--include-flagged` or `--allow-warnings`; verify flags, codec warnings, duplicate keys and CSV deltas against the original base and existing draft before promotion.
+Next: run the real adapter on the regenerated OV02/OV12 reports into separate candidate outputs, no `--include-hidden` or `--allow-warnings`; verify flags, codec warnings, duplicate keys and CSV deltas against the original base and existing draft before promotion.
 
 ### Checkpoint correction — bridge reports are now generated (22 December 2026)
 
@@ -443,7 +443,7 @@ This supersedes the earlier note that the report-refresh script was still pendin
 
 ### Adapter outcomes and CI final status (22 December 2026)
 
-Fresh reports were imported with the real txcodec into separate candidates, without `--include-flagged` or `--allow-warnings`:
+Fresh reports were imported with the real txcodec into separate candidates, without `--include-hidden` or `--allow-warnings`:
 - OV02: 17 encoded / 2 hidden-or-locked refusals / 0 other refusals / 0 codec warnings. Twelve rows are new versus the existing draft; five were already present.
 - OV12: 12 encoded / 74 hidden-or-locked refusals / 0 other refusals / 0 codec warnings. All 12 encoded translations were already present in the draft.
 - No new unflagged failures or codec warnings. Candidate merge was generated separately; original draft untouched.

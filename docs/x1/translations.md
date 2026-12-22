@@ -10,7 +10,7 @@ Episode I keeps its text in the project's text tables (menus, system messages, t
 
 ## The text tables of Episode I
 
-`zmod extract --game x1` writes them into `text/` of the extracted folder ([modding: text](../modding/text.md)). On the English release there are 491 tables of 12,268 rows:
+`zmod extract --game x1` writes them into `text/` of the extracted folder ([modding: text](../modding/text.md)). The checked-in Episode I text catalog currently contains 491 tables of 12,269 rows:
 
 | Table | What it holds | Rows |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Episode I keeps its text in the project's text tables (menus, system messages, t
 | `scripts/system.csv` | The texts the library scripts show (`data\system.evt`; `data\base.evt` shows none) | 1 |
 | `menus.csv` | The main program (`text\main.en.txt`): menus, the save screen, field messages | 685 |
 | `battle.csv` | Code overlay 1 (`text\ov01.en.txt`): ether, technique and enemy names, battle messages | 1,254 |
-| `title-and-terminal.csv` | Code overlay 2 (`text\ov02.en.txt`): the title and the terminal | 103 |
+| `title-and-terminal.csv` | Code overlay 2 (`text\ov02.en.txt`): the title and the terminal | 104 |
 | `card-game.csv` | Code overlay 10: the card game | 416 |
 | `casino.csv` | Code overlay 11: the casino and its picture viewer | 69 |
 | `agws-game.csv` | Code overlay 12: the A.G.W.S. battle game | 123 |

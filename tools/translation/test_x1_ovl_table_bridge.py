@@ -1110,5 +1110,23 @@ class EthNameTableTests(unittest.TestCase):
         self.assertIn("outside", report["unmapped"][0]["reason"])
 
 
+    def test_all_episode_i_program_text_table_key_counts(self):
+        expected = {
+            "main": 685,
+            "ov01": 1254,
+            "ov02": 104,
+            "ov10": 416,
+            "ov11": 69,
+            "ov12": 123,
+            "ssd": 2,
+        }
+        observed = {}
+        for unit, row_count in expected.items():
+            path = ROOT / "games" / "x1" / "text" / f"{unit}.en.txt"
+            observed[unit] = len(bridge.parse_ov01_keys(path.read_text(encoding="utf-8")))
+            self.assertEqual(observed[unit], row_count, unit)
+        self.assertEqual(sum(observed.values()), 2653)
+
+
 if __name__ == "__main__":
     unittest.main()

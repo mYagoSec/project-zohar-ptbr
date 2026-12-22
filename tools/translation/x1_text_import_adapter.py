@@ -95,7 +95,7 @@ def prepare_rows(
     *,
     family: Optional[str] = None,
     face: str = "font1",
-    include_flagged: bool = False,
+    include_hidden: bool = False,
     allow_warnings: bool = False,
 ) -> Tuple[List[Dict[str, str]], Dict[str, Any]]:
     """Return a complete CSV table and a report of applied/refused mapping rows."""
@@ -129,6 +129,9 @@ def prepare_rows(
     applied: Dict[str, Tuple[bytes, str]] = {}
     refused: List[Dict[str, str]] = []
     warning_rows: List[Dict[str, str]] = []
+    hidden_rows = 0
+    locked_rows = 0
+    included_hidden_rows = 0
 
     for item in mappings:
         if not isinstance(item, dict):
@@ -150,12 +153,19 @@ def prepare_rows(
         if not isinstance(text, str) or not text:
             refused.append({"source_id": source_id, "key": key, "reason": "source text is empty"})
             continue
-        if (hide or lock) and not include_flagged:
-            flags = "; ".join(part for part in (f"hide: {hide}" if hide else "",
-                                                   f"lock: {lock}" if lock else "") if part)
+        if hide:
+            hidden_rows += 1
+        if lock:
+            locked_rows += 1
             refused.append({
                 "source_id": source_id, "key": key,
-                "reason": f"source row is hidden/locked ({flags}); pass --include-flagged only after review",
+                "reason": f"source row is locked ({lock}); locked rows are reference-only and cannot be imported",
+            })
+            continue
+        if hide and not include_hidden:
+            refused.append({
+                "source_id": source_id, "key": key,
+                "reason": f"source row is hidden ({hide}); pass --include-hidden only after confirming it appears in game",
             })
             continue
         try:
@@ -198,6 +208,8 @@ def prepare_rows(
             continue
         applied[key] = (raw, source_id)
         updated[key]["text"] = tagged
+        if hide:
+            included_hidden_rows += 1
 
     ordered = [updated[row["id"]] for row in base_rows]
     summary = {
@@ -211,6 +223,9 @@ def prepare_rows(
         "encoded_rows": len(applied),
         "refused_rows": len(refused),
         "warning_rows": len(warning_rows),
+        "hidden_rows_seen": hidden_rows,
+        "locked_rows_refused": locked_rows,
+        "hidden_rows_included": included_hidden_rows,
         "bridge_unmapped_rows": (report.get("counts") or {}).get("unmapped_or_ambiguous"),
         "bridge_key_conflicts": (report.get("counts") or {}).get("key_conflicts"),
         "refused": refused,
@@ -279,8 +294,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="destination CSV in a separate edited tree")
     parser.add_argument("--txcodec", required=True, type=Path,
                         help="txcodec.py from the Xenosaga1PythonExtractor checkout")
-    parser.add_argument("--include-flagged", action="store_true",
-                        help="also encode bridge rows marked hidden/locked (review each first)")
+    parser.add_argument("--include-hidden", action="store_true",
+                        help="also encode hide-only rows after confirming each appears in game; locked rows are always refused")
     parser.add_argument("--allow-warnings", action="store_true",
                         help="accept txcodec warnings after manual review instead of refusing those rows")
     parser.add_argument("--report-out", type=Path,
@@ -307,7 +322,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         output_rows, summary = prepare_rows(
             report, base_rows, base_by_id, codec,
             family=family, face=PROGRAM_FACE,
-            include_flagged=args.include_flagged, allow_warnings=args.allow_warnings,
+            include_hidden=args.include_hidden, allow_warnings=args.allow_warnings,
         )
 
         report_path = args.report_out or default_report_path(args.out_csv)
@@ -329,7 +344,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     print(
         f"{family}: encoded {summary['encoded_rows']} rows to {args.out_csv}; "
-        f"{summary['refused_rows']} refused, {summary['warning_rows']} warning rows; "
+        f"{summary['refused_rows']} refused, {summary['hidden_rows_included']} hidden included, "
+        f"{summary['locked_rows_refused']} locked refused, {summary['warning_rows']} warning rows; "
         f"details: {report_path}"
     )
     return 1 if summary["refused_rows"] else 0
