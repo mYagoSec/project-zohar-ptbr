@@ -1619,3 +1619,27 @@ O usuário executou o helper de auditoria agregada contra a extração local já
 Interpretação: a discrepância de tabela existe e não é descartável como linhas de recompensa inativas. Ainda não se demonstrou que essas 39 linhas sejam referenciadas por caixas ou símbolos posicionados em mapas reais. A auditoria estática anterior dos scripts públicos de cena não encontrou argumentos `itemNo` explícitos ou dinâmicos nesses intervalos, mas não cobre necessariamente dados binários de posicionamento de unidades. Não concluir que as 39 recompensas são alcançáveis ou que há um bug em runtime.
 
 Próxima etapa: identificar, com base no formato de dados e no conversor do projeto, onde os mapas/unidades de campo armazenam o índice `ItemUnitInfo.itemNo`. Fazer primeiro um inventário estrutural read-only das entradas já exportadas ou um probe agregado local que relate apenas IDs/contagens de `itemNo`, sem texto de jogo. Só então cruzar esses índices com as 39 linhas acima. Não editar `evtitem.dat`, não sintetizar registros 73–255, não mudar o conversor nem gerar/instalar ZPK até essa correlação e a origem do bloco de memória usado pelo runtime estarem demonstradas.
+
+### 22/12/2026 — formato real de criação das unidades e alcance dos 39 índices
+
+A revisão do formato dos mapas e dos scripts confirmou onde a referência às caixas é armazenada:
+- Os arquivos `data/map/MC_*.id` são dados de colisão/undulação e locators (pontos nomeados). Não são um inventário binário de caixas posicionadas.
+- O jogo mantém `MapUnit[64]` como array de unidades. `MAP_initUnit()` limpa os slots ao iniciar uma cena; os objetos `xeno.Uwamono` são instanciados pelas classes de cena através de `Toolkit.getPeer` / `Unit_CreateUwamono`.
+- Em `scripts/src/xeno/Uwamono.java`, o construtor de seis argumentos escreve o primeiro argumento (serial) como identidade do objeto, usa map type 4 para serial 28677/28680 (caixa) e map type 5 para o caminho de símbolo baseado na tabela, e grava o último argumento `n2` em `setArgs(2, (short)n2, 2)`. Esse valor é o `ItemUnitInfo.itemNo`, isto é, o índice zero-based da linha de `ItemBoxTbl`, não o ID do event item.
+- `SetSymbol()` cria um novo símbolo e copia o mesmo `itemNo` da caixa de origem. Portanto, a caixa e seu símbolo partilham o índice de linha.
+- `create_evt_item_get_task.c` confirma que `ItemBoxTbl` é consultada pelo índice `itemNo`; o campo `item` na linha dessa tabela é então o ID de event item. São dois níveis de ID diferentes.
+
+Cross-check com a auditoria estática dos scripts públicos já registrada acima:
+- Foram examinados 138 arquivos candidatos para serials de caixa 28677/28680 e 150 candidatos para o símbolo baseado em tabela 28672 (156 arquivos únicos); os argumentos finais, incluindo valores não literais/dinâmicos, foram examinados.
+- Nenhum índice `itemNo` no intervalo 467–500 ou 546–550 apareceu nesses construtores. O código público de cena, portanto, não fornece evidência de que as 39 linhas altas sejam colocadas como caixas ou símbolos nas cenas analisadas.
+- A nova leitura documental dos mapas confirma que procurar esses índices nos arquivos `.id` seria o caminho errado: a colocação das unidades vem dos scripts; os locators do `.id` fornecem posições de referência.
+
+Risco restante no carregamento da tabela:
+- `InitUwamonoSys()` zera as tabelas globais e depois lê `itembox.dat` e `evtitem.dat` para o buffer em `WorkEnd`. O tamanho lógico confirmado do `evtitem.dat` local é 9.216 bytes; uma leitura CD ocupa 10.240 bytes com o arredondamento de setor. O código decompilado, porém, copia `EVT_ITEM_TABLE_SIZE = 255 * 0x80 = 32.640` bytes desse endereço para `EvtItemTbl`.
+- Isso comprova que a cópia solicita 22.400 bytes além da região preenchida pela leitura arredondada do arquivo. O conteúdo da memória de trabalho depois dos 10.240 bytes não foi medido; não presumir que seja zero, nem que contenha nomes válidos. O destino é uma tabela global de 32.640 bytes e o ID 100 está dentro do limite nominal de 255, mas as posições 73–255 não vieram do arquivo local.
+- Como não foram encontrados usos estáticos das linhas de caixas altas nos scripts examinados, não há evidência de que os IDs de event item 73–100 sejam solicitados durante o fluxo normal dessas cenas. Ainda assim, essa evidência estática não prova ausência absoluta de chamadas construídas dinamicamente ou outros caminhos de runtime.
+
+Conclusão operacional:
+- As 39 linhas altas da tabela local existem e são recompensas efetivas, mas não há referência de colocação identificada para elas nos scripts públicos de cena que foram auditados.
+- Não é necessário pedir ao usuário outro comando PowerShell neste checkpoint; a auditoria local de linhas já fechou. Próximo trabalho deve concentrar-se em documentar a cobertura/limites do rastreamento estático e prosseguir com o planejamento de tradução de cenas, sem modificar `evtitem.dat`, inventar registros, alterar o conversor ou produzir/instalar ZPK.
+- Nenhuma ISO, extração, CSV, diálogo ou asset local foi alterado ou enviado ao GitHub.
