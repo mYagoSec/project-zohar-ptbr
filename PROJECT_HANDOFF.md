@@ -1203,3 +1203,19 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 2. Fechar as lacunas de mapeamento/owners das overlays e revisar a cobertura real das tabelas de programa.
 3. Avançar para cenas/scripts, tabelas binárias, fontes/glyphs e assets gráficos traduzidos.
 4. Só depois de cobertura suficiente e revisão das recusas criar um ZPK local, testar a montagem e validar sistemas reais do Episode I em execução.
+
+
+### 22/12/2026 — segunda validação real; duas recusas de codec resolvidas
+
+- A inspeção da única recusa de codec OV01 identificou a chave `eth_name_domo_text`, ID de origem `ovl:OV01.OVL:a4d5e0`, fonte `battle`. O texto original era `DOMO-β`; o `txcodec.py` advertia que `β` não desenha na grade da fonte de batalha.
+- A substituição foi limitada a essa única chave: `DOMO-β` → `DOMO-Beta`. O adaptador com o codec real codificou 762 linhas OV01, manteve 37 recusas hidden/locked e aceitou zero warnings. Comparação integral dos CSVs confirmou que somente `eth_name_domo_text` mudou.
+- O draft atualizado passou novamente por `zmod diff`: exatamente seis CSVs/tabelas de texto. `zmod check`: **0 erros e 0 conflitos**; `battle.csv` agora contém 762 linhas alteradas.
+- Totais atualizados das seis famílias: **1.085 chaves codificadas**, **197 recusas hidden/locked**, zero warnings aceitos. Nenhum `--include-flagged` ou `--allow-warnings` foi usado. As 197 recusas continuam excluídas para auditoria individual.
+- Mod temporário validado: `%TEMP%\\x1-ptbr-bridge-review-beta-c85a7b3454344731ada91926e6301a36\\`. Backups do relatório e do CSV de batalha ficam em `%TEMP%\\x1-ptbr-preserved-backups\\`. Os dados privados do disco, ISO e relatórios continuam locais.
+- Esse resultado conclui a primeira verificação estrutural e de compatibilidade de placeholders/glifos para os 1.085 registros nas seis tabelas de programa mapeadas. Não equivale à conclusão da tradução completa: cenas/scripts (9.615 textos em 483 tabelas de cena, além de system), tabelas binárias, outros textos de executáveis, cobertura integral das tabelas, fonts/glyph patches, imagens/texturas e prova dentro do jogo permanecem pendentes. Nenhum ZPK foi criado/instalado.
+
+### Próximo bloco — auditoria segura das 197 recusas hidden/locked
+
+1. Gerar um resumo agregado por família, valor de `hide`, valor de `lock` e motivo, sem imprimir nem exportar os textos de origem.
+2. Distinguir flags que decorrem de metadados da extração de casos que exigem comprovação de célula/endereço/uso antes de qualquer inclusão. Não usar flags em massa.
+3. Revisar primeiro grupos com correspondência estrutural inequívoca e sem colisões; manter todos os demais excluídos.

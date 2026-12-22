@@ -359,3 +359,12 @@ Across all six adapter runs, 1,084 unique keys were encoded and 198 rows refused
 Upstream 0.4.2 was published at commit `b9614546a4ea3404fe13d57d6652da23225e16a6`. Its Episode I-specific fix changes HD font shadow/outline ordering under destination-alpha blending for field dialogue windows. The development branch already contains the exact upstream `games/x1/src/main/xgl_font.c` implementation and the identical `tests/test_x1_font_hd_shadow.c` test, registered in `tests/CMakeLists.txt`; no duplicate port was needed. Other 0.4.2 changes were not copied indiscriminately because the active task remains the Episode I translation. No upstream or fork `main` branch was modified.
 
 Next: inspect the single OV01 codec-warning refusal and classify hidden/locked rows without bulk opt-ins, then continue the remaining executable, scene, data-table, font and asset coverage work.
+
+
+### Second real codec and Zohar validation (22 December 2026)
+
+The only OV01 codec refusal was `eth_name_domo_text` (source `ovl:OV01.OVL:a4d5e0`, font `battle`). Its text was `DOMO-β`, and the actual codec warned that beta draws nothing in the battle font. Replacing only that glyph with ASCII spelling produced `DOMO-Beta`. The adapter encoded 762 OV01 rows, refused 37 remaining hidden/locked rows and accepted zero warnings. A complete CSV comparison confirmed that this was the only changed ID.
+
+The new six-table mod passed `zmod diff` and `zmod check`: exactly six text tables, **0 errors and 0 conflicts**. Updated family totals are **1,085 encoded keys and 197 hidden/locked refusals**, with no codec warnings accepted and no opt-in flags used. The 197 flagged rows remain excluded pending an individual safety/structure audit. No ZPK was packed or installed.
+
+This validates the current encoded subset of the six mapped program tables only. It does not complete Episode I: scene and system script text (9,615 scene rows across 483 scene tables, plus system), binary data tables, the remaining executable text coverage, font/glyph patches, translated images/textures, and in-game verification remain outstanding.
