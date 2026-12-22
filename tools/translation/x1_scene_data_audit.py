@@ -14,9 +14,24 @@ import sys
 from pathlib import Path
 
 
+# Only columns that contain player-visible text are scanned. Reference labels such as
+# "[subject]" and numeric item references are deliberately excluded.
+HUMAN_TEXT_TABLES = {
+    "text/scripts/system.csv": ("text",),
+    "tables/terminal/pages.csv": ("text",),
+    "tables/terminal/mails.csv": ("subject", "sender"),
+    "tables/terminal/keywords.csv": ("title",),
+    "tables/terminal/plugins.csv": ("name", "description"),
+    "tables/terminal/guide.csv": ("text",),
+    "tables/menus/save-places.csv": ("area", "place"),
+    "tables/menus/segment-texts.csv": ("text",),
+    "tables/field/event-items.csv": ("name", "description"),
+}
+
+
 def _compile_pattern(dotnet_pattern: str) -> re.Pattern:
     # The diagnostic owns the canonical .NET regex. Translate only its Unicode-letter token
-    # to Python's Unicode word-letter equivalent; all other regex syntax is shared here.
+    # to Python's Unicode-word equivalent; all other regex syntax is shared here.
     python_pattern = dotnet_pattern.replace(r"\p{L}", r"^\W\d_")
     try:
         return re.compile(python_pattern)
@@ -59,6 +74,67 @@ def _scene_kind(filename: str) -> str:
     return "other"
 
 
+def _text_table_audit(root: Path, pattern: re.Pattern):
+    summary = {
+        "available_tables": 0,
+        "missing_tables": [],
+        "rows": 0,
+        "nonempty_cells": 0,
+        "signals": 0,
+        "by_table": {},
+    }
+    ledger_tables = []
+
+    for relative, fields in HUMAN_TEXT_TABLES.items():
+        path = root / relative
+        if not path.is_file():
+            summary["missing_tables"].append(relative)
+            continue
+
+        table_rows = 0
+        field_stats = {
+            field: {"nonempty": 0, "signals": 0}
+            for field in fields
+        }
+        field_ids = {field: [] for field in fields}
+
+        for row_number, row in _rows(path, ("id", *fields)):
+            table_rows += 1
+            row_id = (row.get("id") or "").strip()
+            if not row_id:
+                raise ValueError(f"{path}: empty id at CSV row {row_number}")
+            for field in fields:
+                value = row.get(field) or ""
+                if value.strip():
+                    field_stats[field]["nonempty"] += 1
+                    if pattern.search(value):
+                        field_stats[field]["signals"] += 1
+                        field_ids[field].append(row_id)
+
+        summary["available_tables"] += 1
+        summary["rows"] += table_rows
+        summary["nonempty_cells"] += sum(v["nonempty"] for v in field_stats.values())
+        summary["signals"] += sum(v["signals"] for v in field_stats.values())
+        summary["by_table"][relative] = {
+            "rows": table_rows,
+            "fields": field_stats,
+        }
+        ledger_tables.append({
+            "table": relative,
+            "rows": table_rows,
+            "fields": {
+                field: {
+                    "nonempty": field_stats[field]["nonempty"],
+                    "signals": field_stats[field]["signals"],
+                    "signal_ids": field_ids[field],
+                }
+                for field in fields
+            },
+        })
+
+    return summary, ledger_tables
+
+
 def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
     root = Path(root)
     scene_root = root / "text" / "scenes"
@@ -76,28 +152,44 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
         for name in ("ST", "SCE", "other")
     }
     scene_stats = []
+    scene_ledger = []
     for path in sorted(scene_root.rglob("*.csv")):
         kind = _scene_kind(path.name)
         rows = 0
         signals = 0
+        signal_ids = []
         for row_number, row in _rows(path, ("id", "text")):
             rows += 1
-            if pattern.search(row.get("text") or ""):
+            value = row.get("text") or ""
+            if pattern.search(value):
                 signals += 1
+                row_id = (row.get("id") or "").strip()
+                if not row_id:
+                    raise ValueError(f"{path}: empty id at CSV row {row_number}")
+                signal_ids.append(row_id)
         totals = family_totals[kind]
         totals["files"] += 1
         totals["rows"] += rows
         totals["signals"] += signals
         percent = round((signals * 100.0 / rows), 1) if rows else 0.0
+        relative = path.relative_to(scene_root).as_posix()
         scene_stats.append({
-            "file": path.relative_to(scene_root).as_posix(),
+            "file": relative,
             "kind": kind,
             "rows": rows,
             "signals": signals,
             "percent": percent,
         })
+        scene_ledger.append({
+            "file": relative,
+            "kind": kind,
+            "rows": rows,
+            "signals": signals,
+            "signal_ids": signal_ids,
+        })
 
     scene_stats.sort(key=lambda entry: (-entry["signals"], -entry["percent"], entry["file"]))
+    scene_ledger.sort(key=lambda entry: entry["file"])
     scene_files = sum(group["files"] for group in family_totals.values())
     scene_rows = sum(group["rows"] for group in family_totals.values())
     scene_signals = sum(group["signals"] for group in family_totals.values())
@@ -131,6 +223,7 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
         value = _integer(row.get("id"), event_items_path, row_number, "id")
         max_event_item_id = value if max_event_item_id is None else max(max_event_item_id, value)
 
+    human_summary, human_ledger = _text_table_audit(root, pattern)
     return {
         "scene": {
             "files": scene_files,
@@ -139,6 +232,7 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
             "by_kind": family_totals,
             "top_files": scene_stats[:max(0, top_limit)],
         },
+        "human_text_tables": human_summary,
         "item_boxes": {
             "rows": item_box_count,
             "high_event_item_rows": high_rows,
@@ -148,7 +242,20 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
             "rows": event_item_count,
             "max_id": max_event_item_id,
         },
+        "coverage_ledger": {
+            "schema": "x1-local-text-coverage-ledger-v1",
+            "scenes": scene_ledger,
+            "human_text_tables": human_ledger,
+        },
     }
+
+
+def _is_within(path: Path, directory: Path) -> bool:
+    try:
+        path.resolve().relative_to(directory.resolve())
+        return True
+    except ValueError:
+        return False
 
 
 def main(argv=None) -> int:
@@ -156,11 +263,35 @@ def main(argv=None) -> int:
     parser.add_argument("--root", required=True, type=Path, help="zmod diagnostic extraction root")
     parser.add_argument("--pattern", required=True, help="the exact PT-BR regex used by the PowerShell diagnostic")
     parser.add_argument("--top", type=int, default=20, help="number of ranked scene files to emit")
+    parser.add_argument(
+        "--ledger-out", type=Path,
+        help="optional local JSON file containing only scene/table paths, IDs and aggregate counts; must be outside --root",
+    )
     args = parser.parse_args(argv)
     if args.top < 0:
         parser.error("--top must not be negative")
     try:
         result = audit(args.root, args.pattern, args.top)
+        ledger = result.pop("coverage_ledger")
+        if args.ledger_out:
+            ledger_path = args.ledger_out.expanduser().resolve()
+            if _is_within(ledger_path, args.root):
+                raise ValueError("--ledger-out must be outside --root; keep the extracted files unchanged")
+            ledger_path.parent.mkdir(parents=True, exist_ok=True)
+            ledger_path.write_text(json.dumps(ledger, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            result["coverage_ledger"] = {
+                "path": str(ledger_path),
+                "scene_files": len(ledger["scenes"]),
+                "human_text_tables": len(ledger["human_text_tables"]),
+                "includes_text_values": False,
+            }
+        else:
+            result["coverage_ledger"] = {
+                "written": False,
+                "scene_files": len(ledger["scenes"]),
+                "human_text_tables": len(ledger["human_text_tables"]),
+                "hint": "pass --ledger-out to write the ID-only ledger outside --root",
+            }
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         return 2

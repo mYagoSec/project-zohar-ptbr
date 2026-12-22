@@ -507,3 +507,44 @@ Item box source tracing:
 - The code's fixed 32,640-byte copy vs the measured 9,216-byte file remains a potential read-past-file-buffer concern, but the rest of WorkEnd contents are not known; not a confirmed runtime bug.
 
 Next: inspect the local item-box CSV without displaying text fields, report only zero-based row IDs and event-item IDs above 72, then trace those itemNo references in actual map-unit setup data. No ISO, local assets or ZPK changed; no ZPK was created/installed.
+
+## ID-only text coverage ledger
+
+For a more precise follow-up than the per-file heuristic counts, the scene audit can write a local
+JSON ledger containing only scene/table paths, row IDs, field names and counts:
+
+```powershell
+$repo = Join-Path $env:USERPROFILE 'project-zohar-ptbr'
+$root = Join-Path $env:TEMP 'zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f'
+$diagnostic = Join-Path $repo 'tools\translation\x1_ptbr_diagnostic.ps1'
+$helper = Join-Path $repo 'tools\translation\x1_scene_data_audit.py'
+
+$patternLine = Get-Content -LiteralPath $diagnostic |
+    Where-Object { $_.TrimStart().StartsWith('$ptPattern = [regex]') } |
+    Select-Object -First 1
+if (-not $patternLine) { throw 'Canonical PT-BR pattern not found.' }
+
+$firstQuote = $patternLine.IndexOf([char]39)
+$lastQuote = $patternLine.LastIndexOf([char]39)
+if ($firstQuote -lt 0 -or $lastQuote -le $firstQuote) {
+    throw 'Could not extract the canonical PT-BR pattern.'
+}
+$pattern = $patternLine.Substring($firstQuote + 1, $lastQuote - $firstQuote - 1)
+
+$ledger = Join-Path $env:TEMP 'x1-ptbr-text-coverage-ledger.json'
+python $helper --root $root --pattern $pattern --top 20 --ledger-out $ledger
+if ($LASTEXITCODE -ne 0) { throw 'Coverage ledger generation failed.' }
+Write-Host "ID-only ledger: $ledger"
+```
+
+The ledger lists only IDs whose text cells match the diagnostic's Portuguese heuristics. It covers
+all 483 scene tables plus the player-visible text columns of terminal pages, mail subjects/senders,
+keywords, plug-ins, guide lines, save-place names, segment labels, event-item names/descriptions,
+and the system script. It does not include the text itself, the scene's speaker/context, or
+reference-only columns such as the mail tree and item-box references. Missing optional tables are
+reported separately.
+
+A signal is not proof that an entire row is translated, and a row without a signal is not proof
+that it is English. This is an ID-level triage ledger for comparing known translated portions with
+the remaining candidate rows; review the actual text locally before editing it. The destination
+must be outside the extraction root so the diagnostic cannot overwrite the user's extracted files.
