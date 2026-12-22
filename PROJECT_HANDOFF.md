@@ -1732,3 +1732,62 @@ Workflow 51127760996, commit 87eacd6644deb28ade15964af858db38f20e194e: **success
 5. Validar no runtime os menus, batalha, terminal, cenas, diálogos, guia, telas e demais recursos que tenham conteúdo PT-BR recuperado. Classificar qualquer lacuna como não suportada ou não traduzida na ISO; não inventar uma tradução.
 
 Nenhum dado textual extraído, ISO, CSV, imagem ou asset local foi enviado ao GitHub. Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; não houve merge/rebase/force-push, alteração de main, upstream ou publicação de Release.
+
+
+### 22/12/2026 — auditoria visual ampliada sem exportar conteúdo ao GitHub
+
+Commits de código na branch `work/ptbr-compat`:
+- `eb7c32d99f4e190a45c68b4aaa0fc2afd2fb6dc7`: adiciona auditoria metadata-only das imagens JPEG incorporadas às páginas UML do terminal e amplia a seleção de twins de interface.
+- `4a6869e3bf189d3b49441650594f24a4a372b83d`: amplia o inventário de imagens JPEG avulsas dentro de `data/`.
+- `57d71778414f9917a151251a7855db300743f489`: limita a extração avulsa a `data/**.jpg` e `data/**.jpeg`, reconhece as duas extensões no helper e acrescenta teste sintético para imagens em subpastas. Este é o HEAD de código deste checkpoint.
+
+#### Famílias de texturas verificadas contra o código do conversor
+
+O inventário de `games/x1/convert/x1_texture_twin.cpp` tem 26 conjuntos estáticos de textura registrados:
+- 17 arquivos estáticos sob `data/tanaka/` usados pelo Network Casino.
+- 9 arquivos em outras pastas, incluindo title objects, radar, janelas/menus do campo, sheet do terminal e status/menu/cursor da batalha.
+- A seleção do diagnóstico também cobre os conjuntos dinâmicos de esboços do cassino (`NN_Y1`, `NN_Y2`, `NN_W1`–`NN_W4`, para NN de 01 a 30) e as folhas do monitor `data/texture/fm*.xtx`.
+- As fontes `font0.tex` e `font1.tex` continuam incluídas.
+- A comparação estática confirmou que as famílias registradas pelo conversor estão cobertas pelos padrões do novo diagnóstico. Isso não inclui todas as texturas de cenário/mundo e não substitui o dump de texturas durante o jogo para recursos de outros containers ou gerados em runtime.
+
+#### JPEGs de páginas do terminal e arquivos avulsos
+
+O novo `tools/translation/x1_uml_image_audit.py`:
+- Lê, em extração local, somente os metadados estruturais das páginas `data/umn/*.uml`: cabeçalho UML, oito referências de imagem, offsets e slots.
+- Valida os JPEGs referenciados nos slots e os JPEGs avulsos `.jpg`/`.jpeg` encontrados sob `data/`.
+- Emite JSON `x1-uml-image-audit-v1` apenas com caminhos relativos, slot/place, offsets, dimensões, bytes e SHA-256. Não serializa texto da página nem pixels.
+- O diagnóstico grava esse ledger fora da pasta temporária de extração, de modo que os arquivos brutos locais podem ser removidos sem perder o índice. O ledger é local; nunca enviar as páginas UML ou imagens ao GitHub.
+- `tools/translation/test_x1_uml_image_audit.py` exercita offsets válidos/inválidos, dimensões, duplicatas e garante que texto de fixture e pixels não aparecem no JSON.
+
+O script `tools/translation/x1_ptbr_diagnostic.ps1` agora exporta as famílias de twins acima e, numa extração bruta separada, apenas as páginas UML e os JPEGs de `data/`. Não faz extração completa do disco, nem envia qualquer arquivo local.
+
+#### Tabelas de texto nativas do port
+
+Uma conferência da árvore `games/x1/text/` e das unidades de origem encontrou seis famílias de conteúdo de Episode I:
+- `main.en.txt` → `menus.csv`
+- `ov01.en.txt` → `battle.csv`
+- `ov02.en.txt` → `title-and-terminal.csv`
+- `ov10.en.txt` → `card-game.csv`
+- `ov11.en.txt` → `casino.csv`
+- `ov12.en.txt` → `agws-game.csv`
+
+Os grupos de código correspondentes são `MAIN`, `OV01`, `OV02`, `OV10`, `OV11` e `OV12`, todos com bridge já implementado. Existe ainda `ssd.en.txt`, com duas strings internas do driver SSD. A revisão de `ssd_init.c`/ `ssd_data.c` identifica uma como identidade do módulo e outra como copyright; o caminho inspecionado não demonstrou que sejam apresentadas numa tela do jogador. Portanto, essas strings ficam classificadas como metadados internos provisoriamente, não como uma lacuna comprovada de localização do jogo. Se um dump/runtime revelar que aparecem na interface, reabrir o escopo.
+
+#### CI para o último commit
+
+Workflow `51195770696`, commit `57d71778414f9917a151251a7855db300743f489`:
+- Passaram: overlay-to-table mapping, import adapter font-aware, audit agregado de scene/data, novo teste sintético de imagens UML/JPEG e validação de sintaxe PowerShell 5.1.
+- Windows tools e restauração da biblioteca de vídeo passaram.
+- Na última verificação, CMake Configure ainda estava `in_progress`; Build, CTest e arquivo ZIP ainda pendentes. **Não considerar CI verde nem usar o artefato como build validada até o run terminar em success.**
+- Os runs anteriores `51195163504` e `51195261339` foram cancelados automaticamente quando novos commits chegaram à branch; não são falhas de código. O run efetivo é `51195770696`.
+- Nenhum artefato novo foi confirmado até este checkpoint; nenhuma GitHub Release publicada.
+
+#### Ordem de trabalho depois deste checkpoint
+
+1. Confirmar o resultado final do workflow `51195770696` e registrar artefato somente se a build terminar com sucesso.
+2. Fornecer ao usuário o diagnóstico atualizado e obter apenas o ledger `x1-uml-image-ledger-*.json` e agregados seguros necessários; não pedir nem receber os arquivos UML/JPEG, CSVs com texto ou imagens extraídas.
+3. Comparar a presença do texto localizado nas seis famílias do executável/overlays com o mapeamento e as tabelas efetivas do port; ampliar só com proprietários/IDs estruturalmente provados. Os 199 itens hide/lock permanecem recusados sem revisão individual.
+4. Verificar os ledgers de JPEG e twins para decidir quais imagens já são preservadas pelo conversor e quais não têm um caminho renderizável; para o restante, usar dump runtime quando necessário.
+5. Validar no runtime que o conteúdo PT-BR já existente e suportado aparece. Distinguir explicitamente conteúdo preservado automaticamente, integrado via mod/bridge, ainda não suportado pelo port e não traduzido na ISO. Não preencher lacunas com tradução nova.
+
+Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; nenhum texto, CSV, UML, JPEG ou outro asset local foi enviado ao GitHub. Não houve merge/rebase/force-push, alteração de `main`/upstream ou publicação de Release.
