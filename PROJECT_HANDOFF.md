@@ -988,7 +988,7 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 #### Estado Git e limites preservados
 - Branch de trabalho exclusiva: `work/ptbr-compat`.
 - HEAD de código: `ab61ef1f5a801ca12641402368763656d6cc1fb1` — `tools: map remaining OV11 casino text by recovered addresses`.
-- Comparação com `main`: **140 commits à frente, 0 atrás**. `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- HEAD da branch após a atualização documental: `3fc9fea9f5dc0923c8652201ac33b85939804fbd`; HEAD de código: `ab61ef1f5a801ca12641402368763656d6cc1fb1`. Comparação com `main`: **141 commits à frente, 0 atrás**. `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
 - Nenhuma alteração no upstream `OpokXeno/project-zohar`, em `main`, em tags ou releases. Nenhum merge, rebase ou force-push foi executado.
 - A auditoria do upstream/decomp continua usando as fontes públicas fixadas no commit `5c0dc1cc877a11e797464171b2ce85fbcf2f174d`; nenhum ISO, patch, dump local ou asset protegido foi recebido ou commitado.
 
@@ -1028,6 +1028,7 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Na consulta deste registro, o job Windows x86_64 permanecia em andamento na etapa `Configure). Já terminaram com success: checkout/setup Python, testes do bridge overlay-to-table, testes do adaptador font-aware, verificação sintática PowerShell 5.1, instalação de ferramentas Windows e restore da biblioteca de decodificação de filmes.
 - Build, CTest sintético, criação e upload do artefato ainda não tinham resultado final. Consultar os logs depois da conclusão e registrar os números reais. Não declarar este marco validado apenas porque os testes Python iniciais passaram.
 - Os runs anteriores aprovados (#50929663429 e #50927582732) validam commits anteriores, não substituem a CI do HEAD `ab61ef1`.
+- O handoff desta etapa foi salvo no commit documental `3fc9fea9f5dc0923c8652201ac33b85939804fbd`; a documentação está excluída do gatilho de CI, portanto esse commit não altera o código testado no run #50947258333.
 
 #### Próxima etapa técnica
 1. Fechar a CI #50947258333 e registrar os resultados exatos de testes Python, Configure, Build, CTest, artifact e job release (o esperado continua ser release skipped; não publicar release).
