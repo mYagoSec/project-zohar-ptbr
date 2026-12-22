@@ -1359,3 +1359,18 @@ The user ran the font-aware adapter on the regenerated reports into a separate t
 - The adapter stage itself had no unflagged refusals and no codec warnings. The original draft is intact; no ZPK was created/installed.
 
 CI workflow run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269) has now completed successfully. The X1 bridge tests, font-aware adapter tests, PowerShell 5.1 syntax validation, Windows tool installation, Windows build, synthetic disc converter tests and release archive completed with success; no failed steps.
+
+
+### ZMOD validation completed for the OV02/OV12 alias batch (22 December 2026)
+
+The user reran validation with PowerShell native-command error handling corrected. Results from the separate candidate at `%TEMP%\\x1-adapter-alias-review-4bbbb9acb46f4d809d185ff0d60a42e1\\`:
+
+- `zmod diff`: exit 0. Compared the consolidated candidate tree against the X1 layout; generated six text-table files, zero whole files, zero members, zero pictures, zero other forms, zero data tables. The six table counts were: `agws-game.csv` 12 rows; `battle.csv` 762; `card-game.csv` 1; `casino.csv` 8; `menus.csv` 297; `title-and-terminal.csv` 17.
+- `zmod check`: exit 0; 0 errors and 0 conflicts with 0 active mods. It recognized six text files and no unexpected forms.
+- The first line `System.Management.Automation.RemoteException` was emitted by PowerShell's native stderr capture; the actual zmod process exit code was 0 and the command completed successfully.
+- The 12 new OV02 translations are incorporated in the candidate `title-and-terminal.csv`; the 12 encoded OV12 entries were already present in the previous draft. No previous tables were lost.
+- Candidate folder: `%TEMP%\\x1-adapter-alias-review-4bbbb9acb46f4d809d185ff0d60a42e1\\merged-draft\\`.
+- Generated validation mod folder: `%TEMP%\\x1-adapter-alias-review-4bbbb9acb46f4d809d185ff0d60a42e1\\zmod-validation\\`.
+- The pre-existing draft `%TEMP%\\x1-ptbr-mod-draft-8536778a3de3469d8c7ace698492e339\\` was not overwritten. No ZPK was created or installed.
+
+This closes the executable-table alias recovery/adapter/structural validation batch. It does not establish complete Episode I translation coverage or in-game correctness. Continue with systematic discovery and coverage of remaining player-visible text, data tables, scene/script content, fonts/glyphs, images/textures and eventual runtime validation.
