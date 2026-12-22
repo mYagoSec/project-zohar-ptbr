@@ -1374,3 +1374,51 @@ The user reran validation with PowerShell native-command error handling correcte
 - The pre-existing draft `%TEMP%\\x1-ptbr-mod-draft-8536778a3de3469d8c7ace698492e339\\` was not overwritten. No ZPK was created or installed.
 
 This closes the executable-table alias recovery/adapter/structural validation batch. It does not establish complete Episode I translation coverage or in-game correctness. Continue with systematic discovery and coverage of remaining player-visible text, data tables, scene/script content, fonts/glyphs, images/textures and eventual runtime validation.
+
+# LATEST CONTINUATION CHECKPOINT — 22 December 2026 (after OV02/OV12 ZMOD validation)
+
+This is the current continuation point. It supersedes every earlier section that says the bridge reports, adapter, or ZMOD validation are still pending.
+
+## Repository and branch
+- Repository: `mYagoSec/project-zohar-ptbr`; branch: `work/ptbr-compat`.
+- HEAD before this checkpoint: `19a6b320d24f23d3722c503bf473de806d4cf78c`.
+- Branch comparison at this checkpoint: 188 ahead / 0 behind of fork `main`.
+- Fork `main` and upstream `OpokXeno/project-zohar` remain untouched. No merge, rebase, force-push, release or ZPK install.
+
+## Closed milestone: six executable text tables
+- The real local ISO dump produced 8,660 source rows. The bridge uses exact address/structure matches and explicit, tested owner aliases only.
+- The latest local OV02 report has 19 mappings, zero unresolved, zero key conflicts. The 14 new alias mappings expanded the mapped portion beyond the prior five ListText entries.
+- The latest local OV12 report has 86 mappings, zero unresolved, zero conflicts. Forty-one `s_aWepTbl.0` entries were cross-checked by ELF address and pointer index; `s_aWepPicTbl.0` remains excluded as image lookup IDs.
+- Adapter results for the new aliases: OV02 17 encoded, 2 hidden/locked refused, 0 other refusals, 0 codec warnings; OV12 12 encoded, 74 hidden/locked refused, 0 other refusals, 0 codec warnings. The 12 OV12 translations were already in the draft; OV02 adds 12 genuinely new rows to the consolidated candidate.
+- Previous six-table candidate state: after the alias batch, the consolidated tree still contains six text CSVs: menus 297, battle 762, title-and-terminal 17, card-game 1, casino 8, agws-game 12.
+- `zmod diff` returned exit 0 and generated exactly six text-table overrides; `zmod check` returned exit 0 with 0 errors and 0 conflicts. The PowerShell RemoteException line was stderr capture noise, not a zmod failure.
+- Consolidated candidate: `%TEMP%\\x1-adapter-alias-review-4bbbb9acb46f4d809d185ff0d60a42e1\\merged-draft\\`.
+- ZMOD validation folder: `%TEMP%\\x1-adapter-alias-review-4bbbb9acb46f4d809d185ff0d60a42e1\\zmod-validation\\`.
+- Original draft `%TEMP%\\x1-ptbr-mod-draft-8536778a3de3469d8c7ace698492e339\\` remains untouched. No ZPK has been packed or installed.
+
+## CI
+- Workflow run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269) completed with success: bridge tests, adapter tests, PowerShell syntax check, Windows tools, Build, synthetic disc converter tests and release archive all passed. This is build/test coverage, not in-game verification.
+
+## What is already translated on the user's converted game data
+The earlier local diagnostic (21 December) found 483 scene CSVs / 9,610 rows, of which 2,796 rows triggered Portuguese heuristics; data tables: 36 CSVs / 4,898 records, of which 375 triggered Portuguese heuristics. These are candidate indicators only, not a translation percentage or exact proof. The diagnostic extraction was temporary and its files were not preserved in that run.
+- The local data-table export differed from the source documentation's expected total mainly at `field/event-items.csv`: 72 local rows versus 255 documented; the difference of 183 remains unexplained. Do not treat it as a confirmed missing translation until the actual file size/content and table parsing are inspected.
+- The report found zero Portuguese heuristic signals in native program text tables, which is consistent with the port sourcing these from its own `x1.project.zpk` instead of executing the PS2 ELF. That is why the executable bridge work was required.
+- Scene/script and data files are read from the converted game data; they may already carry the source patch's translation. The next step is an evidence-based local audit of their exported CSVs and exact table IDs, not to overwrite them blindly or duplicate them in a mod.
+
+## Immediate next work block: retained export and scene/data audit
+1. Run `tools/translation/x1_ptbr_diagnostic.ps1` again against the same default Zohar data selection as the prior diagnostic, but with `-KeepExtractedFiles`. Do not change `DataRoot` between runs if it was set previously; use the same value as before. It writes the full extracted CSVs only under the user's local Temp directory and prints the path.
+2. Keep all CSVs, extracted strings and assets local. Share only the textual aggregate report/path, never upload the extracted folder or source strings.
+3. Audit the 483 scene files and 36 data tables separately: determine translated versus unchanged cells, locate the 183 event-item discrepancy, and distinguish files already translated in the converted game from missing project-side executable text. Do not infer 100% from heuristics.
+4. In parallel, continue reviewing only unmapped executable owners with explicit code/ELF evidence. Keep ambiguous groups `msg00.0`, `msg00.1`, `text.3` and flagged rows excluded until proved.
+5. Then investigate font/glyph support and localized images/textures, before final ISO conversion, in-game runtime checks and Windows packaging.
+
+## Known local paths
+- ZMOD: `C:\Users\Yago\Desktop\Demais pastas\zohar-0.4.1-windows-x86_64\zohar-0.4.1-windows-x86_64\zmod.exe`.
+- Fork checkout: `C:\Users\Yago\project-zohar-ptbr`.
+- Diagnostic script: `tools\translation\x1_ptbr_diagnostic.ps1` inside that checkout.
+- User ISO path and hash remain registered in section 6; do not ask again.
+- Existing extracted base text CSV root: `%TEMP%\\x1-zohar-base-babb94a78ded4fa59b5e0896b9768c2\\text\\`.
+- Bridge dump and adapter reports remain local at the paths recorded earlier.
+
+## Remaining project scope
+Scene/script text and table coverage; any further player-visible executable strings not safely mapped yet; PT-BR font/glyph checks; necessary graphic asset replacements; conversion plus runtime verification of opening, menus, field, dialogue, battle and terminal; final Windows x86_64 package. Episode II/III are not active. Do not claim the entire project is nearly done.
