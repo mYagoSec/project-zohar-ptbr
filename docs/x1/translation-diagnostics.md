@@ -28,8 +28,12 @@ if (-not (Test-Path -LiteralPath $iso -PathType Leaf)) {
     throw "ISO not found: $iso"
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $extractor 'txfam_ovl.py') -PathType Leaf)) {
+if (-not (Test-Path -LiteralPath $extractor)) {
     git clone https://github.com/JessiGodsibb/Xenosaga1PythonExtractor.git $extractor
+    if ($LASTEXITCODE -ne 0) { throw 'Could not clone the Xenosaga I extractor.' }
+}
+elseif (-not (Test-Path -LiteralPath (Join-Path $extractor 'txfam_ovl.py') -PathType Leaf)) {
+    throw "The folder exists but is not the expected extractor checkout: $extractor"
 }
 
 python --version
@@ -94,8 +98,12 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
 
    ```powershell
    $fork = Join-Path $env:USERPROFILE 'project-zohar-ptbr'
-   if (-not (Test-Path -LiteralPath (Join-Path $fork 'tools\translation\x1_ovl_table_bridge.py') -PathType Leaf)) {
+   if (-not (Test-Path -LiteralPath $fork)) {
        git clone --branch work/ptbr-compat --single-branch https://github.com/mYagoSec/project-zohar-ptbr.git $fork
+       if ($LASTEXITCODE -ne 0) { throw 'Could not clone the Project Zohar PT-BR fork.' }
+   }
+   elseif (-not (Test-Path -LiteralPath (Join-Path $fork 'tools\translation\x1_ovl_table_bridge.py') -PathType Leaf)) {
+       throw "The folder exists but is not the expected Project Zohar checkout: $fork"
    }
    Set-Location -LiteralPath $fork
    ```
@@ -124,6 +132,7 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
            MatchedRows = $report.counts.matched_rows
            Mapped = $report.counts.mapped
            UnmappedOrAmbiguous = $report.counts.unmapped_or_ambiguous
+           Unmapped = @($report.unmapped | Where-Object status -eq 'unmapped').Count
            Ambiguous = @($report.unmapped | Where-Object status -eq 'ambiguous').Count
            Conflicts = $report.counts.key_conflicts
            Ignored = $report.counts.ignored_non_table_rows
