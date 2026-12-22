@@ -41,6 +41,7 @@ MAIN_POINTER_SOURCES = (
 MAIN_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "main.en.txt"
 OV11_SOURCE = ROOT / "games" / "x1" / "src" / "ov11" / "cajino_get.c"
 OV11_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov11.en.txt"
+OV11_ADDRESS_MAP = ROOT / "tools" / "translation" / "x1_ov11_elf_text_addresses.json"
 OV11_VIEWER_RECORDS = 30
 OV11_VIEWER_FIELDS = 2
 OV11_VIEWER_CELL = re.compile(
@@ -846,6 +847,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="OV11 cajino_get.c with registered gallery viewer cells")
     parser.add_argument("--ov11-text-table", type=Path, default=OV11_TEXT_TABLE,
                         help="Zohar ov11.en.txt (default: this fork table)")
+    parser.add_argument("--ov11-address-map", type=Path, default=OV11_ADDRESS_MAP,
+                        help="recovered OV11 ELF address-to-key metadata map")
     parser.add_argument("--source-c", type=Path, default=SOURCE_C,
                         help="Zohar data_eth_name_get.c (default: this fork's source)")
     parser.add_argument("--text-table", type=Path, default=TEXT_TABLE,
@@ -917,9 +920,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ov11_text_table = args.ov11_text_table.read_text(encoding="utf-8-sig")
             ov11_pointer_tables = parse_ov11_viewer_cells(ov11_source)
             ov11_valid_keys = parse_ov01_keys(ov11_text_table)
+            ov11_address_data = json.loads(args.ov11_address_map.read_text(encoding="utf-8-sig"))
+            if ov11_address_data.get("schema") != "zohar-x1-ov11-elf-text-address-map-v1":
+                raise ValueError("ov11-address-map has an unknown schema")
+            ov11_address_map = ov11_address_data.get("addresses")
+            if not isinstance(ov11_address_map, dict):
+                raise ValueError("ov11-address-map has no address dictionary")
+            if any(
+                not re.fullmatch(r"[0-9a-fA-F]{8}", str(address))
+                or not isinstance(key, str)
+                for address, key in ov11_address_map.items()
+            ):
+                raise ValueError("ov11-address-map contains an invalid address or key")
+            missing_keys = set(ov11_address_map.values()) - ov11_valid_keys
+            if missing_keys:
+                raise ValueError(f"OV11 address registrations reference missing text-table keys: {sorted(missing_keys)}")
             report = build_report(
                 raw_rows, {}, ov11_valid_keys, ov11_pointer_tables,
                 group_prefix="OV11 ", source_id_prefix="ovl:OV11.OVL:", family="ov11",
+                address_map=ov11_address_map,
             )
         else:
             rg_disp_source = args.source_ov12_rg_disp_c.read_text(encoding="utf-8-sig")

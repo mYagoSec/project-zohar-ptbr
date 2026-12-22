@@ -45,6 +45,10 @@ class EthNameTableTests(unittest.TestCase):
         cls.ov11_text_table = (ROOT / "games/x1/text/ov11.en.txt").read_text(encoding="utf-8")
         cls.ov11_pointer_tables = bridge.parse_ov11_viewer_cells(cls.ov11_source)
         cls.ov11_valid_keys = bridge.parse_ov01_keys(cls.ov11_text_table)
+        cls.ov11_address_data = json.loads(
+            (ROOT / "tools/translation/x1_ov11_elf_text_addresses.json").read_text(encoding="utf-8")
+        )
+        cls.ov11_address_map = cls.ov11_address_data["addresses"]
         cls.ov02_pointer_tables = bridge.parse_registered_pointer_cell_files(
             bridge.OV02_POINTER_SOURCES, "OV02"
         )
@@ -329,6 +333,58 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(entries[58], "viewer_text_kos_mos_cg")
         self.assertEqual(entries[59], "viewer_text_cg_image_of_kos_mos")
         self.assertTrue(set(entries).issubset(self.ov11_valid_keys))
+
+    def test_ov11_recovered_address_map_covers_the_nine_remaining_casino_keys(self):
+        self.assertEqual(
+            self.ov11_address_data["schema"],
+            "zohar-x1-ov11-elf-text-address-map-v1",
+        )
+        self.assertEqual(len(self.ov11_address_map), 9)
+        self.assertEqual(len(set(self.ov11_address_map.values())), 9)
+        self.assertTrue(set(self.ov11_address_map.values()).issubset(self.ov11_valid_keys))
+        self.assertEqual(
+            self.ov11_address_map["00a0c130"],
+            "poker_play5_coins_text",
+        )
+        self.assertEqual(
+            self.ov11_address_map["00a0c358"],
+            "coin_exchange_buy_coins_text",
+        )
+        viewer_keys = {
+            key
+            for entries in self.ov11_pointer_tables.values()
+            for key in entries
+            if key is not None
+        }
+        self.assertEqual(len(viewer_keys), 60)
+        self.assertEqual(len(self.ov11_valid_keys), 69)
+        self.assertEqual(viewer_keys | set(self.ov11_address_map.values()), self.ov11_valid_keys)
+
+    def test_ov11_minigame_text_rows_map_by_recovered_elf_address(self):
+        rows = [
+            {
+                "id": f"ovl:OV11.OVL:{address}",
+                "grp": "OV11 mini_g",
+                "ord": index,
+                "ctx": "mini_g",
+                "src": f"mini-game source {index}",
+                "font": "field",
+            }
+            for index, address in enumerate(self.ov11_address_map)
+        ]
+        report = bridge.build_report(
+            rows, {}, self.ov11_valid_keys, self.ov11_pointer_tables,
+            group_prefix="OV11 ", source_id_prefix="ovl:OV11.OVL:", family="ov11",
+            address_map=self.ov11_address_map,
+        )
+        self.assertEqual(report["counts"]["mapped"], 9)
+        self.assertEqual(report["counts"]["address_map_rows"], 9)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 0)
+        self.assertEqual(
+            {entry["zohar_key"] for entry in report["mappings"]},
+            set(self.ov11_address_map.values()),
+        )
+        self.assertTrue(all(entry["mapping_method"] == "elf-address" for entry in report["mappings"]))
 
     def test_ov11_gallery_rows_map_by_flattened_record_and_field_position(self):
         rows = []

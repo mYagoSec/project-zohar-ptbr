@@ -1,0 +1,26 @@
+{
+  "schema": "zohar-x1-ov11-elf-text-address-map-v1",
+  "source": {
+    "repository": "OpokXeno/xsg-i-decomp",
+    "path": "config/symbols/ov11.renames.json",
+    "commit": "5c0dc1cc877a11e797464171b2ce85fbcf2f174d",
+    "method": "Recovered D_<8-hex> address -> recovered C symbol name -> exact tools/port/text_pass.py snake() normalization -> existing games/x1/text/ov11.en.txt key. No text similarity or fuzzy matching."
+  },
+  "counts": {
+    "source_renames": 133,
+    "addresses": 9,
+    "distinct_keys": 9,
+    "keys_with_multiple_addresses": 0
+  },
+  "addresses": {
+    "00a0c130": "poker_play5_coins_text",
+    "00a0c150": "poker_play10_coins_text",
+    "00a0c170": "poker_play30_coins_text",
+    "00a0c190": "poker_play100_coins_text",
+    "00a0c1d8": "poker_no_more_coins_text",
+    "00a0c1f8": "poker_continue_game_text",
+    "00a0c208": "poker_double_or_nothing_text",
+    "00a0c358": "coin_exchange_buy_coins_text",
+    "00a0c380": "coin_exchange_exit_text"
+  }
+}
