@@ -1254,3 +1254,14 @@ A revisão do dump real mostrou:
 ### Refinement after inspecting OV12 call sites (22 December 2026)
 
 The `s_aWepPicTbl.0` layout is structurally understood, but its strings are weapon-picture lookup identifiers compared with `strcasecmp` in `rg_disp.c`. They are not player-facing text. The alias was therefore removed from the bridge allow-list and a regression test now asserts that these rows remain ignored. Only `s_aWepTbl.0` remains as an additional pointer-index cross-check against its existing ELF-address mapping; the adapter continues to enforce every hide/lock flag.
+
+
+### 22/12/2026 — testes de regressão dos aliases aprovados no CI
+
+O workflow `ci`, execução [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269), confirmou sucesso nas etapas:
+- `Test X1 overlay-to-table mapping` — sucesso.
+- `Test X1 font-aware import adapter` — sucesso.
+- `Check the PowerShell 5.1 diagnostic script` — sucesso.
+- `Install tools (Windows)` — sucesso.
+
+No momento deste registro, o job `windows-x86_64` continua executando etapas posteriores de build/testes do projeto; não registrar o workflow inteiro como verde até o término.

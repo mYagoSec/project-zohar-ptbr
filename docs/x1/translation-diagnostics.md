@@ -396,3 +396,8 @@ The bridge now has an explicit per-family alias allow-list, preserves each raw e
 ### OV12 image lookup identifiers are not translation text (22 December 2026)
 
 Although the 36 `s_aWepPicTbl.0` pointers have a proven 32-byte record stride, `rg_disp.c` uses their strings only as image lookup identifiers in a `strcasecmp` comparison. The bridge intentionally does not alias this group into player-facing text mappings. A regression test covers that exclusion. Only `s_aWepTbl.0` remains aliased to cross-check the already recovered address map with registered pointer indexes; hide/lock flags remain enforced by the adapter.
+
+
+### CI result for explicit owner aliases (22 December 2026)
+
+Workflow `ci`, run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269): the X1 overlay-to-table bridge tests, font-aware adapter tests, PowerShell 5.1 syntax check, and Windows tool installation all completed successfully. The overall `windows-x86_64` job was still running later build/test steps at the time of this entry; do not report the entire workflow as passed until its final conclusion is success.
