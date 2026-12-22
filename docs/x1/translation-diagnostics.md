@@ -14,7 +14,7 @@ C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Ma
 
 Reuse this path in future PowerShell instructions; do not ask the user to provide it again. Check it with `Test-Path -LiteralPath $iso` before running a command. The ISO stays on the user's computer and must never be uploaded or committed. The extractor and bridge outputs contain extracted source strings; keep them under `$env:TEMP` and do not upload or commit them.
 
-The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. Its `requirements.txt` installs the Python dependencies. The commands below read the ISO and write a local JSON report; they do not patch or rewrite the ISO.
+The executable overlay extractor is maintained separately at [LinuxJessi/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. Its `requirements.txt` installs the Python dependencies. The commands below read the ISO and write a local JSON report; they do not patch or rewrite the ISO.
 
 ### Prepare and run the local extractor (Windows PowerShell)
 
@@ -29,7 +29,7 @@ if (-not (Test-Path -LiteralPath $iso -PathType Leaf)) {
 }
 
 if (-not (Test-Path -LiteralPath $extractor)) {
-    git clone https://github.com/JessiGodsibb/Xenosaga1PythonExtractor.git $extractor
+    git clone https://github.com/LinuxJessi/Xenosaga1PythonExtractor.git $extractor
     if ($LASTEXITCODE -ne 0) { throw 'Could not clone the Xenosaga I extractor.' }
 }
 elseif (-not (Test-Path -LiteralPath (Join-Path $extractor 'txfam_ovl.py') -PathType Leaf)) {
