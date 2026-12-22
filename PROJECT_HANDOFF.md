@@ -1178,3 +1178,28 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Nenhuma flag de inclusão foi usada. Não promover as linhas hidden/locked nem aceitar o warning automaticamente. Especialmente no OV12, somente 12 de 86 ficaram no draft com os filtros atuais.
 - Próximo passo: usar `zmod diff --game x1 <draft-root> <mod-folder>` para materializar apenas os rows que realmente diferem do jogo e criar manifest local, depois executar `zmod check --game x1 <mod-folder>`. A referência de comportamento/CLI é `tools/zmod/zmod_tool.cpp` upstream: diff recebe dois caminhos posicionais (árvore editada e pasta mod); check recebe a pasta mod. Só depois de `check` avaliar IDs, placeholders, glyphs, encoding e limites de célula poderemos decidir se o draft pode ser mantido. Ainda não criar ZPK nem instalar.
 - Os oito CSVs? Não: exatamente seis CSVs (menus, battle, title-and-terminal, card-game, casino, agws-game) foram gerados. A base original permanece intacta. Nenhum arquivo local foi enviado ao GitHub.
+
+
+### 22/12/2026 — primeira validação real do mod de seis tabelas
+
+- O draft gerado com o `txcodec.py` real foi comparado com a base de `zmod extract` e validado localmente com o `zmod.exe` do pacote 0.4.1. A validação inicial encontrou um único erro em `text/battle.csv`, chave `eth_name_increases_rare_item_acquisition_rate10_format2`: a frase PT-BR continha `10% a`, que foi interpretada pelo verificador como a conversão `%a`, embora a tabela não passe argumento algum.
+- A tradução dessa única chave foi ajustada de “Aumenta em 10% a chance de obter itens raros” para “Aumenta em 10 por cento a chance de obter itens raros”. O adaptador foi executado novamente: OV01 codificou 761 linhas, manteve 38 recusas e aceitou zero warnings. Uma comparação completa do CSV confirmou que somente a chave indicada mudou; contexto, original, IDs e demais linhas permaneceram iguais.
+- Dois arquivos de backup que haviam sido colocados acidentalmente dentro de `text/` foram movidos para `%TEMP%\\x1-ptbr-preserved-backups\\`. O draft final voltou a conter exatamente seis CSVs.
+- Resultado final de `zmod diff`: 6/6 arquivos comparados e 6 tabelas de texto alteradas (297 menus, 761 battle, 5 title-and-terminal, 1 card-game, 8 casino, 12 agws-game). `zmod check`: **0 erros e 0 conflitos**, com seis text files, zero arquivos fora do layout, zero membros/imagens/outras formas e zero tabelas de dados. Mod temporário validado em `%TEMP%\\x1-ptbr-bridge-review-final-5ac5f17152e4491c82a27bac6ccb758c\\`.
+- As contagens totais do adaptador continuam: **1.084 chaves codificadas e 198 recusas**, sem warnings aceitos. As recusas são 197 linhas hidden/locked e uma linha com warning de codec; nenhuma flag `--include-flagged` ou `--allow-warnings` foi usada. Essas linhas continuam fora do mod até revisão individual.
+- Esse marco comprova que as seis tabelas atuais são importáveis e que as 1.084 alterações codificadas passam pelo verificador do Zohar 0.4.1. **Não comprova cobertura completa de textos do Episode I**, nem valida fontes/glyphs, assets/texturas, cenas/scripts ou exibição durante o jogo. Nenhum ZPK foi criado ou instalado; ISO, dados de jogo e relatórios extraídos permaneceram locais.
+
+### 22/12/2026 — conferência upstream da release 0.4.2
+
+- O upstream publicou a release **0.4.2** em 22/12/2026, no commit `b9614546a4ea3404fe13d57d6652da23225e16a6`, sete commits após a base anterior `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- A correção diretamente relevante ao Episode I é a ordem de desenho das sombras/contornos de fontes HD sob `ZR_BLEND_DEST_ALPHA`, usada nas janelas de diálogo: a face é desenhada antes da sombra e a escrita de alpha é preservada durante a passagem da sombra.
+- Essa implementação já está presente no branch `work/ptbr-compat`: `games/x1/src/main/xgl_font.c` é idêntico ao upstream 0.4.2; `tests/test_x1_font_hd_shadow.c` também é idêntico, e o alvo correspondente está registrado em `tests/CMakeLists.txt`. Portanto, não foi necessário duplicar/portar esse patch.
+- A release 0.4.2 também contém alterações gerais de overlay/controles, processamento de FMV e correções específicas de X2/X3. Elas foram avaliadas separadamente; não foram copiadas indiscriminadamente nesta etapa. O upstream e a branch `main` do fork não foram alterados.
+- A validação local do mod continua feita pelo `zmod.exe` 0.4.1 existente no PC; a conferência do código do branch considerou a implementação e o teste de X1 do upstream 0.4.2. Nenhuma CI nova foi declarada por esta validação local.
+
+### Próxima ordem de trabalho após a primeira aprovação do zmod
+
+1. Inspecionar a recusa única de codec do OV01 e classificar as 197 linhas hidden/locked por tabela e motivo, sem ativar opt-ins em massa.
+2. Fechar as lacunas de mapeamento/owners das overlays e revisar a cobertura real das tabelas de programa.
+3. Avançar para cenas/scripts, tabelas binárias, fontes/glyphs e assets gráficos traduzidos.
+4. Só depois de cobertura suficiente e revisão das recusas criar um ZPK local, testar a montagem e validar sistemas reais do Episode I em execução.

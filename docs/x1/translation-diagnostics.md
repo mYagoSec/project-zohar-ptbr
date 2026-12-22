@@ -344,3 +344,18 @@ Next, run the real `txcodec.py` adapter on all six reports without opt-in flags.
 The six local adapter runs used the extractor's actual `txcodec.py`, the clean CSV bases exported by the user's installed Zohar 0.4.1 package, and default-safe flags (no `--include-flagged`, no `--allow-warnings`). Results: MAIN 297/382 encoded (85 hidden/locked refused); OV01 761/799 encoded (37 hidden/locked plus one codec-warning refusal); OV02 5/5; OV10 1/2 (one hidden/locked refused); OV11 8/8; OV12 12/86 (74 hidden/locked refused). Total 1,084 unique keys were encoded and 198 rows refused; no warnings were accepted. These are generated local draft CSVs, not yet accepted by Zohar. Do not promote flagged or warning rows automatically.
 
 Next validate the generated edited tree with `zmod diff --game x1 <draft-root> <mod-folder>`, then `zmod check --game x1 <mod-folder>`. Do not pack or install until check has no unresolved errors and the rows/placeholder/cell-size output has been reviewed.
+
+
+### First successful real Zohar table validation (22 December 2026)
+
+The user corrected one real OV01 placeholder collision: the Portuguese string “Aumenta em 10% a chance de obter itens raros” contained `%a`, which the Zohar checker treated as a formatting conversion even though that cell has no arguments. It was changed to “Aumenta em 10 por cento a chance de obter itens raros”. The adapter regenerated `battle.csv`; a full CSV comparison confirmed that only this one ID changed and that the existing 38 refusals remained (37 hidden/locked, one codec warning), with zero accepted warnings.
+
+The temporary backup copies were moved outside the mod's `text/` directory. A fresh `zmod diff` then compared exactly six intended CSVs and copied six text tables: `menus.csv` 297 rows, `battle.csv` 761, `title-and-terminal.csv` 5, `card-game.csv` 1, `casino.csv` 8 and `agws-game.csv` 12. `zmod check` completed with **0 errors and 0 conflicts**. This confirms the IDs, placeholders/conversions and cell constraints for these encoded rows in the six imported program tables; it does not prove complete Episode I translation coverage or in-game behavior.
+
+Across all six adapter runs, 1,084 unique keys were encoded and 198 rows refused (197 hidden/locked and one codec warning); no opt-in flags were used and no warnings were accepted. Keep those rows excluded until individually audited. No ZPK was packed or installed; all generated mod trees, reports and backups remain local.
+
+### Upstream 0.4.2 review (22 December 2026)
+
+Upstream 0.4.2 was published at commit `b9614546a4ea3404fe13d57d6652da23225e16a6`. Its Episode I-specific fix changes HD font shadow/outline ordering under destination-alpha blending for field dialogue windows. The development branch already contains the exact upstream `games/x1/src/main/xgl_font.c` implementation and the identical `tests/test_x1_font_hd_shadow.c` test, registered in `tests/CMakeLists.txt`; no duplicate port was needed. Other 0.4.2 changes were not copied indiscriminately because the active task remains the Episode I translation. No upstream or fork `main` branch was modified.
+
+Next: inspect the single OV01 codec-warning refusal and classify hidden/locked rows without bulk opt-ins, then continue the remaining executable, scene, data-table, font and asset coverage work.
