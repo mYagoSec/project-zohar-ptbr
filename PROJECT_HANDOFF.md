@@ -12,18 +12,18 @@
 
 Este é o fork pessoal do usuário do [Project Zohar](https://github.com/OpokXeno/project-zohar), um port para PC da trilogia **Xenosaga de PlayStation 2**.
 
-O objetivo não é criar outro emulador, reimplementar o Project Zohar do zero ou transformar o projeto em um port genérico. Queremos partir do código original do Project Zohar e concluir uma adaptação funcional da tradução brasileira de **Xenosaga Episode I**, mantendo o máximo possível das funcionalidades, correções, desempenho e compatibilidade do projeto upstream. O histórico da branch contém investigações e testes de outros episódios, mas eles não fazem parte do objetivo ativo desta fase.
+O objetivo não é criar outro emulador, reimplementar o Project Zohar do zero ou transformar o projeto em um port genérico. Queremos partir do código original do Project Zohar e concluir a **integração técnica da tradução brasileira que já existe na ISO local de Xenosaga Episode I** — sem retraduzir o jogo — mantendo o máximo possível das funcionalidades, correções, desempenho e compatibilidade do projeto upstream. O histórico da branch contém investigações e testes de outros episódios, mas eles não fazem parte do objetivo ativo desta fase.
 
 ### Objetivo atual — concluir exclusivamente o Episode I
 
-O único objetivo ativo é entregar uma versão Windows x86_64 do Project Zohar capaz de converter, iniciar e executar **Xenosaga Episode I com a tradução PT-BR PO.B.R.E./TransXeno 2.0.1 integrada**, aproveitando a ISO local do usuário e os recursos oficiais de modificação do Zohar.
+O único objetivo ativo é entregar uma versão Windows x86_64 do Project Zohar capaz de converter, iniciar e executar **Xenosaga Episode I com todo o conteúdo PT-BR que já existe na ISO local do usuário visível no jogo recompilado**, aproveitando os recursos oficiais de conversão e modificação do Zohar. A ISO traduzida é a fonte de verdade: recuperar e integrar o que já está traduzido, sem criar traduções novas.
 
 O projeto será considerado concluído quando:
 
 1. A ISO USA do Episode I usada pelo usuário converter sem falhas e produzir os packs principais e de renderização válidos, sem contornar verificações de integridade.
-2. Os textos da tradução PT-BR que pertencem ao executável do PS2 forem mapeados para as tabelas equivalentes do port, codificados com o codec/fontes corretos e instalados como um mod Zohar validado.
-3. Os diálogos, cenas, mensagens, tabelas de dados e demais textos visíveis do Episode I estiverem cobertos, preservando comandos, placeholders, limites de células e caracteres.
-4. As fontes/glyphs e os recursos gráficos que a tradução realmente modifica — incluindo imagens e texturas — forem identificados e integrados quando necessário.
+2. **Todo texto PT-BR existente no executável/overlays da ISO traduzida** for recuperado, mapeado para as tabelas equivalentes do port, codificado com codec/fontes corretos e instalado como mod Zohar validado, preservando o conteúdo original da tradução.
+3. Os diálogos, cenas, mensagens, tabelas de dados e demais textos visíveis que já estejam traduzidos na ISO forem preservados pelo conversor ou integrados ao port, conforme a origem de cada recurso, preservando comandos, placeholders, limites de células e caracteres. Não preencher lacunas com tradução manual: conteúdo que já não esteja traduzido na ISO permanece como no jogo original.
+4. As fontes/glyphs e os recursos gráficos que a tradução realmente modifica — incluindo imagens e texturas — forem identificados e integrados a partir da própria ISO quando necessário, sem redesenhar ou recriar conteúdo que já existe nela.
 5. zmod diff e zmod check aprovarem o mod; a conversão e uma sessão real do Episode I forem testadas nos pontos relevantes (início, menus, exploração, diálogos, combate e demais sistemas que usem tabelas traduzidas).
 6. O pacote Windows x86_64 final estiver documentado, reproduzível e sem regressões conhecidas introduzidas pelo fork.
 
@@ -276,6 +276,30 @@ A compilação usa o preset `release`. Não executar builds, testes ou pacotes d
 ## 6. Tradução brasileira e como tratá-la — escopo ativo: Episode I
 
 ### Episode I
+
+#### Diretriz principal do usuário — recuperar a tradução existente, não retraduzir (22/12/2026)
+
+O usuário esclareceu explicitamente que **não quer uma nova tradução do jogo**. A tradução PT-BR já existe na ISO que ele possui; o esforço de tradução manual seria enorme e desnecessário. O resultado desejado é tornar **100% do conteúdo que já está traduzido nessa ISO visível dentro do Project Zohar recompilado**.
+
+Regras obrigatórias desta fase:
+- Tratar a ISO local traduzida como fonte de verdade para textos, fontes, glyphs, imagens e texturas.
+- Recuperar, mapear, converter e integrar os dados PT-BR que já estão presentes na ISO. Não redigir, completar, adaptar ou retraduzir diálogos/menus por conta própria.
+- Se determinada linha, tela ou recurso não estiver traduzido na ISO, manter o conteúdo original. O escopo é 100% da tradução existente, não 100% do jogo traduzido.
+- Preservar literalmente conteúdo, IDs, controles de script/fontes, placeholders, bytes especiais e recursos visuais. As conversões necessárias devem mudar somente o formato/representação exigidos pelo port.
+- Não usar heurísticas de português como fonte de tradução nem como porcentagem de cobertura. Elas servem apenas para triagem; a presença/ausência deve ser verificada no dado de origem e no resultado convertido.
+- Não criar substitutos textuais para itens marcados como hide/lock nem liberar essas flags em lote. Só reconsiderar uma linha após provar que ela contém conteúdo PT-BR realmente visível ao jogador e que possui mapeamento estrutural inequívoco.
+- Distinguir recursos já preservados automaticamente pelo conversor daqueles que a recompilação substitui ou não carrega. Não gerar overrides redundantes para diálogos que já chegam corretamente da ISO.
+
+#### Modelo de cobertura — o que precisa atravessar a recompilação
+
+1. **Volumes de cena (data/scene/*.evt)**: o texto dos diálogos está nos próprios volumes de roteiro. A documentação do Zohar indica que esses recursos chegam pelo disco convertido; confirmar que os dados localizados são preservados, sem tratar cada sinal do ledger como texto faltando.
+2. **Texto do programa (executável/overlays)**: menus, batalha, título/terminal e minijogos são tabelas da implementação nativa do port, cuja base é inglesa e não recebe automaticamente as strings do executável original do PS2. O bridge ELF/overlay → tabela Zohar é necessário para recuperar essas strings da ISO traduzida.
+3. **Tabelas binárias de dados**: terminal, guia, locais de save, textos de segmentos e itens de evento são tabelas extraídas dos arquivos de dados. Verificar por tabela quais conteúdos já são mantidos pelo pack convertido e quais precisam de um mod de dados; não retraduzir nem alterar campos numéricos sem relação com a tradução.
+4. **Fontes e glyphs**: verificar se os caracteres usados pela tradução existem nas fontes convertidas e se os glyphs da própria ISO são preservados. Recuperar o glyph original quando necessário; não desenhar substitutos por conveniência.
+5. **Imagens/texturas e outros recursos visuais**: inventariar as alterações da ISO traduzida e comparar com os twins/render pack e recursos que o Zohar realmente carrega. Os quatro arquivos de imagem auditados anteriormente são apenas uma amostra, não cobertura completa.
+6. **Recursos textuais fora das tabelas já modeladas**: procurar conteúdo de jogador que exista em arquivos binários/raw ainda não representados pelo Zohar. Só adicionar suporte quando a presença e o papel visível do recurso forem demonstrados.
+
+A validação final deve comparar, por recurso, a tradução já presente na ISO com o que o jogo recompilado realmente mostra. Classificar cada item como: preservado automaticamente, integrado via mod/bridge, ainda não suportado pelo port, ou não traduzido na ISO. A meta de conclusão é que não reste conteúdo PT-BR da ISO sem uma dessas classificações e que todo conteúdo já traduzido e suportado apareça no runtime.
 
 #### ISO local de referência do usuário — não perguntar novamente
 
@@ -1661,3 +1685,50 @@ CI para esse commit:
 - A última verificação upstream desta sessão confirmou release `0.4.2` e upstream `main` em `b9614546a4ea3404fe13d57d6652da23225e16a6`; nenhuma mudança upstream posterior a portar. O `main` do fork continua na base `edad942ec37448c0740d9e282a8aaea24f88583e`.
 
 Próxima ação: confirmar o resultado final do workflow; em caso de sucesso, pedir uma única execução local do helper com `--ledger-out` usando a extração já preservada. Revisar somente os IDs e contagens do ledger para priorizar os volumes/tabelas com cobertura PT-BR incompleta. Manter o JSON ID-only na máquina do usuário até ele optar por compartilhar; nunca enviar as CSVs ou o texto extraído ao GitHub.
+
+
+### 22/12/2026 — mudança de escopo confirmada pelo usuário: 100% da tradução existente na ISO
+
+Este checkpoint **substitui** qualquer indicação anterior de que a próxima etapa seria traduzir/redigir textos de cena ou preencher linhas sem português. O usuário não deseja retradução. O objetivo é extrair e integrar exatamente o que já foi traduzido na ISO local, com fidelidade, até que todo esse conteúdo possa ser visto no Project Zohar recompilado. Qualquer conteúdo que não esteja traduzido na ISO deve continuar original.
+
+#### Resultado do ledger ID-only enviado pelo usuário
+
+Arquivo recebido: x1-ptbr-text-coverage-ledger-f08674e19e38426a932d24db2135b4f5.json. O JSON não contém frases, nomes, descrições ou diálogo; contém apenas caminhos, IDs e contagens.
+
+- Cenas: 483 CSVs / 9.610 registros / 2.796 IDs com sinais heurísticos de português; 281 arquivos com ao menos um sinal.
+- ST: 312 arquivos / 6.821 registros / 2.167 sinais.
+- SCE: 171 arquivos / 2.789 registros / 629 sinais.
+- Tabelas de texto humano incluídas no ledger: 369 células/IDs com sinais no total. Destaques: terminal pages 248/326; guide 59/135; segment texts 11/64; keywords 6/245; plugins description 5/6; mail subjects 3/81; event-item descriptions 36/72 e names 1/72. Save-place fields e system script não tiveram sinais.
+- Os 2.796 sinais de cena e 369 sinais de tabela **não são uma contagem comprovada de traduções nem de conteúdo faltando**. A regex pode gerar falsos positivos e falsos negativos. Não calcular porcentagem de tradução a partir disso.
+- A contagem por tipo no ledger atual é 171 SCE + 312 ST. Isso deve ser tratado como a classificação fornecida por este artefato, distinta de resumos agregados anteriores que separavam um arquivo de tipo residual.
+
+#### Descoberta arquitetural confirmada na documentação do fork
+
+- docs/x1/translations.md descreve os textos de cena como constantes dos volumes .evt que o conversor carrega do disco.
+- docs/x1/translation-diagnostics.md esclarece que as tabelas de cena refletem os recursos localizados do disco convertido, enquanto os textos de menus/batalha/título/minijogos são tabelas inglesas da implementação nativa do port, não strings automaticamente copiadas do executável original do PS2.
+- Assim, não tratar os sinais de cenas como trabalho de tradução/importação pendente sem antes comparar o conteúdo do volume convertido com a fonte. Priorizar a integração do texto do executável/overlays e auditar separadamente as tabelas binárias e os assets visuais.
+
+#### Estado técnico já obtido — não repetir sem necessidade
+
+- O bridge e o adaptador de importação já mapeiam/encodam partes das tabelas do executável/overlays com o codec real do projeto.
+- O candidato de seis tabelas passou zmod diff e zmod check, ambos com exit 0, zero erros e zero conflitos: menus.csv (297), battle.csv (762), title-and-terminal.csv (17), card-game.csv (1), casino.csv (8), agws-game.csv (12). Não foi criado nem instalado ZPK.
+- O agregado anterior mais recente foi de 1.097 entradas codificadas e 199 recusas hide/lock, sem warnings de codec aceitos e sem liberação de flags. Reavaliar recusas individualmente somente com evidência de conteúdo visível ao jogador; nunca liberar tudo em lote.
+- A auditoria de imagens ainda é parcial: 15 PNGs de twins selecionados e quatro índices não representam todo o conteúdo visual da tradução.
+- O caso evtitem.dat tem 72 registros efetivamente presentes na ISO e no main.zpk local. Não preencher os IDs ausentes nem sintetizar dados; esse assunto permanece uma discrepância de conteúdo/reachability e não deve ser confundido com retradução.
+
+#### CI do ledger concluída
+
+Workflow 51127760996, commit 87eacd6644deb28ade15964af858db38f20e194e: **success**.
+- Passaram: testes X1 de overlay-to-table mapping, import adapter font-aware, auditoria agregada scene/data, sintaxe PowerShell 5.1, configure, build Windows x86_64, testes sintéticos de conversores e geração do arquivo ZIP.
+- CTest: 10 selecionados, 8 aprovados, 2 skipped (test_text_forms e test_zr_image_replace_default), 0 falhas.
+- Artefato zohar-windows-x86_64: ID 17578765438, 33.044.150 bytes, SHA-256 7aad1cbc56785eed610ea97b66d07a468aef9f547fc2e306f7236306acaad50b, expira em 22/03/2027. Nenhuma GitHub Release foi publicada.
+
+#### Próxima ordem de trabalho
+
+1. Não repetir a extração completa nem pedir novos CSVs se os arquivos locais preservados servirem. Usar o ledger apenas para direcionar verificações de integridade.
+2. Fechar o caminho dos textos do executável/overlays: comparar a fonte PT-BR da ISO, os mapeamentos de proprietário/ID, o texto resultante do mod e as tabelas nativas do port. Ampliar a cobertura apenas com mapeamento estrutural provado, preservando exatamente a tradução original.
+3. Fazer um inventário determinístico das 36 tabelas de dados e dos arquivos textuais/visuais associados, separando o que o conversor já preserva do que precisa de mod/bridge.
+4. Auditar integralmente fontes/glyphs e imagens/texturas alteradas pela tradução; as contagens parciais anteriores não encerram essa área.
+5. Validar no runtime os menus, batalha, terminal, cenas, diálogos, guia, telas e demais recursos que tenham conteúdo PT-BR recuperado. Classificar qualquer lacuna como não suportada ou não traduzida na ISO; não inventar uma tradução.
+
+Nenhum dado textual extraído, ISO, CSV, imagem ou asset local foi enviado ao GitHub. Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; não houve merge/rebase/force-push, alteração de main, upstream ou publicação de Release.
