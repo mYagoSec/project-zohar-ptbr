@@ -1643,3 +1643,21 @@ Conclusão operacional:
 - As 39 linhas altas da tabela local existem e são recompensas efetivas, mas não há referência de colocação identificada para elas nos scripts públicos de cena que foram auditados.
 - Não é necessário pedir ao usuário outro comando PowerShell neste checkpoint; a auditoria local de linhas já fechou. Próximo trabalho deve concentrar-se em documentar a cobertura/limites do rastreamento estático e prosseguir com o planejamento de tradução de cenas, sem modificar `evtitem.dat`, inventar registros, alterar o conversor ou produzir/instalar ZPK.
 - Nenhuma ISO, extração, CSV, diálogo ou asset local foi alterado ou enviado ao GitHub.
+
+### 22/12/2026 — ledger local de cobertura textual por ID
+
+Nova ferramenta no commit `87eacd6644deb28ade15964af858db38f20e194e`:
+- `tools/translation/x1_scene_data_audit.py` agora pode emitir `x1-local-text-coverage-ledger-v1` com IDs de linhas que acionam o detector heurístico, separados por cada um dos 483 arquivos de cena e por coluna textual.
+- A allowlist cobre `text/scripts/system.csv`, terminal pages/mails/keywords/plugins/guide, save-place names, segment labels e event-item names/descriptions. Colunas de referência/contexto como mail tree, item-box links e nomes anexados a referências numéricas ficam fora.
+- `--ledger-out` grava o JSON somente com caminhos relativos, IDs, nomes de colunas e contagens; nenhum valor de texto, descrição, speaker/context ou diálogo é serializado. A ferramenta recusa destino dentro da raiz da extração para preservar os CSVs exportados.
+- O resumo de stdout contém apenas agregados e o caminho do ledger. Sinal heurístico não equivale a tradução confirmada; IDs sem sinal também não significam necessariamente inglês.
+- Adicionado teste sintético que verifica os IDs por campo e garante que os textos privados de fixture não aparecem no ledger. Atualizado `docs/x1/translation-diagnostics.md` com o uso local.
+- Commit de código: `87eacd6644deb28ade15964af858db38f20e194e` (`feat: add ID-only Episode I text coverage ledger`).
+
+CI para esse commit:
+- Workflow [`51127760996`](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51127760996) foi disparado por push.
+- Passaram os testes X1 overlay-to-table, adaptador font-aware, novo audit de scene/data e verificação de sintaxe PowerShell 5.1.
+- Na última checagem, CMake Configure ainda estava em andamento; Windows Build, CTest e arquivo de release estavam pendentes. **Não registrar como CI verde até o workflow terminar com success.**
+- A última verificação upstream desta sessão confirmou release `0.4.2` e upstream `main` em `b9614546a4ea3404fe13d57d6652da23225e16a6`; nenhuma mudança upstream posterior a portar. O `main` do fork continua na base `edad942ec37448c0740d9e282a8aaea24f88583e`.
+
+Próxima ação: confirmar o resultado final do workflow; em caso de sucesso, pedir uma única execução local do helper com `--ledger-out` usando a extração já preservada. Revisar somente os IDs e contagens do ledger para priorizar os volumes/tabelas com cobertura PT-BR incompleta. Manter o JSON ID-only na máquina do usuário até ele optar por compartilhar; nunca enviar as CSVs ou o texto extraído ao GitHub.
