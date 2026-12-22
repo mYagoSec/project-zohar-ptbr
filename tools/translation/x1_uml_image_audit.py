@@ -151,14 +151,19 @@ def audit(root: Path) -> dict[str, Any]:
             pages_with_images.add(relative)
 
     standalone: list[dict[str, Any]] = []
-    title = files_root / "data" / "title.jpg"
-    if title.is_file():
+    data_root = files_root / "data"
+    standalone_paths = sorted(
+        (p for p in data_root.rglob("*") if p.is_file() and p.suffix.lower() == ".jpg"),
+        key=lambda p: p.as_posix().lower(),
+    ) if data_root.is_dir() else []
+    for image_path in standalone_paths:
+        relative = image_path.relative_to(files_root).as_posix()
         try:
-            data = title.read_bytes()
-            standalone.append(_image_record("data/title.jpg", data, 0))
+            data = image_path.read_bytes()
+            standalone.append(_image_record(relative, data, 0))
         except (OSError, ValueError) as exc:
             issues.append({
-                "file": "data/title.jpg",
+                "file": relative,
                 "problem": f"standalone JPEG invalid: {exc.__class__.__name__}: {exc}",
             })
 

@@ -99,7 +99,7 @@ try {
     $rawExtractArgs = @("extract") + $commonArgs + @(
         $pageRawRoot,
         "data/umn/*.uml",
-        "data/title.jpg",
+        "**.jpg",
         "--raw",
         "--quiet"
     )
