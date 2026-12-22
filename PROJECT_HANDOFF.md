@@ -268,6 +268,15 @@ A compilação usa o preset `release`. Não executar builds, testes ou pacotes d
 
 ### Episode I
 
+#### ISO local de referência do usuário — não perguntar novamente
+
+- Caminho informado pelo usuário para a ISO americana de Xenosaga Episode I:
+  \`C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso\`
+- Reutilizar exatamente esse caminho em comandos PowerShell que precisem ler a ISO, entre aspas ou como uma string atribuída a uma variável. O caminho deve ser usado automaticamente nas próximas sessões; não pedir ao usuário para informá-lo novamente.
+- A ISO permanece na máquina do usuário. Nunca solicitar upload, copiar para o repositório, anexar em relatórios ou incluir em commits/releases.
+- Para verificações locais, confirmar apenas que o caminho existe com \`Test-Path -LiteralPath $iso\`. Se o arquivo não existir mais nesse local, perguntar somente pelo novo caminho.
+- Extractor previsto: [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor), que fornece \`txfam_ovl.py\`, \`txcodec.py\` e os módulos auxiliares. Os relatórios \`rows.json\` e \`*-map.json\` contêm strings extraídas da ISO e devem permanecer locais; pedir ao usuário somente contagens/status e mensagens de erro necessárias.
+
 O usuário tem acesso a versões brasileiras de Episode I e também testou um patch xdelta PO.B.R.E./TransXeno aplicado sobre uma imagem americana original.
 
 O erro `bar_m.xtx` surgiu nos dois cenários. O trabalho atual está focado em diagnosticar corretamente a camada ARX antes de decidir qualquer regra de compatibilidade.
@@ -1075,7 +1084,7 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Nenhuma ISO, patch, dump local, asset de jogo ou outro dado protegido foi recebido ou commitado. Continuar a não solicitar esses arquivos; relatórios com strings extraídas permanecem locais.
 
 #### Próxima tarefa
-1. Avançar com a validação local do bridge no Episode I usando os dados já convertidos do usuário: o `txfam_ovl.py dump` do extractor externo e o bridge `--family ov10` podem gerar um relatório somente na máquina do usuário. Solicitar, quando necessário, apenas contagens, status de linhas não mapeadas/ambíguas e mensagens de erro — não o JSON bruto com as strings.
+1. Avançar com a validação local do bridge no Episode I usando a ISO de referência já registrada acima, sem pedir novamente seu caminho. Executar `txfam_ovl.py dump` pelo extractor externo e gerar os relatórios das famílias MAIN, OV01, OV02, OV10, OV11 e OV12 somente na máquina do usuário. Solicitar, quando necessário, apenas contagens, status de linhas não mapeadas/ambíguas/conflitantes e mensagens de erro — nunca o JSON bruto com strings extraídas.
 2. Em seguida, validar o fluxo completo do adaptador com `txcodec.py` e o CSV-base da mesma build/data set do Zohar; comparar com `zmod diff` e validar com `zmod check` antes de considerar qualquer override utilizável.
 3. Continuar a cobertura de Episode I em ordem baseada em evidência: tabelas do programa, dados, scripts/cenas, fontes/glyphs e imagens/texturas. Não expandir mapeamentos para buffers graváveis sem conhecer tamanho, encoding e regra de escrita; não usar associação aproximada.
 4. Manter Episodes II e III no escopo final, mas só avançar para eles sem comprometer a consolidação do fluxo PT-BR de Episode I. Preservar os quatro commits upstream portados. RecompLauncher continua local; não implementar CRT, shaders, overlays ou integração pública.
