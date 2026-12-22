@@ -1245,7 +1245,12 @@ Conclusão provisória: as 197 recusas não devem ser contabilizadas como 197 li
 
 A revisão do dump real mostrou:
 - OV02: além dos cinco registros `ListText` já mapeados, há arrays com índices compatíveis com as declarações registradas do fork: `moji00.0` (3 slots presentes em uma tabela de 4), `moji01.1` (3 slots presentes em 4), `mes.7` (2 em 3), `text2.2` (3 em 3) e `text2.4` (3 em 4). Os grupos `msg00.0`, `msg00.1` e `text.3` continuam sem alias porque colidem com múltiplas variáveis/estruturas no código ou têm índices repetidos; não foram mapeados.
-- OV12: `s_aWepPicTbl.0` tem 36 linhas exatamente nos offsets de palavra `0, 8, ..., 280`, correspondentes aos 36 registros de 32 bytes e seus ponteiros registrados. `s_aWepTbl.0` tem 41 linhas nos offsets `0, 2, ..., 80`; além do alias estrutural, seus endereços já tinham mapeamento ELF independente.
-- O bridge passou a aplicar uma allow-list explícita de aliases de pontuação (OV02: `moji00.0`, `moji01.1`, `mes.7`, `text2.2`, `text2.4`; OV12: `s_aWepPicTbl.0`, `s_aWepTbl.0`). Ele mantém o nome bruto do grupo e registra separadamente o proprietário C canônico. Não há normalização genérica de nomes.
-- Foram adicionados testes para os aliases OV02, o stride dos ponteiros da tabela de imagens de armas OV12 e a concordância obrigatória entre índice/ponteiro e endereço ELF no OV12.
+- OV12: `s_aWepTbl.0` tem 41 linhas nos offsets `0, 2, ..., 80`; o alias serve para exigir que os índices registrados concordem com o mapa de endereços ELF independente. A estrutura `s_aWepPicTbl.0` também tem 36 ponteiros em offsets `0, 8, ..., 280`, mas o call site em `rg_disp.c` usa esses valores somente como identificadores de busca de imagens via `strcasecmp`. Eles não são texto visível e ficam deliberadamente fora da allow-list de aliases.
+- O bridge aplica uma allow-list explícita de aliases de pontuação (OV02: `moji00.0`, `moji01.1`, `mes.7`, `text2.2`, `text2.4`; OV12: somente `s_aWepTbl.0` para validação cruzada). Ele mantém o nome bruto do grupo e registra separadamente o proprietário C canônico. Não há normalização genérica de nomes.
+- Foram adicionados testes para os aliases OV02, para garantir que IDs de lookup de imagens OV12 não sejam promovidos a texto traduzível, e para exigir concordância entre índice/ponteiro e endereço ELF no OV12.
 - Antes de usar novos mapeamentos no draft, aguardar CI e regenerar somente os relatórios locais OV02/OV12; depois passar pelo adaptador real e comparar o CSV candidato. Não usar opt-ins de flags ou warnings, não criar/instalar ZPK.
+
+
+### Refinement after inspecting OV12 call sites (22 December 2026)
+
+The `s_aWepPicTbl.0` layout is structurally understood, but its strings are weapon-picture lookup identifiers compared with `strcasecmp` in `rg_disp.c`. They are not player-facing text. The alias was therefore removed from the bridge allow-list and a regression test now asserts that these rows remain ignored. Only `s_aWepTbl.0` remains as an additional pointer-index cross-check against its existing ELF-address mapping; the adapter continues to enforce every hide/lock flag.

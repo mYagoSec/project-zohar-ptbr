@@ -387,7 +387,12 @@ Next work should move to visible-text coverage and remaining mapping gaps, rathe
 
 The real dump showed a small, structurally provable set of punctuation-only owner mismatches:
 - OV02: `moji00.0` → `moji00_0` (3 present slots in a 4-pointer array), `moji01.1` → `moji01_1` (3/4), `mes.7` → `mes_7` (2/3), `text2.2` → `text2_2` (3/3), and `text2.4` → `text2_4` (3/4). These are backed by the fork's explicit X1_TEXT_POINTER_CELL registrations and index ordering.
-- OV12: `s_aWepPicTbl.0` → `s_aWepPicTbl_0` (36 pointers at word offsets 0, 8, …, 280 within 36 32-byte records), and `s_aWepTbl.0` → `s_aWepTbl_0` (41 pointers at word offsets 0, 2, …, 80 within 41 8-byte records). The latter also has an independent recovered ELF address map, which must agree with the structural pointer-index result.
+- OV12: only `s_aWepTbl.0` → `s_aWepTbl_0` is in the alias allow-list (41 pointers at word offsets 0, 2, …, 80 within 41 8-byte records). Its structural pointer-index result must agree with the independent recovered ELF address map. `s_aWepPicTbl.0` also has 36 registered pointers at offsets 0, 8, …, 280, but `rg_disp.c` uses these values as image lookup identifiers via `strcasecmp`; they are not player-facing text and are deliberately not promoted to translation mappings.
 - `msg00.0`, `msg00.1`, and `text.3` are deliberately not aliased: multiple candidate C variables/structures or duplicate row indexes prevent an unambiguous owner-to-cell association.
 
 The bridge now has an explicit per-family alias allow-list, preserves each raw executable owner in `owner_table`, adds `canonical_owner_table`, and checks ELF-address and pointer-index candidates together. Regression tests cover the new aliases and the OV12 independent-evidence agreement. CI is pending; local reports and adapter imports must be regenerated and reviewed before changing the validated draft.
+
+
+### OV12 image lookup identifiers are not translation text (22 December 2026)
+
+Although the 36 `s_aWepPicTbl.0` pointers have a proven 32-byte record stride, `rg_disp.c` uses their strings only as image lookup identifiers in a `strcasecmp` comparison. The bridge intentionally does not alias this group into player-facing text mappings. A regression test covers that exclusion. Only `s_aWepTbl.0` remains aliased to cross-check the already recovered address map with registered pointer indexes; hide/lock flags remain enforced by the adapter.

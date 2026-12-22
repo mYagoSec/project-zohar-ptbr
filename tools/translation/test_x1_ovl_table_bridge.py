@@ -206,18 +206,15 @@ class EthNameTableTests(unittest.TestCase):
             for item in report["mappings"]
         ))
 
-    def test_ov12_punctuation_alias_maps_weapon_picture_pointer_stride(self):
+    def test_ov12_picture_asset_ids_are_not_promoted_to_player_text(self):
         rows = []
-        for word_index, key, address in (
-            (8, "rg_disp_s_a_wep_pic_tbl_0_lg24vx", 0x00A54AA0),
-            (280, "rg_disp_s_a_wep_pic_tbl_0_lw_vx4", 0x00A54980),
-        ):
+        for word_index, address in ((8, 0x00A54AA0), (280, 0x00A54980)):
             rows.append({
                 "id": f"ovl:OV12.OVL:{address:x}",
                 "grp": "OV12 s_aWepPicTbl.0",
                 "ord": word_index * bridge.ORDER_STRIDE + (address & 0xFFFFF),
                 "ctx": "s_aWepPicTbl.0",
-                "src": "Weapon picture identifier",
+                "src": "Weapon picture lookup identifier",
                 "font": "field",
             })
         report = bridge.build_report(
@@ -225,16 +222,10 @@ class EthNameTableTests(unittest.TestCase):
             group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
             owner_aliases=bridge.OV12_OWNER_ALIASES,
         )
-        self.assertEqual([item["zohar_key"] for item in report["mappings"]], [
-            "rg_disp_s_a_wep_pic_tbl_0_lg24vx",
-            "rg_disp_s_a_wep_pic_tbl_0_lw_vx4",
-        ])
-        self.assertEqual(report["counts"]["mapped"], 2)
-        self.assertEqual(report["counts"]["pointer_array_rows"], 2)
-        self.assertTrue(all(
-            item["mapping_method"] == "pointer-index"
-            for item in report["mappings"]
-        ))
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"], [])
+        self.assertEqual(report["counts"]["matched_rows"], 0)
+        self.assertEqual(report["counts"]["ignored_non_table_rows"], 2)
 
     def test_ov12_aliased_weapon_table_requires_address_and_pointer_agreement(self):
         row = {

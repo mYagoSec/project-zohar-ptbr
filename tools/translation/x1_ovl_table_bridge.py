@@ -81,7 +81,9 @@ OV02_OWNER_ALIASES = {
     "text2.4": "text2_4",
 }
 OV12_OWNER_ALIASES = {
-    "s_aWepPicTbl.0": "s_aWepPicTbl_0",
+    # The event-weapon names are cross-checked against recovered ELF addresses.
+    # s_aWepPicTbl.0 is intentionally omitted: those are picture lookup IDs,
+    # not player-facing text (rg_disp.c compares them with strcasecmp).
     "s_aWepTbl.0": "s_aWepTbl_0",
 }
 
