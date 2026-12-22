@@ -71,14 +71,36 @@ if ($LASTEXITCODE -ne 0) { throw 'Python 3.9 or newer is required.' }
 # Read-only preflight: identify the disc build and inspect its boot ELF/overlays.
 python (Join-Path $extractor 'cli.py') region --iso $iso
 if ($LASTEXITCODE -ne 0) {
-    throw 'The disc preflight failed. Send the console output; do not run the bridge yet.'
+    Write-Warning 'The TOC preflight did not complete. Check the fallback section below before deciding whether executable rows can be inspected.'
 }
 
-# Stop here and send the region report for review before generating bridge rows.
-# Do not run txfam_ovl.py dump until the report confirms the image is suitable.
+# Review the region report (or the fallback metadata when region cannot parse a TOC)
+# before generating bridge rows.
 ```
 
 Python must be version 3.9 or newer. The region preflight is read-only. Its `USA retail` label is based on the boot executable name and expected Episode I files; it is not proof that every overlay is byte-for-byte retail or that a translation patch was not applied. Review the boot SHA-256, symbol-table count and overlay inventory before relying on static address maps. The later dump is also read-only; its output contains extracted game strings and must remain local.
+
+### If `region` fails while parsing `XENOSAGA.00`
+
+A `TocError: XENOSAGA.00: bad file name at ...` means the extractor could not validate the TOC with its current parser. It does **not**, by itself, prove that the entire ISO is corrupt. `region.info()` reads the boot executable and overlay inventory first, but only prints its report after parsing the available bigfile TOCs, so a TOC exception hides that otherwise useful metadata.
+
+The executable-string dump is a separate read-only path: `txfam_ovl.py dump` reads the boot ELF and root `.OVL` files through the ISO9660 directory and does not parse `XENOSAGA.00` / `XENOSAGA.10`. Before using the static retail-address bridge, run this metadata-only probe and confirm the USA executable, its symbol table, and the required overlays:
+
+```powershell
+$metadataJson = python -c "import sys,json,hashlib; sys.path.insert(0, r'$extractor'); from iso9660 import IsoImage; from region import elf_symbol_count; from txsource import identify_disc; p=sys.argv[1]; iso=IsoImage(p); boot=iso.boot_elf_name(); exe=bytes(iso.read_file(boot)) if boot and boot in iso.files else b''; overlays=sorted(n for n in iso.files if not iso.files[n].is_dir and n.count(chr(92)) == 0 and n.upper().endswith('.OVL')); print(json.dumps({'build':identify_disc(p),'boot':boot,'boot_bytes':len(exe),'boot_sha256':hashlib.sha256(exe).hexdigest() if exe else None,'symbols':elf_symbol_count(exe) if exe else None,'overlays':overlays})); iso.close()" "$iso"
+if ($LASTEXITCODE -ne 0 -or -not $metadataJson) { throw 'The metadata-only ISO probe failed.' }
+$metadata = $metadataJson | ConvertFrom-Json
+$metadata | Format-List
+
+$requiredOverlays = 'OV01.OVL','OV02.OVL','OV10.OVL','OV11.OVL','OV12.OVL'
+$missingOverlays = @($requiredOverlays | Where-Object { @($metadata.overlays) -notcontains $_ })
+if ($metadata.build -ne 'usa' -or $metadata.boot -ne 'SLUS_204.69' -or
+    [int]$metadata.symbols -le 0 -or $missingOverlays.Count -gt 0) {
+    throw "Do not use the static bridge yet. Missing overlays: $($missingOverlays -join ', ')"
+}
+```
+
+Only after that probe passes may `txfam_ovl.py dump` be run. A passing metadata probe validates the executable source needed by this bridge; it does **not** validate the bigfile TOC or the scene/data chains. If the probe fails, stop and send the metadata/error text rather than trying the bridge.
 
 ## Running it
 
@@ -130,11 +152,11 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    if ($LASTEXITCODE -ne 0) { throw 'Disc inspection failed; stop here.' }
    ```
 
-   Send the complete text printed by `region` for review before generating bridge rows. This command reads the image and does not modify it. Its `USA retail` label is based on the boot executable name and expected Episode I files; it is **not** proof that all overlays are byte-for-byte retail or that a translation patch has not been applied. The report's boot hash, symbol-table count and overlay inventory help determine whether the static retail-address maps can safely be used.
+   Send the complete `region` report for review before generating bridge rows. Its `USA retail` label is based on the boot executable name and expected Episode I files; it is **not** proof that all overlays are byte-for-byte retail or that a translation patch has not been applied. The boot hash, symbol-table count and overlay inventory are the evidence needed to decide whether the static retail-address maps can safely be used. If `region` fails with a `TocError` on `XENOSAGA.00`, use the metadata-only fallback in the section above; do not assume the ISO is corrupt, and do not skip the boot/symbol/overlay checks.
 
-   Important correction: `txfam_ovl.py dump --iso ... --out ...` is still a valid command in the current extractor. It produces the overlay/executable rows consumed by our bridge. The extractor also has a newer full translation catalog/editor, but that is a separate workflow and is not a replacement for this bridge input.
+   Important correction: `txfam_ovl.py dump --iso ... --out ...` is still a valid command in the current extractor. It produces the overlay/executable rows consumed by our bridge. This dump reads the boot ELF and root overlays via ISO9660 and is independent of the bigfile TOC parser. The extractor also has a newer full translation catalog/editor, but that is a separate workflow and is not a replacement for this bridge input.
 
-2. After we review the `region` report and confirm that the saved image is the right source for the existing maps, dump its rows locally:
+2. After the `region` report or fallback metadata confirms the USA executable, a non-empty symbol table, and the required overlays, dump its rows locally:
 
    ```powershell
    python .\txfam_ovl.py dump --iso "$iso" --out "$env:TEMP\x1-rows.json"
