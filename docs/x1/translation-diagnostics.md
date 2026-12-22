@@ -490,3 +490,16 @@ Parser caveat: the tolerant TOC scan parsed 8,613 records / 34 non-ASCII names, 
 Decomp source review shows 255 table slots × 128 bytes and a fixed 32,640-byte copy, while the actual file entry measured above is 9,216 bytes. xglCdReadFilePart rounds an uncompressed 9,216-byte read to 10,240 bytes; InitUwamonoSys then copies 32,640 bytes from WorkEnd. This appears to read beyond the bytes supplied by that file read, but the initialization/content of the rest of shared work memory is not yet proven. Keep this as a potential runtime concern, not a confirmed bug. dataEvtItmNameGet has no visible bounds check; upstream docs say IDs 73–255 have no names and 39 item-box rows reference IDs above 72. This is not proof those rows are reachable or displays are corrupted.
 
 The matching ISO-entry/main.zpk bytes show no evidence of truncation along that recovered path; however, the incomplete TOC scan means the source measurement remains provisional. Do not pad/synthesize rows or modify the converter. Next: re-run a complete tolerant TOC parse with both filler patterns, then audit event-item IDs above 72 and their actual map-unit references. No local strings/assets were committed; no ZPK was created or installed.
+### 22/12/2026 — complete TOC validation and item-box reference tracing
+
+Full XENOSAGA.00 TOC parsing passed. TOC size is 169,984 bytes / 83 sectors; file entries stop at byte offset 168,196, immediately before the exact repeated `Hacked by BahaBulle (c)2016` filler. Parser counted 8,573 files and 74 directories, matching the reference. `karakama\evtitem.dat` appears exactly once at sector 3537, uncompressed, with 9,216 bytes / 72 complete 128-byte records. SHA-256 is `ef8ae744e3e40a021b754609cf1b5386c3e4b7cb4f898c951321d3d3161433bd`; local `main.zpk` raw extraction is byte-identical. This closes the ISO-versus-pack measurement; no conversion truncation evidence.
+
+Item box source tracing:
+- `field/item-boxes.csv` is exported with zero-based `id` and columns `kind`, `item`, `count`, `chance`, `money`.
+- `kind=event_item` chooses event-item IDs in `item`; the 39 rows above 72 in upstream docs are table rows, not proof of 39 live map placements.
+- `ItemUnitInfo.itemNo` is the 16-bit field at Uwamono args offset 2. `Unit.setArgs` writes the unit's argument bytes; offset 0 holds `mapType`, and `InitUwamono` dispatches type 4 to `InitItemBox`.
+- `InitItemBox` treats `itemNo` as an index into the 601-row `ItemBoxTbl`; when opened, the code reads that row's kind/item and for category 10 calls `GetItemName` with the referenced event-item ID.
+- Therefore the 39 high-ID table rows need a separate reachability test: identify the `itemNo` values actually supplied to item-box/item-symbol Uwamono units in scene/map data. Text translation CSVs are dialogue/text only and must not be treated as code-placement indexes.
+- The code's fixed 32,640-byte copy vs the measured 9,216-byte file remains a potential read-past-file-buffer concern, but the rest of WorkEnd contents are not known; not a confirmed runtime bug.
+
+Next: inspect the local item-box CSV without displaying text fields, report only zero-based row IDs and event-item IDs above 72, then trace those itemNo references in actual map-unit setup data. No ISO, local assets or ZPK changed; no ZPK was created/installed.

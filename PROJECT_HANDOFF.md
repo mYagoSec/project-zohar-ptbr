@@ -1502,3 +1502,24 @@ Current conclusion: the current main.zpk raw evtitem.dat matches the 9,216-byte 
 3. Continue scene translation planning from the corrected ST/SCE ranking; keep all extracted dialogue and local binary data off GitHub.
 
 No ISO, local extraction or draft was modified; no ZPK was created or installed.
+### 22/12/2026 — full ISO TOC validation and item-box reachability investigation
+
+The user completed a corrected, read-only parse of the entire XENOSAGA.00 TOC:
+- TOC length 169,984 bytes / 83 sectors; real entry region ends at byte offset 168,196.
+- Filler signature is `Hacked by BahaBulle (c)2016` (28 bytes including NUL); exact repeated filler suffix confirmed.
+- Parser now stops exactly at filler start: 8,573 file records and 74 directory records, matching the decomp/extractor reference. Exit 0, no structural errors.
+- `karakama\evtitem.dat` found exactly once, sector 3537, uncompressed, 9,216 bytes, exactly 72 complete 128-byte records, no remainder.
+- SHA-256 `ef8ae744e3e40a021b754609cf1b5386c3e4b7cb4f898c951321d3d3161433bd`; byte-identical to the raw file independently extracted from `main.zpk`.
+- The TOC/entry comparison is now closed for this ISO and current `main.zpk`. No evidence of conversion truncation. The earlier count mismatch was caused by the modified TOC filler signature, not extra file entries.
+
+Important source tracing for the next item-box audit (same decomp commit `OpokXeno/xsg-i-decomp@5c0dc1cc877a11e797464171b2ce85fbcf2f174d`):
+- Zohar's `games/x1/convert/x1_table_forms.cpp` exports `field/item-boxes.csv` with `id` numbering from 0 and columns `kind`, `item`, `count`, `chance`, `money`.
+- Event-item table field is `kind=event_item`; `item` is the actual event-item ID, not the item-box index. The documented 39 high IDs refer to table rows whose `kind` is event_item and whose `item` is above 72.
+- `ItemUnitInfo.itemNo` lives at offset `+0x1A2` in a Uwamono unit's argument area (the low-level `ItemUnitInfo` view has two leading bytes then the `itemNo` halfword). `Unit.setArgs(offset,value,size)` writes those argument bytes; Uwamono `mapType` is at argument offset 0 and itemNo at offset 2.
+- `InitUwamono` dispatches mapType 4 to `InitItemBox`; `InitItemBox` uses `info->itemNo` as an index into `ItemBoxTbl` and only rejects values >=602. The box-open task later loads `category` and `item` from that row; for event-item category it calls `GetItemName`, which indexes `EvtItemTbl` by the event-item ID.
+- Consequently the 39 high event-item table rows are not automatically 39 placed or reachable boxes. To establish practical impact, identify which `itemNo` indices are actually supplied to item-box Uwamono instances in the scene/map data. The `text/scenes` translation CSVs only contain text rows, so do not treat their text contents as a source-code placement index.
+- The decomp docs say records 1–72 have names and 73–255 are empty, but the measured ISO file only supplies 72 records. The fixed 32,640-byte copy in `InitUwamonoSys` remains a possible read-beyond-file-buffer concern, but the contents of memory after the 10,240-byte sector-rounded read have not been proved; do not call it a confirmed bug.
+
+Next local validation: aggregate-only inspect `%TEMP%\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\tables\field\item-boxes.csv` for the exact 39 high event-item rows, listing only row IDs / item IDs / counts. Then trace whether those table row IDs appear as `itemNo` arguments in any placed item-box or item-symbol units, without printing raw dialogue or committing extracted data.
+
+No local source assets, strings, ISO or ZPK were changed; no ZPK was created or installed.
