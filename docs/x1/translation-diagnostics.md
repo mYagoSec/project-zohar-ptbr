@@ -38,7 +38,7 @@ if (-not (Test-Path -LiteralPath $extractor -PathType Container)) {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Invoke-WebRequest -Uri 'https://github.com/JessiGodsibb/Xenosaga1PythonExtractor/archive/refs/heads/main.zip' -OutFile $zip -UseBasicParsing
-        Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
+        Expand-Archive -Path $zip -DestinationPath $work -Force
 
         if (-not (Test-Path -LiteralPath (Join-Path $source 'cli.py') -PathType Leaf) -or
             -not (Test-Path -LiteralPath (Join-Path $source 'txfam_ovl.py') -PathType Leaf)) {
@@ -141,13 +141,38 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    if ($LASTEXITCODE -ne 0) { throw 'The Xenosaga I overlay dump failed; send the error text, not the JSON file.' }
    ```
 
-3. Clone the fork's development branch once (or reuse your existing local checkout), then open PowerShell at its root. The fork contains the bridge and its pinned text tables:
+3. Download the fork's development branch without Git (or reuse your existing local checkout), then open PowerShell at its root. The ZIP URL below points specifically to `work/ptbr-compat`; the fork contains the bridge and its pinned text tables:
 
    ```powershell
    $fork = Join-Path $env:USERPROFILE 'project-zohar-ptbr'
-   if (-not (Test-Path -LiteralPath $fork)) {
-       git clone --branch work/ptbr-compat --single-branch https://github.com/mYagoSec/project-zohar-ptbr.git $fork
-       if ($LASTEXITCODE -ne 0) { throw 'Could not clone the Project Zohar PT-BR fork.' }
+   if (-not (Test-Path -LiteralPath $fork -PathType Container)) {
+       # Git is optional: download the exact development-branch ZIP with PowerShell.
+       $forkWork = Join-Path $env:TEMP ("zohar-fork-" + [guid]::NewGuid().ToString('N'))
+       $forkZip = Join-Path $forkWork 'fork.zip'
+       New-Item -ItemType Directory -Path $forkWork -Force | Out-Null
+
+       try {
+           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+           Invoke-WebRequest -Uri 'https://github.com/mYagoSec/project-zohar-ptbr/archive/refs/heads/work/ptbr-compat.zip' -OutFile $forkZip -UseBasicParsing
+           Expand-Archive -Path $forkZip -DestinationPath $forkWork -Force
+           $forkSource = Get-ChildItem -LiteralPath $forkWork -Directory | Select-Object -First 1
+           if ($null -eq $forkSource -or
+               -not (Test-Path -LiteralPath (Join-Path $forkSource.FullName 'tools\translation\x1_ovl_table_bridge.py') -PathType Leaf)) {
+               throw 'The downloaded archive does not contain the expected development-branch bridge.'
+           }
+           New-Item -ItemType Directory -Path $fork -Force | Out-Null
+           Get-ChildItem -LiteralPath $forkSource.FullName -Force | ForEach-Object {
+               Copy-Item -LiteralPath $_.FullName -Destination $fork -Recurse -Force
+           }
+       }
+       catch {
+           throw "Could not download/extract the Project Zohar PT-BR fork: $($_.Exception.Message)"
+       }
+       finally {
+           if (Test-Path -LiteralPath $forkWork) {
+               Remove-Item -LiteralPath $forkWork -Recurse -Force
+           }
+       }
    }
    elseif (-not (Test-Path -LiteralPath (Join-Path $fork 'tools\translation\x1_ovl_table_bridge.py') -PathType Leaf)) {
        throw "The folder exists but is not the expected Project Zohar checkout: $fork"
