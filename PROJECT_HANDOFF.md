@@ -1523,3 +1523,34 @@ Important source tracing for the next item-box audit (same decomp commit `OpokXe
 Next local validation: aggregate-only inspect `%TEMP%\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\tables\field\item-boxes.csv` for the exact 39 high event-item rows, listing only row IDs / item IDs / counts. Then trace whether those table row IDs appear as `itemNo` arguments in any placed item-box or item-symbol units, without printing raw dialogue or committing extracted data.
 
 No local source assets, strings, ISO or ZPK were changed; no ZPK was created or installed.
+
+
+### 22/12/2026 — upstream 0.4.2 FMV port and static item-table reachability audit
+
+Upstream check and port:
+- Confirmed the latest upstream release/tag is `0.4.2`, pointing to `OpokXeno/project-zohar@b9614546a4ea3404fe13d57d6652da23225e16a6` (upstream `main` is at the same commit).
+- Compared the upstream changes since the fork's common base `edad942ec37448c0740d9e282a8aaea24f88583e`. The relevant change for the active Episode I work is `c951c0150f1d18ea35c0aa7b53c96f68dc9ef159`: the HD FMV conversion performance improvement and FCC color-matrix handling for replacement movies. Earlier X1/X2/X3 technical files checked in this pass were already in sync with upstream.
+- Ported the 0.4.2 video converter, header, technical documentation and upstream filter tests. Updated the project version to 0.4.2. Preserved the fork's Windows CI workflow and integrated `test_zv_filter` into the Windows test selection and CMake target (including the FFmpeg conditional definition/link).
+- Files changed: `.github/workflows/ci.yml`, `CMakeLists.txt`, `base/services/video/zv_convert.cpp`, `base/services/video/zv_convert.h`, `docs/base/video.md`, `tests/CMakeLists.txt`, `tests/test_zv_filter.cpp`.
+- Commit: `c0d11e975a4fe743a701219461aa3b56fdaf7afd` (`upstream: port 0.4.2 HD FMV conversion improvements`). Pushed normally to `work/ptbr-compat`; no force-push, merge, rebase or base change.
+- The other upstream change `c395098e70ec3405d6ffd8ef44b9dce91b136b8e` is a general F1/debug-overlay navigation and UI feature. It was not ported in this block because it is unrelated to the active Episode I translation/conversion issue; reconsider only if a concrete project need appears.
+
+Confirmed GitHub Actions result for the port:
+- Run [`51113107584`](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51113107584), head `c0d11e975a4fe743a701219461aa3b56fdaf7afd`: completed successfully.
+- Windows x86_64 configuration and build succeeded; the PowerShell 5.1 diagnostic-script check and both Python adapter/mapping tests succeeded.
+- CTest selected 10 tests: 8 passed, 2 were explicitly skipped, 0 failed. `test_zv_filter` passed, along with `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert`, `test_game_convert`, `package_archive` and `legal_scan_archive`. `test_text_forms` and `test_zr_image_replace_default` were skipped and must not be counted as passes.
+- The Windows x86_64 archive was uploaded as an Actions artifact (not a GitHub Release): artifact ID `17571456273`, size 33,044,324 bytes, SHA-256 `959a61878955947be6ec4b82da30fda1df057c984d0f1a04f5ee86b3384baf01`. Artifact URL: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51113107584/artifacts/17571456273.
+- Current branch comparison after this commit: `work/ptbr-compat` is 194 commits ahead and 0 behind `main`; merge base remains `edad942ec37448c0740d9e282a8aaea24f88583e`.
+
+Static item-table scene-reference audit (public decomp source only):
+- Used `OpokXeno/xsg-i-decomp@5c0dc1cc877a11e797464171b2ce85fbcf2f174d`. Its format documentation identifies the 39 high event-item table rows as item-box table indices 467–500 and 546–550.
+- Confirmed from `scripts/src/xeno/Uwamono.java` that six-argument Uwamono creation uses map type 4 for serials 28677/28680 (item boxes) and map type 5 otherwise. `InitItemSymbol`/ `SetItemSymbolRsrc` in `src/main/create_evt_item_get_task.c` show that the ordinary table-backed item symbol is serial 28672 (0x7000); serials 0x7009–0x700E select fixed resources without reading `ItemBoxTbl`, and special symbols return through their special path.
+- Searched and parsed the matching scene-script constructor calls: 138 candidate files for box serials 28677/28680 and 150 candidate files for table-backed symbol serial 28672 (156 unique files across the combined search). Checked each relevant six-argument constructor's final `itemNo` argument, including non-literal/dynamic argument forms.
+- No placed box or table-backed item-symbol constructor in those scene scripts supplied a literal index in 467–500 or 546–550. No dynamic `itemNo` argument was found in those constructor calls either. This means the available decomp scene scripts provide no evidence that the 39 high rows are referenced by placed boxes/table-backed item symbols. It does not prove that no other runtime path can access those rows, and it is not a substitute for correlating against the user's local CSV/export or ISO.
+- The audit was read-only and used public decomp source. The local `field/item-boxes.csv`, extracted map data and ISO were not available to this session; no private extraction, dialogue or binary was uploaded or committed.
+
+Current status and next work:
+1. The 0.4.2 HD FMV conversion improvement is ported and its Windows CI is confirmed green, with the two skips above still outstanding as skips.
+2. The high-row item-table question has a static scene-script result: no explicit or dynamic placed box/table-symbol references to indices 467–500 or 546–550 were found. The local `field/item-boxes.csv` aggregate-only cross-check remains pending because that local file is not accessible from GitHub; do not claim it was inspected in this session.
+3. Continue Episode I translation planning from the corrected ST/SCE ranking already recorded above. Keep raw dialogue, local CSV exports, extracted map data, ISO and ZPK off GitHub.
+4. Do not pad `evtitem.dat`, invent missing records, modify the conversion pipeline based on the 39 rows, or create/install a ZPK without new evidence. No ZPK was created or installed in this block.
