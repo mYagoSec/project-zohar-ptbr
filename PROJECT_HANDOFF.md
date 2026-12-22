@@ -1588,3 +1588,20 @@ Next:
 2. The user can rerun `tools/translation/x1_ptbr_diagnostic.ps1` against the existing converted Episode I data; the new section will print the local top-scene ranking and numeric high event-item rows. The full diagnostic still contains its pre-existing small heuristic text samples, so keep the whole report and extracted CSVs local and share only the new aggregate counts / row IDs / numeric item IDs / counts / money plus error text.
 3. Compare those local row IDs against map-unit `itemNo` references only when supported by actual map/script evidence. Do not assume a row is used merely because it exists in `item-boxes.csv`.
 4. Continue planning scene translation from the ranked ST/SCE set and the documented script-volume import constraints. Do not add source dialogue or user-extracted data to GitHub. No ISO, source strings, CSV export or binary data was changed or committed by this block.
+
+### 22/12/2026 — CI finalizado para a auditoria agregada local
+
+Confirmação posterior ao checkpoint anterior:
+- Workflow [`51119439825`](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51119439825), commit de código `873fc520f8bb5dc5d8ed3e424b22368f8185aba1`, terminou com conclusão `success`.
+- Testes sintéticos Python: os três passos de teste (bridge X1, adapter X1/font-aware e auditoria agregada scene/data) concluíram com sucesso.
+- Verificação de sintaxe do script PowerShell 5.1: sucesso.
+- CMake Configure e Windows Build: sucesso.
+- Conversores sintéticos de disco: sucesso.
+- CTest selecionou 10 testes: **8 passaram, 2 foram skipped e 0 falharam**. Passaram `test_zv_filter`, `package_archive`, `legal_scan_archive`, `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert` e `test_game_convert`. `test_text_forms` e `test_zr_image_replace_default` continuam explicitamente skipped; não os contar como aprovados.
+- Arquivo ZIP Windows x86_64 criado e enviado como Actions artifact (sem criar GitHub Release): ID `17574165478`, tamanho 33.044.226 bytes, SHA-256 `8af57adc58343ffc44ff2bab0819c529d355df414bec5fb4168f4071f6fe2d52`, expira em 22/03/2027. URL: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51119439825/artifacts/17574165478.
+- Warnings de depreciação de Node/actions e warnings do compilador de dependências não alteraram a conclusão do workflow; não houve step com falha.
+- O job ainda podia estar fechando as ações pós-job no primeiro poll; o workflow e o upload do artifact foram depois confirmados como concluídos com sucesso.
+
+O teste local que falta deste bloco não requer nova extração: os dados já estão preservados em `%TEMP%\\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\\`. Executar o helper `tools/translation/x1_scene_data_audit.py` nesse diretório, passando a regex canônica lida de `x1_ptbr_diagnostic.ps1`, para inspecionar apenas IDs numéricos das linhas `event_item` acima de 72, quantidade, moeda e total de `event-items.csv`. Não mostrar, copiar nem enviar nomes/descrições/conteúdo de diálogo. Em seguida, correlacionar apenas os índices de tabela realmente referenciados por unidades de mapa quando o formato/mapa de origem estiver estabelecido; a existência de uma linha não prova que ela seja usada.
+
+Nenhum dado local foi enviado ao GitHub, nenhum ISO foi alterado, nenhum ZPK foi criado ou instalado. A branch de código permanece `work/ptbr-compat`; não houve merge, rebase, force-push ou alteração do repositório upstream.
