@@ -8,19 +8,19 @@ The tool is tools/translation/x1_ptbr_diagnostic.ps1 and runs in Windows PowerSh
 
 The user's existing ISO is stored at this exact Windows path:
 
-\`\`\`text
+```text
 C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso
-\`\`\`
+```
 
-Reuse this path in future PowerShell instructions; do not ask the user to provide it again. Check it with \`Test-Path -LiteralPath $iso\` before running a command. The ISO stays on the user's computer and must never be uploaded or committed. The extractor and bridge outputs contain extracted source strings; keep them under \`$env:TEMP\` and do not upload or commit them.
+Reuse this path in future PowerShell instructions; do not ask the user to provide it again. Check it with `Test-Path -LiteralPath $iso` before running a command. The ISO stays on the user's computer and must never be uploaded or committed. The extractor and bridge outputs contain extracted source strings; keep them under `$env:TEMP` and do not upload or commit them.
 
-The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. Its \`requirements.txt\` installs the Python dependencies. The commands below read the ISO and write a local JSON report; they do not patch or rewrite the ISO.
+The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. Its `requirements.txt` installs the Python dependencies. The commands below read the ISO and write a local JSON report; they do not patch or rewrite the ISO.
 
 ### Prepare and run the local extractor (Windows PowerShell)
 
 If the extractor has not been cloned yet, clone it once. Then install its requirements and create the rows report:
 
-\`\`\`powershell
+```powershell
 $iso = 'C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso'
 $extractor = Join-Path $env:USERPROFILE 'Xenosaga1PythonExtractor'
 
@@ -39,7 +39,7 @@ python (Join-Path $extractor 'txfam_ovl.py') dump --iso $iso --out (Join-Path $e
 if ($LASTEXITCODE -ne 0) {
     throw 'The Xenosaga I overlay dump failed; send the error text, not the JSON file.'
 }
-\`\`\`
+```
 
 Python must be version 3.9 or newer. The dump is read-only with respect to the ISO. Its output contains extracted game strings and must remain local.
 
@@ -92,15 +92,15 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
 
 2. Clone the fork's development branch once (or reuse your existing local checkout), then open PowerShell at its root. The fork contains the bridge and its pinned text tables:
 
-   \`\`\`powershell
+   ```powershell
    $fork = Join-Path $env:USERPROFILE 'project-zohar-ptbr'
    if (-not (Test-Path -LiteralPath (Join-Path $fork 'tools\translation\x1_ovl_table_bridge.py') -PathType Leaf)) {
        git clone --branch work/ptbr-compat --single-branch https://github.com/mYagoSec/project-zohar-ptbr.git $fork
    }
    Set-Location -LiteralPath $fork
-   \`\`\`
+   ```
 
-   Then make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV10 adds 11 exact address/name entries in verified \`.rodata\` ranges (out of 416 table keys); writable buffers are excluded. OV11 adds 60 gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout, plus nine exact ELF address/name mappings for the remaining poker and coin-exchange text symbols from \`mini_g.c\`. OV12 adds 36 RgWpnPicEntry name pointers at an eight-word record stride and 41 XrgEventWeaponEntry name pointers at a two-word stride; it also validates 87 exact address/name mappings against the existing OV12 text table. Eighty-six addresses come from recovered ELF symbol names; the last, \`rg_robot_spec_unarmed\`, is recovered from the exact eight-byte \`.data\` extent of \`ov12/rg_robot_spec\` (\`0x00a4f5e0..0x00a4f5e8\`), matching the source literal \`UNARMED\` plus NUL. The 41 event-weapon addresses must agree with the pointer-array map; the 36 picture-name labels remain structural-only because they are not recoverable as matching OV12 text keys in the decomp symbol file. The parser keeps empty word slots between pointer records and refuses source-layout drift:
+   Then make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV10 adds 11 exact address/name entries in verified `.rodata` ranges (out of 416 table keys); writable buffers are excluded. OV11 adds 60 gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout, plus nine exact ELF address/name mappings for the remaining poker and coin-exchange text symbols from `mini_g.c`. OV12 adds 36 RgWpnPicEntry name pointers at an eight-word record stride and 41 XrgEventWeaponEntry name pointers at a two-word stride; it also validates 87 exact address/name mappings against the existing OV12 text table. Eighty-six addresses come from recovered ELF symbol names; the last, `rg_robot_spec_unarmed`, is recovered from the exact eight-byte `.data` extent of `ov12/rg_robot_spec` (`0x00a4f5e0..0x00a4f5e8`), matching the source literal `UNARMED` plus NUL. The 41 event-weapon addresses must agree with the pointer-array map; the 36 picture-name labels remain structural-only because they are not recoverable as matching OV12 text keys in the decomp symbol file. The parser keeps empty word slots between pointer records and refuses source-layout drift:
 
    ```powershell
    python .\tools\translation\x1_ovl_table_bridge.py --family main --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-main-map.json"
@@ -109,11 +109,11 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    python .\tools\translation\x1_ovl_table_bridge.py --family ov10 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov10-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov11 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov11-map.json"
    python .\tools\translation\x1_ovl_table_bridge.py --family ov12 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov12-map.json"
-   \`\`\`
+   ```
 
    After all six reports are generated, print only aggregate counts (not the extracted strings) with:
 
-   \`\`\`powershell
+   ```powershell
    $families = @('main', 'ov01', 'ov02', 'ov10', 'ov11', 'ov12')
    $summary = foreach ($family in $families) {
        $path = Join-Path $env:TEMP "x1-$family-map.json"
@@ -130,9 +130,9 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
        }
    }
    $summary | Format-Table -AutoSize
-   \`\`\`
+   ```
 
-   Send back only this table and any error text. Do not send \`x1-rows.json\` or the mapping JSON files: they contain source strings extracted from the game disc.
+   Send back only this table and any error text. Do not send `x1-rows.json` or the mapping JSON files: they contain source strings extracted from the game disc.
 
 3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, OV10 uses `text/card-game.csv`, the OV11 gallery captions and poker/coin-exchange text use `text/casino.csv`, and the OV12 weapon-name, pause, AGWS selection, and related subset uses `text/agws-game.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
 
