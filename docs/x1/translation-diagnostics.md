@@ -14,11 +14,11 @@ C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Ma
 
 Reuse this path in future PowerShell instructions; do not ask the user to provide it again. Check it with `Test-Path -LiteralPath $iso` before running a command. The ISO stays on the user's computer and must never be uploaded or committed. The extractor and bridge outputs contain extracted source strings; keep them under `$env:TEMP` and do not upload or commit them.
 
-The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. Its `requirements.txt` installs the Python dependencies. The commands below read the ISO and write a local JSON report; they do not patch or rewrite the ISO.
+The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. For the read-only `cli.py region` preflight and `txfam_ovl.py dump` used here, the involved modules use Python's standard library; do not install the optional/full-app requirements just for these steps. Both commands read the ISO without patching or rewriting it.
 
 ### Prepare and run the local extractor (Windows PowerShell)
 
-If the extractor has not been cloned yet, clone it once. Then install its requirements and create the rows report:
+If the extractor has not been cloned yet, clone it once. Then check Python and run the read-only preflight. Do not generate the rows report until the preflight output has been reviewed:
 
 ```powershell
 $iso = 'C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso'
@@ -49,7 +49,7 @@ if ($LASTEXITCODE -ne 0) {
 # Do not run txfam_ovl.py dump until the report confirms the image is suitable.
 ```
 
-Python must be version 3.9 or newer. The dump is read-only with respect to the ISO. Its output contains extracted game strings and must remain local.
+Python must be version 3.9 or newer. The region preflight is read-only. Its `USA retail` label is based on the boot executable name and expected Episode I files; it is not proof that every overlay is byte-for-byte retail or that a translation patch was not applied. Review the boot SHA-256, symbol-table count and overlay inventory before relying on static address maps. The later dump is also read-only; its output contains extracted game strings and must remain local.
 
 ## Running it
 
