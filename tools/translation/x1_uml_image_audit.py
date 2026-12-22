@@ -153,7 +153,7 @@ def audit(root: Path) -> dict[str, Any]:
     standalone: list[dict[str, Any]] = []
     data_root = files_root / "data"
     standalone_paths = sorted(
-        (p for p in data_root.rglob("*") if p.is_file() and p.suffix.lower() == ".jpg"),
+        (p for p in data_root.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}),
         key=lambda p: p.as_posix().lower(),
     ) if data_root.is_dir() else []
     for image_path in standalone_paths:
@@ -170,9 +170,6 @@ def audit(root: Path) -> dict[str, Any]:
     unique_hashes = {item["sha256"] for item in images}
     unique_hashes.update(item["sha256"] for item in standalone)
     total_bytes = sum(item["bytes"] for item in images)
-    unique_bytes_by_hash: dict[str, int] = {}
-    for item in [*images, *standalone]:
-        unique_bytes_by_hash.setdefault(item["sha256"], item["bytes"])
 
     return {
         "schema": "x1-uml-image-audit-v1",

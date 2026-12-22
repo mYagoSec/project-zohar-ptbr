@@ -99,6 +99,28 @@ class UmlImageAuditTests(unittest.TestCase):
             self.assertEqual(result["standalone_images"][0]["bytes"], len(jpeg))
             self.assertNotIn(jpeg.hex(), json.dumps(result))
 
+    def test_nested_jpg_and_jpeg_assets_under_data_are_inventoried(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = jpeg_fixture(320, 200)
+            second = jpeg_fixture(96, 48)
+            first_path = root / "files/data/umn/pictures/terminal.jpg"
+            second_path = root / "files/data/title/credits.jpeg"
+            first_path.parent.mkdir(parents=True, exist_ok=True)
+            second_path.parent.mkdir(parents=True, exist_ok=True)
+            first_path.write_bytes(first)
+            second_path.write_bytes(second)
+
+            result = audit(root)
+            self.assertEqual(
+                [item["file"] for item in result["standalone_images"]],
+                ["data/title/credits.jpeg", "data/umn/pictures/terminal.jpg"],
+            )
+            self.assertEqual(
+                [(item["width"], item["height"]) for item in result["standalone_images"]],
+                [(96, 48), (320, 200)],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
