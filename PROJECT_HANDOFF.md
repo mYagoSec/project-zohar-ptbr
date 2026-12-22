@@ -1422,3 +1422,31 @@ The earlier local diagnostic (21 December) found 483 scene CSVs / 9,610 rows, of
 
 ## Remaining project scope
 Scene/script text and table coverage; any further player-visible executable strings not safely mapped yet; PT-BR font/glyph checks; necessary graphic asset replacements; conversion plus runtime verification of opening, menus, field, dialogue, battle and terminal; final Windows x86_64 package. Episode II/III are not active. Do not claim the entire project is nearly done.
+
+
+### 22/12/2026 — retained diagnostic export and scene/data baseline refreshed
+
+The user reran `x1_ptbr_diagnostic.ps1` through a child PowerShell process with `-ExecutionPolicy Bypass` and `-KeepExtractedFiles`. It completed successfully (`DIAGNOSTIC_EXIT=0`); no machine execution-policy settings were changed.
+
+Local retained export: `%TEMP%\\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\\`. Text report: `%TEMP%\\zohar-x1-ptbr-diagnostic-retained-20261222.txt`.
+
+Fresh results:
+- Text: 491 CSVs / 12,264 rows; scenes: 483 files / 9,610 rows / 2,796 Portuguese-heuristic signals; native program text: 2,654 rows / 0 heuristic signals. These are indicators only, not a translation percentage.
+- Data tables: 36 CSVs / 4,898 records / 375 heuristic signals.
+- The per-table data counts match the published table inventory except `field/event-items.csv`: local export has 72 records rather than the documented 255. This accounts for the entire 183-record difference between local 4,898 and documented 5,081 totals.
+- `zmod info --game x1 data/karakama/evtitem.dat` reports a raw file of 9,216 bytes in `main.zpk`. Since each record is 0x80 (128) bytes, this is exactly 72 records. The fork's data-table source comment and the independent translation-tool documentation describe 255 records of 0x80 bytes. This is a real discrepancy to investigate, not yet proof whether the converted pack was truncated, the source image differs, or the reference count needs qualification.
+- Event-items rows: 36 of 72 trigger Portuguese heuristics.
+- Other visible-data signals: terminal pages 248/326; guide 59/135; keywords 6/245; mails 3/81; mail-tree 5/128; plug-ins 5/6; segment texts 11/64; item boxes 2/601. All remaining table counts were captured in the user's console output.
+- Selected twins: 15 PNGs / 4 indexes (font0: 4, font1: 4, cfwin: 6, title_obj: 1). This is a limited selection, not the full inventory of text-bearing graphics.
+
+### Updated executable-table totals after OV02 aliases
+
+The previously reported 1,085 encoded / 197 refused totals were before the new OV02 aliases. The new candidate contains 1,097 encoded rows and 199 flagged refusals across six executable text families: the 12 additional safe OV02 rows increased the total by 12, while the two newly mapped OV02 rows are refused for hide/lock. Total bridge candidates represented: 1,296 (=1,097 encoded +199 flagged refusals). Do not unlock flags in bulk. The consolidated candidate and original draft remain separate; no ZPK has been created/installed.
+
+### Immediate next work
+
+1. Use the retained export to generate an aggregate-only audit of the 483 scene CSVs: per-file rows and heuristic signal counts, grouped ST/SCE/other, zero-signal files and top signal-density files. Do not print text values.
+2. Independently extract only `data/karakama/evtitem.dat` with `zmod extract --raw` to a fresh temporary folder and verify the exact bytes/128-byte record count. Keep output local. Then investigate whether the original ISO's chain-0 entry has 72 or 255 records; the existing generic `region` TOC preflight fails on `XENOSAGA.00` at offset 0x029116, so do not claim the ISO's source file length from the current main.zpk alone.
+3. After these checks, prioritize the terminal tables and scene volumes with the strongest evidence of already translated content; build an ID-based coverage ledger and avoid duplicating translations.
+
+Never publish the retained folder, report, extracted text strings or raw evtitem file to GitHub.

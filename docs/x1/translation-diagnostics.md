@@ -455,3 +455,17 @@ The bridge alias import milestone is closed. This is structural validation only,
 The executable-table alias batch is closed: OV02 19 mappings and OV12 86 mappings generated adapter candidates, with no unflagged refusals or codec warnings. OV02 added 12 new rows; OV12's 12 encoded rows were already in the previous draft. The consolidated candidate passed `zmod diff` and `zmod check` (both exit 0; 0 errors/conflicts).
 
 Next work is not another repeat of the bridge tests. It is retaining the local diagnostic export and auditing the 483 scene CSVs / 9,610 rows and 36 data-table CSVs / 4,898 records that the earlier report found, including the unresolved `field/event-items.csv` 72-versus-255 discrepancy. Earlier counts of 2,796 scene rows and 375 data records with Portuguese heuristics are leads only, not coverage percentages. Keep all extracted strings local; share only aggregate counts and error messages.
+
+
+### Refreshed local scene/data baseline (22 December 2026)
+
+The user completed the diagnostic with retained local exports (`DIAGNOSTIC_EXIT=0`). Local root: `%TEMP%\\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\\`.
+
+- 483 scene CSVs / 9,610 rows / 2,796 Portuguese-heuristic signals.
+- Native program text: 2,654 rows / zero Portuguese-heuristic signals (expected English source layer; executable translation overrides are handled separately).
+- 36 data-table CSVs / 4,898 rows / 375 signals.
+- Only data-table row-count discrepancy against the published inventory is `field/event-items.csv`: 72 local records versus 255 documented. `zmod info` reports `evtitem.dat` as 9,216 bytes in `main.zpk`, exactly 72 × 128 bytes. The expected count is 255 × 128 according to the fork docs and independent extractor code/docs. Investigate original ISO source before classifying this as a converter truncation.
+- Event item rows: 36/72 heuristic signals. Terminal pages 248/326; guide 59/135; keywords 6/245; mails 3/81; mail-tree 5/128; plugins 5/6; segment texts 11/64; item boxes 2/601.
+- Selected assets only: 15 PNGs and four indexes; this is not a complete text-bearing texture inventory.
+
+Executable candidate counts after OV02 aliases supersede pre-alias totals: 1,097 encoded and 199 hidden/locked refusals (1,296 mappings represented in aggregate). No flag opt-ins; no ZPK.
