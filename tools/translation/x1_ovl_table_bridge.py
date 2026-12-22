@@ -58,6 +58,7 @@ OV02_POINTER_SOURCES = (
     ROOT / "games" / "x1" / "src" / "ov02" / "umn_guno_data_base_get.c",
 )
 OV12_TEXT_TABLE = ROOT / "games" / "x1" / "text" / "ov12.en.txt"
+OV12_ADDRESS_MAP = ROOT / "tools" / "translation" / "x1_ov12_elf_text_addresses.json"
 OV12_RG_DISP_SOURCE = ROOT / "games" / "x1" / "src" / "ov12" / "rg_disp.c"
 OV12_XRG_EVENT_SOURCE = ROOT / "games" / "x1" / "src" / "ov12" / "xrg_event.c"
 OV12_RG_WPN_PIC_COUNT = 36
@@ -839,6 +840,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="OV12 xrg_event.c with the registered event-weapon name pointers")
     parser.add_argument("--ov12-text-table", type=Path, default=OV12_TEXT_TABLE,
                         help="Zohar ov12.en.txt (default: this fork table)")
+    parser.add_argument("--ov12-address-map", type=Path, default=OV12_ADDRESS_MAP,
+                        help="recovered OV12 ELF address-to-key metadata map")
     parser.add_argument("--source-ov11-c", type=Path, default=OV11_SOURCE,
                         help="OV11 cajino_get.c with registered gallery viewer cells")
     parser.add_argument("--ov11-text-table", type=Path, default=OV11_TEXT_TABLE,
@@ -924,6 +927,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ov12_text_table = args.ov12_text_table.read_text(encoding="utf-8-sig")
             ov12_pointer_tables = parse_ov12_weapon_pointer_tables(rg_disp_source, xrg_event_source)
             ov12_valid_keys = parse_ov01_keys(ov12_text_table)
+            ov12_address_data = json.loads(args.ov12_address_map.read_text(encoding="utf-8-sig"))
+            if ov12_address_data.get("schema") != "zohar-x1-ov12-elf-text-address-map-v1":
+                raise ValueError("ov12-address-map has an unknown schema")
+            ov12_address_map = ov12_address_data.get("addresses")
+            if not isinstance(ov12_address_map, dict):
+                raise ValueError("ov12-address-map has no address dictionary")
+            if any(
+                not re.fullmatch(r"[0-9a-fA-F]{8}", str(address))
+                or not isinstance(key, str)
+                for address, key in ov12_address_map.items()
+            ):
+                raise ValueError("ov12-address-map contains an invalid address or key")
             missing_keys = {
                 key
                 for entries in ov12_pointer_tables.values()
@@ -935,6 +950,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             report = build_report(
                 raw_rows, {}, ov12_valid_keys, ov12_pointer_tables,
                 group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+                address_map=ov12_address_map,
             )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

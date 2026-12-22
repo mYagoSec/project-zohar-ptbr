@@ -51,7 +51,7 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    python .\txfam_ovl.py dump --iso "D:\Games\Xenosaga.iso" --out "$env:TEMP\x1-rows.json"
    ```
 
-2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV11 adds the gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout. OV12 adds 36 RgWpnPicEntry name pointers at an eight-word record stride and 41 XrgEventWeaponEntry name pointers at a two-word stride; the parser keeps empty word slots between them and refuses source-layout drift:
+2. From the root of this fork, make one mapping report per family. The reports contain the extracted source strings and must stay local. OV02 currently includes only 45 static pointer cells whose X1_TEXT_POINTER_CELL registrations agree with their source initializers; nested structs and writable byte buffers are excluded. OV11 adds the gallery captions with explicit x1_ViewerText[record].text[field] registrations and an exact 30-by-2 pointer layout. OV12 adds 36 RgWpnPicEntry name pointers at an eight-word record stride and 41 XrgEventWeaponEntry name pointers at a two-word stride; it also validates 86 exact ELF address/name mappings against the existing OV12 text table. The 41 event-weapon addresses must agree with the pointer-array map; the 36 picture-name labels remain structural-only because they are not recoverable as matching OV12 text keys in the decomp symbol file. The parser keeps empty word slots between pointer records and refuses source-layout drift:
 
    ```powershell
    python .\tools\translation\x1_ovl_table_bridge.py --family main --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-main-map.json"
@@ -61,7 +61,7 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
    python .\tools\translation\x1_ovl_table_bridge.py --family ov12 --rows-json "$env:TEMP\x1-rows.json" --out "$env:TEMP\x1-ov12-map.json"
    ```
 
-3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, the currently mapped OV11 gallery captions use `text/casino.csv`, and the OV12 weapon-name subset uses `text/agws-game.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
+3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, the currently mapped OV11 gallery captions use `text/casino.csv`, and the OV12 weapon-name, pause, AGWS selection, and related subset uses `text/agws-game.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
 
    ```powershell
    zmod extract --game x1 "C:\Work\x1-base" text/**
@@ -101,3 +101,8 @@ at word slots 0, 8, 16, ... for the 36 picture records and 0, 2, 4, ... for the 
 records, preserving all intervening non-pointer slots as empty. It checks the C type
 layout, array count, every initializer key, every explicit pointer registration and
 the existence of all 77 keys in `ov12.en.txt`. Other OV12 text remains unmapped.
+
+
+### OV12 recovered-address coverage
+
+The OV12 bridge now combines the two validated structural pointer tables with a separate address map derived from the pinned public decompilation metadata. The map contains 86 exact address-to-key entries for existing `ov12.en.txt` keys. It adds coverage for weapon-name references, the pause/hard-mode labels, AGWS selection messages and other visible OV12 strings. The 41 `event_weapon_*_name` entries overlap the structural event-weapon pointer table and are cross-checked. The 36 `rg_disp_s_a_wep_pic_tbl_*` labels remain structural-only, because no exact key for them is recovered from the decomp symbol map. The additional key `rg_robot_spec_unarmed` is also still unmapped. The address map contains only recovered addresses and Zohar keys, never extracted game text.

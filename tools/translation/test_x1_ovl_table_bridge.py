@@ -59,6 +59,10 @@ class EthNameTableTests(unittest.TestCase):
         cls.ov12_valid_keys = bridge.parse_ov01_keys(
             (ROOT / "games/x1/text/ov12.en.txt").read_text(encoding="utf-8")
         )
+        cls.ov12_address_data = json.loads(
+            (ROOT / "tools/translation/x1_ov12_elf_text_addresses.json").read_text(encoding="utf-8")
+        )
+        cls.ov12_address_map = cls.ov12_address_data["addresses"]
 
     def test_all_ten_source_tables_and_declared_rows_are_parsed(self):
         expected = {
@@ -221,6 +225,74 @@ class EthNameTableTests(unittest.TestCase):
         )
         self.assertEqual(report["counts"]["mapped"], 4)
         self.assertEqual(report["counts"]["pointer_array_rows"], 4)
+
+    def test_ov12_recovered_elf_address_map_is_exact_and_uses_existing_keys(self):
+        self.assertEqual(
+            self.ov12_address_data["schema"],
+            "zohar-x1-ov12-elf-text-address-map-v1",
+        )
+        self.assertEqual(len(self.ov12_address_map), 86)
+        self.assertEqual(len(set(self.ov12_address_map.values())), 86)
+        self.assertTrue(set(self.ov12_address_map.values()).issubset(self.ov12_valid_keys))
+        self.assertEqual(self.ov12_address_map["00a51650"], "main_pause_text")
+        self.assertEqual(self.ov12_address_map["00a56808"], "agws_select_cannot_equip_for_battle_text")
+        self.assertEqual(self.ov12_address_map["00a586d0"], "announce_damage_format")
+        self.assertNotIn("rg_robot_spec_unarmed", self.ov12_address_map.values())
+
+    def test_ov12_recovered_address_and_pointer_index_agree(self):
+        row = {
+            "id": "ovl:OV12.OVL:00a59488",
+            "grp": "OV12 s_aWepTbl_0",
+            "ord": 0,
+            "ctx": "s_aWepTbl_0",
+            "src": "SWD21AG PT",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.ov12_valid_keys, self.ov12_pointer_tables,
+            group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+            address_map=self.ov12_address_map,
+        )
+        self.assertEqual(report["counts"]["mapped"], 1)
+        self.assertEqual(report["counts"]["address_map_rows"], 1)
+        self.assertEqual(report["mappings"][0]["zohar_key"], "event_weapon_swd21ag_name")
+        self.assertEqual(report["mappings"][0]["mapping_method"], "elf-address+pointer-index")
+
+    def test_ov12_unknown_owner_can_map_only_from_an_exact_recovered_address(self):
+        row = {
+            "id": "ovl:OV12.OVL:00a51650",
+            "grp": "OV12 rg_main",
+            "ord": 0,
+            "ctx": "rg_main",
+            "src": "Pause PT",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.ov12_valid_keys, self.ov12_pointer_tables,
+            group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+            address_map=self.ov12_address_map,
+        )
+        self.assertEqual(report["counts"]["mapped"], 1)
+        self.assertEqual(report["mappings"][0]["zohar_key"], "main_pause_text")
+        self.assertEqual(report["mappings"][0]["mapping_method"], "elf-address")
+
+    def test_ov12_recovered_address_disagreement_with_registered_pointer_is_ambiguous(self):
+        row = {
+            "id": "ovl:OV12.OVL:00a51650",
+            "grp": "OV12 s_aWepTbl_0",
+            "ord": 0,
+            "ctx": "s_aWepTbl_0",
+            "src": "wrong association",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.ov12_valid_keys, self.ov12_pointer_tables,
+            group_prefix="OV12 ", source_id_prefix="ovl:OV12.OVL:", family="ov12",
+            address_map=self.ov12_address_map,
+        )
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"][0]["status"], "ambiguous")
+        self.assertIn("disagree", report["unmapped"][0]["reason"])
 
     def test_ov11_gallery_registration_matches_the_exact_30_by_2_pointer_layout(self):
         entries = self.ov11_pointer_tables["x1_ViewerText"]
