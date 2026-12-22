@@ -1605,3 +1605,17 @@ Confirmação posterior ao checkpoint anterior:
 O teste local que falta deste bloco não requer nova extração: os dados já estão preservados em `%TEMP%\\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\\`. Executar o helper `tools/translation/x1_scene_data_audit.py` nesse diretório, passando a regex canônica lida de `x1_ptbr_diagnostic.ps1`, para inspecionar apenas IDs numéricos das linhas `event_item` acima de 72, quantidade, moeda e total de `event-items.csv`. Não mostrar, copiar nem enviar nomes/descrições/conteúdo de diálogo. Em seguida, correlacionar apenas os índices de tabela realmente referenciados por unidades de mapa quando o formato/mapa de origem estiver estabelecido; a existência de uma linha não prova que ela seja usada.
 
 Nenhum dado local foi enviado ao GitHub, nenhum ISO foi alterado, nenhum ZPK foi criado ou instalado. A branch de código permanece `work/ptbr-compat`; não houve merge, rebase, force-push ou alteração do repositório upstream.
+
+### 22/12/2026 — conferência local dos 39 registros event_item acima de 72
+
+O usuário executou o helper de auditoria agregada contra a extração local já preservada em `%TEMP%\\zohar-x1-audit-f8cafe0510ff4373b446650d3ef4014f\\`. Resultado confirmado:
+- `field/item-boxes.csv`: 601 registros no total.
+- 39 registros `kind=event_item` com ID acima de 72, todos em linhas zero-based 467–500 e 546–550.
+- Os 39 são recompensas efetivas: `count=1` e `money=0`.
+- IDs associados: linhas 467–494 mapeiam item IDs 73–100; linhas 495–500 usam ID 100; linhas 546–550 usam ID 90.
+- `field/event-items.csv`: 72 registros, maior ID 72. Portanto, os IDs citados pelas 39 recompensas não possuem registros correspondentes no CSV/tabela extraída.
+- O resultado foi produzido sem nomes, descrições ou diálogo; nenhum arquivo local foi alterado ou enviado ao GitHub.
+
+Interpretação: a discrepância de tabela existe e não é descartável como linhas de recompensa inativas. Ainda não se demonstrou que essas 39 linhas sejam referenciadas por caixas ou símbolos posicionados em mapas reais. A auditoria estática anterior dos scripts públicos de cena não encontrou argumentos `itemNo` explícitos ou dinâmicos nesses intervalos, mas não cobre necessariamente dados binários de posicionamento de unidades. Não concluir que as 39 recompensas são alcançáveis ou que há um bug em runtime.
+
+Próxima etapa: identificar, com base no formato de dados e no conversor do projeto, onde os mapas/unidades de campo armazenam o índice `ItemUnitInfo.itemNo`. Fazer primeiro um inventário estrutural read-only das entradas já exportadas ou um probe agregado local que relate apenas IDs/contagens de `itemNo`, sem texto de jogo. Só então cruzar esses índices com as 39 linhas acima. Não editar `evtitem.dat`, não sintetizar registros 73–255, não mudar o conversor nem gerar/instalar ZPK até essa correlação e a origem do bloco de memória usado pelo runtime estarem demonstradas.
