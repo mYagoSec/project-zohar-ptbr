@@ -967,6 +967,163 @@ void event_items_apply(std::vector<uint8_t> &data, const std::vector<zgc::CellEd
     }
 }
 
+/* ---- Network Casino player-facing fixed text slots ---- */
+const char kCasinoRes[] = "data\\tanaka\\CASINO.res";
+const char kCasinoPrizesTable[] = "minigames/casino-prizes.csv";
+const char kCasinoOffersTable[] = "minigames/casino-offers.csv";
+const size_t kCasinoPrizeStart = 0x8, kCasinoPrizeStride = 0x7C, kCasinoPrizeCount = 51;
+const size_t kCasinoOfferStart = 0x18BC, kCasinoOfferStride = 0x20, kCasinoOfferCount = 4;
+const size_t kCasinoTextEnd = kCasinoOfferStart + kCasinoOfferCount * kCasinoOfferStride;
+
+bool casino_fixed_text(const std::vector<uint8_t> &data, size_t offset, size_t room, std::string &value) {
+    if (offset > data.size() || room > data.size() - offset)
+        return false;
+    const void *zero = std::memchr(data.data() + offset, 0, room);
+    if (!zero)
+        return false;
+    const uint8_t *end = static_cast<const uint8_t *>(zero);
+    value.assign(reinterpret_cast<const char *>(data.data() + offset),
+                 static_cast<size_t>(end - data.data() - offset));
+    return true;
+}
+
+void casino_tables(const std::vector<uint8_t> &data, zgc::DataTable &prizes, zgc::DataTable &offers,
+                   std::string &error) {
+    if (data.size() < kCasinoTextEnd) {
+        error = "CASINO.res is shorter than its prize and offer text tables";
+        return;
+    }
+    prizes.name = kCasinoPrizesTable;
+    prizes.source = kCasinoRes;
+    prizes.columns = {"id", "name", "description"};
+    for (size_t i = 0; i < kCasinoPrizeCount; i++) {
+        const size_t base = kCasinoPrizeStart + i * kCasinoPrizeStride;
+        std::string name, description;
+        if (!casino_fixed_text(data, base + 4, 40, name) ||
+            !casino_fixed_text(data, base + 44, 80, description)) {
+            error = "CASINO.res prize " + std::to_string(i) + " has an unterminated text field";
+            return;
+        }
+        prizes.rows.push_back({
+            "prize:" + std::to_string(i),
+            zgc::decode_game_text(game_text_font(), name),
+            zgc::decode_game_text(game_text_font(), description)
+        });
+    }
+
+    offers.name = kCasinoOffersTable;
+    offers.source = kCasinoRes;
+    offers.columns = {"id", "description"};
+    for (size_t i = 0; i < kCasinoOfferCount; i++) {
+        const size_t base = kCasinoOfferStart + i * kCasinoOfferStride;
+        std::string description;
+        if (!casino_fixed_text(data, base + 4, 28, description)) {
+            error = "CASINO.res coin offer " + std::to_string(i) + " has an unterminated description";
+            return;
+        }
+        offers.rows.push_back({
+            "offer:" + std::to_string(i),
+            zgc::decode_game_text(game_text_font(), description)
+        });
+    }
+}
+
+bool casino_write_text(std::vector<uint8_t> &data, size_t offset, size_t room, const std::string &value,
+                       int cell_index, const std::function<void(int, const std::string &)> &problem,
+                       bool &changed) {
+    std::string bytes, why;
+    if (!zgc::encode_game_text(game_text_font(), value, bytes, why)) {
+        problem(cell_index, why);
+        return false;
+    }
+    if (bytes.find('\0') != std::string::npos) {
+        problem(cell_index, "a casino text cannot contain a zero byte");
+        return false;
+    }
+    if (bytes.size() + 1 > room) {
+        problem(cell_index, "casino text exceeds its fixed field size including NUL");
+        return false;
+    }
+    std::memset(data.data() + offset, 0, room);
+    if (!bytes.empty())
+        std::memcpy(data.data() + offset, bytes.data(), bytes.size());
+    changed = true;
+    return true;
+}
+
+bool casino_row_id(const std::string &id, const char *prefix, size_t count, size_t &index) {
+    const size_t n = std::strlen(prefix);
+    if (id.size() <= n || id.compare(0, n, prefix) != 0)
+        return false;
+    const std::string suffix = id.substr(n);
+    if (suffix.find_first_not_of("0123456789") != std::string::npos)
+        return false;
+    char *end = nullptr;
+    const unsigned long value = std::strtoul(suffix.c_str(), &end, 10);
+    if (!end || *end || value >= count)
+        return false;
+    index = static_cast<size_t>(value);
+    return true;
+}
+
+void casino_apply(std::vector<uint8_t> &data, const std::vector<zgc::CellEdit> &prize_cells,
+                  const std::vector<zgc::CellEdit> &offer_cells,
+                  const std::function<void(int, const std::string &)> &problem, bool &changed) {
+    if (data.size() < kCasinoTextEnd) {
+        for (const auto &cell : prize_cells)
+            problem(cell.index, "CASINO.res is shorter than its prize and offer text tables");
+        for (const auto &cell : offer_cells)
+            problem(cell.index, "CASINO.res is shorter than its prize and offer text tables");
+        return;
+    }
+
+    for (const zgc::CellEdit &cell : prize_cells) {
+        const bool name = cell.column == "name";
+        const bool description = cell.column == "description";
+        if (!name && !description) {
+            problem(cell.index, "casino prize table has no column " + cell.column);
+            continue;
+        }
+        size_t id = 0;
+        if (!casino_row_id(cell.id, "prize:", kCasinoPrizeCount, id)) {
+            problem(cell.index, "casino prize table has no row " + cell.id);
+            continue;
+        }
+        const size_t base = kCasinoPrizeStart + id * kCasinoPrizeStride;
+        const size_t offset = base + (name ? 4 : 44);
+        const size_t room = name ? 40 : 80;
+        std::string original;
+        if (!casino_fixed_text(data, offset, room, original)) {
+            problem(cell.index, "casino prize text slot is not NUL-terminated");
+            continue;
+        }
+        if (zgc::decode_game_text(game_text_font(), original) == cell.value)
+            continue;
+        casino_write_text(data, offset, room, cell.value, cell.index, problem, changed);
+    }
+
+    for (const zgc::CellEdit &cell : offer_cells) {
+        if (cell.column != "description") {
+            problem(cell.index, "casino offer table has no column " + cell.column);
+            continue;
+        }
+        size_t id = 0;
+        if (!casino_row_id(cell.id, "offer:", kCasinoOfferCount, id)) {
+            problem(cell.index, "casino offer table has no row " + cell.id);
+            continue;
+        }
+        const size_t offset = kCasinoOfferStart + id * kCasinoOfferStride + 4;
+        std::string original;
+        if (!casino_fixed_text(data, offset, 28, original)) {
+            problem(cell.index, "casino offer text slot is not NUL-terminated");
+            continue;
+        }
+        if (zgc::decode_game_text(game_text_font(), original) == cell.value)
+            continue;
+        casino_write_text(data, offset, 28, cell.value, cell.index, problem, changed);
+    }
+}
+
 /* ---- All tables ---- */
 
 const char *const kTableFiles[] = {kBattleData, kShopData,  kSkillData, kTecData, kTecInit,
@@ -1102,6 +1259,19 @@ int table_export(ZfsSystem *files, void (*table)(void *user, const ZGameTable *t
         zgc::give_table(out, table, user);
         count++;
     }
+    std::vector<uint8_t> casino;
+    if (read_game_file(files, kCasinoRes, casino)) {
+        zgc::DataTable prizes, offers;
+        std::string why;
+        casino_tables(casino, prizes, offers, why);
+        if (!why.empty()) {
+            copy_error(error, error_size, why);
+            return Z_ERROR_FORMAT;
+        }
+        zgc::give_table(prizes, table, user);
+        zgc::give_table(offers, table, user);
+        count += 2;
+    }
     std::vector<zgc::DataTable> terminal;
     terminal_tables(files, terminal);
     for (const zgc::DataTable &t : terminal) {
@@ -1182,6 +1352,25 @@ int table_import(ZfsSystem *files, const ZGameTableCell *cells, int count,
             event_items_apply(data, items->second, refuse, changed);
             if (changed && file)
                 file(user, kEventItems, data.data(), data.size());
+        }
+    }
+    auto casino_prizes = by_table.find(kCasinoPrizesTable);
+    auto casino_offers = by_table.find(kCasinoOffersTable);
+    if (casino_prizes != by_table.end() || casino_offers != by_table.end()) {
+        std::vector<uint8_t> data;
+        if (read_game_file(files, kCasinoRes, data)) {
+            if (casino_prizes != by_table.end())
+                known[casino_prizes->first] = true;
+            if (casino_offers != by_table.end())
+                known[casino_offers->first] = true;
+            bool changed = false;
+            const std::vector<zgc::CellEdit> empty;
+            casino_apply(data,
+                         casino_prizes != by_table.end() ? casino_prizes->second : empty,
+                         casino_offers != by_table.end() ? casino_offers->second : empty,
+                         refuse, changed);
+            if (changed && file)
+                file(user, kCasinoRes, data.data(), data.size());
         }
     }
     terminal_import(

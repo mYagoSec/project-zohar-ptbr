@@ -196,8 +196,8 @@ int main() {
         ZTEST_CHECK_STR(t.second.columns[0].c_str(), "id");
     }
     std::printf("%zu tables of %zu files, %zu rows, %zu cells\n", tables.size(), sources.size(), rows, cells);
-    ZTEST_CHECK_EQ(tables.size(), 36u);
-    ZTEST_CHECK_EQ(sources.size(), 17u);
+    ZTEST_CHECK_EQ(tables.size(), 38u);
+    ZTEST_CHECK_EQ(sources.size(), 18u);
     {
         const Imported same = import_cells(files, all_cells(tables, ""));
         ZTEST_CHECK(same.files.empty());
@@ -210,6 +210,7 @@ int main() {
     for (const auto &source : sources) {
         /* Files whose rows are texts, or records found by their texts: a file of zeros has none. */
         if (source.first == "data\\endou\\mapex.bin" || source.first == "data\\karakama\\evtitem.dat" ||
+            source.first == "data\\tanaka\\CASINO.res" ||
             source.first.rfind("data\\umn\\", 0) == 0)
             continue;
         const std::vector<uint8_t> original = read_file(files, source.first.c_str());

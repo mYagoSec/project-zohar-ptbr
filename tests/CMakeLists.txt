@@ -477,6 +477,9 @@ zohar_test(test_x1_table_forms test_x1_table_forms.cpp)
 target_link_libraries(test_x1_table_forms PRIVATE zohar_x1_convert)
 set_tests_properties(test_x1_table_forms PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 
+zohar_test(test_x1_fixed_text_tables test_x1_fixed_text_tables.cpp)
+target_link_libraries(test_x1_fixed_text_tables PRIVATE zohar_x1_convert)
+
 # Episode II's data tables on the user's packs: every cell imported back unedited without a change, a
 # cell of each data file changed and back to the same bytes, edited cells read back, wrong cells
 # refused; and fields that share their bytes by masks, without data.
