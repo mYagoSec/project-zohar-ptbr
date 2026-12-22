@@ -328,3 +328,13 @@ The low local counts for OV02, OV10 and OV11 are not to be interpreted as comple
 The user's audit found no duplicate Zohar keys within any single family. Hidden/locked rows were MAIN 85/50, OV01 37/16, OV02 0/0, OV10 1/0, OV11 0/0 and OV12 74/66; flags can overlap, and the adapter refuses rows with either flag by default. Current mappings remain MAIN 382, OV01 799, OV02 5, OV10 2, OV11 8 and OV12 86. MAIN has two conflict rows; OV01 has 18 ambiguous rows and six conflict rows. Do not enable either adapter opt-in flag in bulk.
 
 The small OV02/OV10/OV11 totals and the OV12 owner `s_aWepTbl.0` (41 address-only mappings) require an audit of raw row owners and exact static-address presence. The source bridge expects structural owners `x1_ViewerText`, `s_aWepPicTbl_0` and `s_aWepTbl_0`; the period/underscore difference seen in the local OV12 output is only a hypothesis for a symbol alias until the raw owner histogram confirms it. OV10 currently exposes only two of its 11 candidate addresses. Do not change the bridge or infer additional matches from text similarity.
+
+### Executable owner probe and clean base CSVs (22 December 2026)
+
+The local owner probe found likely punctuation-only symbol aliases in OV02 (`moji00_0` vs `moji00.0`, `moji01_1` vs `moji01.1`, `mes_7` vs `mes.7`, `text_3` vs `text.3`, `text2_4` vs `text2.4`) and OV12 (`s_aWepPicTbl_0` vs `s_aWepPicTbl.0`, `s_aWepTbl_0` vs `s_aWepTbl.0`). These are candidates for a one-to-one normalized alias, not yet applied. OV02 `msg00_...` variables need address/record evidence; do not map them by name alone. The OV11 probe displayed only the 25 most common of 35 owners, so it did not establish whether an alternate viewer symbol is present.
+
+Static-address presence: MAIN 384/547, OV10 2/11, OV11 8/9, OV12 86/87. An absent reference is not proof of a missing translation; it may simply not be exposed as a referenced string in this extractor output.
+
+Using the same default Zohar data root as the earlier diagnostic, `zmod extract --game x1 --quiet ... text/**` successfully generated the clean base CSVs: menus 685 rows, battle 1,254, title-and-terminal 104, card-game 416, casino 69, agws-game 123. These counts match the earlier diagnostic snapshot. Base output is local under `%TEMP%\x1-zohar-base-babb94a78ded4fa59b5e089b6f9768c2\text\`.
+
+Next, run the real `txcodec.py` adapter on all six reports without opt-in flags. The output CSVs remain draft/local until `zmod diff` and `zmod check` pass.
