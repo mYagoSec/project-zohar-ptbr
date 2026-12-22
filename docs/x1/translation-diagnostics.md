@@ -14,7 +14,7 @@ C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Ma
 
 Reuse this path in future PowerShell instructions; do not ask the user to provide it again. Check it with `Test-Path -LiteralPath $iso` before running a command. The ISO stays on the user's computer and must never be uploaded or committed. The extractor and bridge outputs contain extracted source strings; keep them under `$env:TEMP` and do not upload or commit them.
 
-The executable overlay extractor is maintained separately at [LinuxJessi/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. Its `requirements.txt` installs the Python dependencies. The commands below read the ISO and write a local JSON report; they do not patch or rewrite the ISO.
+The executable overlay extractor is maintained separately at [JessiGodsibb/Xenosaga1PythonExtractor](https://github.com/JessiGodsibb/Xenosaga1PythonExtractor). It requires Python 3.9 or newer. Its `requirements.txt` installs the Python dependencies. The commands below read the ISO and write a local JSON report; they do not patch or rewrite the ISO.
 
 ### Prepare and run the local extractor (Windows PowerShell)
 
@@ -29,7 +29,7 @@ if (-not (Test-Path -LiteralPath $iso -PathType Leaf)) {
 }
 
 if (-not (Test-Path -LiteralPath $extractor)) {
-    git clone https://github.com/LinuxJessi/Xenosaga1PythonExtractor.git $extractor
+    git clone https://github.com/JessiGodsibb/Xenosaga1PythonExtractor.git $extractor
     if ($LASTEXITCODE -ne 0) { throw 'Could not clone the Xenosaga I extractor.' }
 }
 elseif (-not (Test-Path -LiteralPath (Join-Path $extractor 'txfam_ovl.py') -PathType Leaf)) {
@@ -37,12 +37,16 @@ elseif (-not (Test-Path -LiteralPath (Join-Path $extractor 'txfam_ovl.py') -Path
 }
 
 python --version
-python -m pip install -r (Join-Path $extractor 'requirements.txt')
-python (Join-Path $extractor 'txfam_ovl.py') dump --iso $iso --out (Join-Path $env:TEMP 'x1-rows.json')
+if ($LASTEXITCODE -ne 0) { throw 'Python was not found.' }
 
+# Read-only preflight: identify the disc build and inspect its boot ELF/overlays.
+python (Join-Path $extractor 'cli.py') region --iso $iso
 if ($LASTEXITCODE -ne 0) {
-    throw 'The Xenosaga I overlay dump failed; send the error text, not the JSON file.'
+    throw 'The disc preflight failed. Send the console output; do not run the bridge yet.'
 }
+
+# Stop here and send the region report for review before generating bridge rows.
+# Do not run txfam_ovl.py dump until the report confirms the image is suitable.
 ```
 
 Python must be version 3.9 or newer. The dump is read-only with respect to the ISO. Its output contains extracted game strings and must remain local.
@@ -88,13 +92,27 @@ This report is an initial triage that does not require uploading an ISO, patch, 
 
 The local bridge and font-aware adapter provide a controlled route for MAIN, OV01, a verified subset of OV02 pointer arrays, 11 exact OV10 card-game text addresses, all 69 OV11 text keys, and the OV12 executable text subset. They do not edit the disc or create a pack.
 
-1. In a local checkout of the external Xenosaga I extractor, dump the rows from the user's own disc to a temporary file:
+1. In a local checkout of the external Xenosaga I extractor, run its read-only build inspection first. The user's saved ISO path is already supplied below; do not ask for it again:
 
    ```powershell
-   python .\txfam_ovl.py dump --iso "C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso" --out "$env:TEMP\x1-rows.json"
+   $iso = 'C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso'
+   if (-not (Test-Path -LiteralPath $iso -PathType Leaf)) { throw "ISO not found: $iso" }
+   python .\cli.py region --iso $iso
+   if ($LASTEXITCODE -ne 0) { throw 'Disc inspection failed; stop here.' }
    ```
 
-2. Clone the fork's development branch once (or reuse your existing local checkout), then open PowerShell at its root. The fork contains the bridge and its pinned text tables:
+   Send the complete text printed by `region` for review before generating bridge rows. This command reads the image and does not modify it. Its `USA retail` label is based on the boot executable name and expected Episode I files; it is **not** proof that all overlays are byte-for-byte retail or that a translation patch has not been applied. The report's boot hash, symbol-table count and overlay inventory help determine whether the static retail-address maps can safely be used.
+
+   Important correction: `txfam_ovl.py dump --iso ... --out ...` is still a valid command in the current extractor. It produces the overlay/executable rows consumed by our bridge. The extractor also has a newer full translation catalog/editor, but that is a separate workflow and is not a replacement for this bridge input.
+
+2. After we review the `region` report and confirm that the saved image is the right source for the existing maps, dump its rows locally:
+
+   ```powershell
+   python .\txfam_ovl.py dump --iso "$iso" --out "$env:TEMP\x1-rows.json"
+   if ($LASTEXITCODE -ne 0) { throw 'The Xenosaga I overlay dump failed; send the error text, not the JSON file.' }
+   ```
+
+3. Clone the fork's development branch once (or reuse your existing local checkout), then open PowerShell at its root. The fork contains the bridge and its pinned text tables:
 
    ```powershell
    $fork = Join-Path $env:USERPROFILE 'project-zohar-ptbr'
@@ -143,13 +161,13 @@ The local bridge and font-aware adapter provide a controlled route for MAIN, OV0
 
    Send back only this table and any error text. Do not send `x1-rows.json` or the mapping JSON files: they contain source strings extracted from the game disc.
 
-3. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, OV10 uses `text/card-game.csv`, the OV11 gallery captions and poker/coin-exchange text use `text/casino.csv`, and the OV12 weapon-name, pause, AGWS selection, and related subset uses `text/agws-game.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
+4. Extract a clean base text tree with the same Zohar build/data set that will be used for the mod. For the mapped executable program tables, MAIN uses `text/menus.csv`, OV01 uses `text/battle.csv`, OV02 uses `text/title-and-terminal.csv`, OV10 uses `text/card-game.csv`, the OV11 gallery captions and poker/coin-exchange text use `text/casino.csv`, and the OV12 weapon-name, pause, AGWS selection, and related subset uses `text/agws-game.csv` (see [the table list](translations.md#the-text-tables-of-episode-i)). For example:
 
    ```powershell
    zmod extract --game x1 "C:\Work\x1-base" text/**
    ```
 
-4. Generate the complete edited CSVs into a separate mod tree. The output path must end in the table's real name:
+5. Generate the complete edited CSVs into a separate mod tree. The output path must end in the table's real name:
 
    ```powershell
    python .\tools\translation\x1_text_import_adapter.py --report "$env:TEMP\x1-main-map.json" --base-csv "C:\Work\x1-base\text\menus.csv" --out-csv "C:\Work\PTBR-Mod\text\menus.csv" --txcodec "C:\Work\Xenosaga1PythonExtractor\txcodec.py"
