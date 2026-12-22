@@ -1347,3 +1347,15 @@ This section supersedes the earlier pending-report instruction above. The report
 - Immediate next action: run the real adapter on the new OV02/OV12 reports into separate CSV candidates using original base CSVs and `txcodec.py`, with no `--include-flagged` or `--allow-warnings`. Review hide/lock refusals, warnings, unique keys, and diffs against existing draft before promoting any candidate.
 - The branch comparison at this checkpoint is 185 ahead and 0 behind of fork `main`; `main` and upstream remain untouched.
 - CI run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269) was `in_progress` when last checked; do not claim success until its final conclusion is success.
+
+### Adapter alias results and CI completion (22 December 2026)
+
+The user ran the font-aware adapter on the regenerated reports into a separate temporary candidate tree:
+- OV02: 19 bridge mappings; 17 encoded; 2 refused; 0 codec warnings; 2 refusals are hidden/locked; 0 other refusals. Existing draft had 5 changed entries; 12 genuinely new entries were added in the candidate.
+- OV12: 86 bridge mappings; 12 encoded; 74 refused; 0 codec warnings; all 74 refusals are hidden/locked; 0 other refusals. The 12 encoded entries were already present in the draft, so no new translation was added.
+- In total, this alias batch adds 12 new translation rows to the separate merged candidate. The existing draft was not overwritten.
+- Candidate CSVs were created and merged into `%TEMP%\\x1-adapter-alias-review-4bbbb9acb46f4d809d185ff0d60a42e1\\merged-draft\\`.
+- `zmod diff` invocation then surfaced a PowerShell 5.1 `NativeCommandError` at the native process call while `$ErrorActionPreference = 'Stop'`. The script stopped before capturing `$LASTEXITCODE`, and `zmod check` did not run. Do not label this as a confirmed zmod failure or a pass; isolate native stdout/stderr and capture the process exit code, then run diff/check.
+- The adapter stage itself had no unflagged refusals and no codec warnings. The original draft is intact; no ZPK was created/installed.
+
+CI workflow run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269) has now completed successfully. The X1 bridge tests, font-aware adapter tests, PowerShell 5.1 syntax validation, Windows tool installation, Windows build, synthetic disc converter tests and release archive completed with success; no failed steps.

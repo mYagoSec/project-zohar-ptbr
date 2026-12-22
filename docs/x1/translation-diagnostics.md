@@ -426,3 +426,14 @@ Next: run the real adapter on the regenerated OV02/OV12 reports into separate ca
 ### Checkpoint correction — bridge reports are now generated (22 December 2026)
 
 This supersedes the earlier note that the report-refresh script was still pending. The user's local script completed successfully: OV02 19 mapped / 0 unresolved / 0 conflicts; OV12 86 mapped / 0 unresolved / 0 conflicts. All 41 `s_aWepTbl.0` rows are checked by `elf-address+pointer-index`; image lookup identifiers remain excluded. No CSV was changed. Next: adapter audit into separate candidates, no opt-ins, then review and compare before draft promotion.
+
+### Adapter outcomes and CI final status (22 December 2026)
+
+Fresh reports were imported with the real txcodec into separate candidates, without `--include-flagged` or `--allow-warnings`:
+- OV02: 17 encoded / 2 hidden-or-locked refusals / 0 other refusals / 0 codec warnings. Twelve rows are new versus the existing draft; five were already present.
+- OV12: 12 encoded / 74 hidden-or-locked refusals / 0 other refusals / 0 codec warnings. All 12 encoded translations were already present in the draft.
+- No new unflagged failures or codec warnings. Candidate merge was generated separately; original draft untouched.
+
+The PowerShell script stopped while invoking `zmod diff` with `NativeCommandError` under `$ErrorActionPreference = 'Stop'`; it did not capture a process exit code, and `zmod check` was not executed. This is inconclusive for zmod itself; rerun diff/check with stdout/stderr redirected independently and capture exit status.
+
+CI run [51048506269](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51048506269) completed successfully, including X1 bridge and adapter tests, PowerShell syntax check, Windows tools, Build, synthetic disc converter tests, and release archive. CI success is not in-game runtime verification.
