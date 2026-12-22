@@ -949,3 +949,35 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Portanto, o código OV02 está validado pela CI no mesmo nível sintético/Windows descrito acima. Isso não substitui dump real do usuário, codec real, `zmod diff`/`zmod check` ou teste em jogo.
 
 - O commit documental `dfc938d4cc1fd49e5dcca1048de6e400686e3bc1` havia registrado o workflow como em andamento; esta seção supersede aquele estado. A branch de código validada continua sendo `0122cba` e, após esse registro documental, o HEAD de `work/ptbr-compat` é o novo commit deste handoff.
+
+### 22/12/2026 — ampliação do mapa de textos executáveis do OV12
+
+#### Estado Git e upstream confirmados
+- Branch exclusiva: `work/ptbr-compat`.
+- HEAD de código desta etapa: `bc0c299470ea57c71aa4408c183f44913bd8d2ee`.
+- Comparação atual: **137 commits à frente e 0 atrás** de `main`; `main` permanece em `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- O upstream `OpokXeno/project-zohar` continua na release estável 0.4.1, tag `edad942ec37448c0740d9e282a8aaea24f88583e`, com quatro commits adicionais até `93fcacb9dc84c976522e223a1f2bb8d5d715a753`. Os quatro commits (#129, #130, #132 e #133) já estão portados: os blobs dos 15 arquivos afetados (implementação e testes) foram comparados com o upstream e estavam idênticos. Não foi necessário merge, rebase ou alteração de base.
+- O commit de código anterior `bd1dc8fe1f001b42a11195661c3412571d800db3` foi validado pela CI #50929663429 com success. A execução compilou o Windows x86_64 e gerou o artefato de CI ID `17492942581`. Os testes Python do bridge (31) e do adaptador (18) passaram. CTest selecionou 9 casos: 7 passaram e 2 foram explicitamente skipped (`test_text_forms` e `test_zr_image_replace_default`). Job `release` skipped; nenhuma Release pública foi criada.
+
+#### Mapa OV12 por endereço do ELF adicionado
+- Fonte de metadados fixada: `OpokXeno/xsg-i-decomp/config/symbols/ov12.renames.json`, commit `5c0dc1cc877a11e797464171b2ce85fbcf2f174d`.
+- Criado `tools/translation/x1_ov12_elf_text_addresses.json` com 86 endereços recuperados e 86 chaves distintas existentes em `games/x1/text/ov12.en.txt`. A normalização reproduz exatamente a função `snake()` do `tools/port/text_pass.py`; não foi usado fuzzy matching ou semelhança entre textos.
+- As 86 correspondências incluem nomes de armas, rótulos de pausa/modo difícil, mensagens de seleção AGWS, formato de dano e outras strings do programa. Os 41 nomes `event_weapon_*_name` coincidem com os IDs já mapeados estruturalmente por `s_aWepTbl_0`, permitindo ao bridge conferir o endereço da string e o índice do campo de ponteiro em conjunto. As 36 entradas `rg_disp_s_a_wep_pic_tbl_*` continuam mapeadas pelo layout estrutural de `s_aWepPicTbl_0`.
+- Com as duas tabelas estruturais (77 chaves) e o mapa por endereço (86 chaves, 41 sobrepostas), a cobertura estática potencial é **122 das 123 chaves** do `ov12.en.txt`. A única chave ainda sem associação por esses métodos é `rg_robot_spec_unarmed`. Isto é cobertura de chaves/candidatos, não prova de que o dump da ISO local contenha ou altere todas essas strings.
+- `tools/translation/x1_ovl_table_bridge.py` agora carrega o mapa por padrão no modo `--family ov12`, valida schema/endereço/tipo e entrega o mapa ao `build_report`. Quando um endereço recuperado e uma associação estrutural aparecem na mesma linha, as chaves precisam concordar; divergência é reportada como ambiguidade, nunca escolhida silenciosamente.
+- Adicionados quatro testes unitários: integridade e unicidade dos 86 endereços; uso de chave existente; concordância address+pointer-index; mapeamento por endereço com owner ainda não catalogado; recusa de conflito entre endereço e ponteiro.
+- Atualizado `docs/x1/translation-diagnostics.md` com o novo alcance e as limitações. Relatórios extraídos do dump continuam locais e não devem ser commitados.
+
+#### Validação pendente deste commit
+- Commit: `bc0c299470ea57c71aa4408c183f44913bd8d2ee` — `tools: map OV12 executable text by recovered ELF addresses`.
+- GitHub Actions [#50946035441](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/50946035441) foi criado para o HEAD acima. No momento desta atualização, o job Windows x86_64 está em andamento e ainda não há conclusão nem resultado final do CTest. **Não declarar esta mudança validada até consultar o run completo.**
+- O novo mapa e as quatro regressões ainda não foram testados com um `rows.json` real da ISO do usuário; nenhum ISO, patch, dump ou conteúdo protegido foi recebido ou incluído.
+- Não houve `zmod diff`, `zmod check`, importação final do mod, nem teste visual/no jogo após estes mapeamentos.
+
+#### Próxima tarefa
+1. Consultar a conclusão do run #50946035441 e confirmar no log a quantidade exata de testes Python, o Build Windows, CTest e o pacote de CI. Registrar os casos skipped; não os contar como aprovados.
+2. Se o bridge falhar, corrigir a asserção/regra com base no log e executar novamente antes de declarar o marco concluído.
+3. Depois de CI verde, atualizar este registro com o resultado final e revisar a redação dos limites OV12 em `docs/x1/translation-diagnostics.md`.
+4. Continuar com o primeiro dump local de OV12 apenas quando o usuário quiser executá-lo; pedir somente contagens/linhas necessárias, nunca ISO ou patch.
+5. Em seguida, investigar `rg_robot_spec_unarmed` e as estruturas OV12 restantes. Manter buffers mutáveis OV10 e structs aninhadas OV02 fora da ponte de ponteiros até que seus tamanhos/strides e codificação sejam demonstrados.
+6. Prioridade maior continua a cobertura da tradução PT-BR de Episode I e, depois de consolidada, a adaptação dos Episodes II e III. Não iniciar CRT, shaders, overlays visuais ou RetroAchievements.
