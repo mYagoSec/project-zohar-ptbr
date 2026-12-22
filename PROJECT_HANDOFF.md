@@ -1321,3 +1321,16 @@ The most recent assistant response supplied a complete PowerShell 5.1 script. It
 - Adapter code: tools/translation/x1_text_import_adapter.py; bridge code: tools/translation/x1_ovl_table_bridge.py.
 
 Never include local extracted source strings, ISO data or private reports in GitHub commits. The handoff preserves paths, hashes, counts, validation results and decisions, not user-local source contents.
+### 22/12/2026 — relatórios OV02/OV12 regenerados com os aliases testados
+
+O usuário executou com sucesso o script local de atualização do bridge (código exato do commit 18ff0215c9126b2da7b1eb22a906986e0de75ea8). Backup do bridge anterior: `%TEMP%\x1-ptbr-preserved-backups\x1-ovl-table-bridge-before-alias-20261222-084901.py`.
+
+Resultados reais dos relatórios novos em `%TEMP%\x1-bridge-alias-review-09507bd959b843c4a5f0fa879c97e3f7\`:
+- OV02: 19 mapeados, 0 unresolved, 0 conflitos de chave (14 mappings novos em relação ao antigo relatório de cinco).
+- OV12: 86 mapeados, 0 unresolved, 0 conflitos; 41 registros `s_aWepTbl.0` validados com método `elf-address+pointer-index`.
+- `s_aWepPicTbl.0` ausente das mappings, corretamente excluído como IDs de lookup de imagens.
+- CSV de tradução não alterado; nenhum ZPK criado/instalado.
+
+### Próximo passo imediato
+
+Executar o adaptador `x1_text_import_adapter.py` para os dois relatórios novos, usando base CSVs originais e saída candidata separada. Verificar os 14 registros OV02 novos, os 41 nomes de armas OV12 continuam sujeitos a `hide/lock` e devem ser recusados pelo adaptador quando marcados; nenhum opt-in. Comparar os candidatos com o draft existente, preservando as cinco entradas antigas de `title-and-terminal.csv` e as entradas anteriores de `agws-game.csv`. Não substituir o draft até as diferenças e flags estarem auditadas. Caminhos exatos estão no checkpoint acima e no resultado do usuário.

@@ -411,3 +411,14 @@ The new explicit alias bridge and regression tests passed CI's X1 mapping tests,
 The user has not run the newly provided PowerShell script that downloads the exact tested bridge commit, backs up the local bridge and regenerates OV02/OV12 local reports. Wait for its output. Expected counts: OV02 19 mapped, OV12 86 mapped; the 41 event-weapon entries must show elf-address+pointer-index; the 36 image lookup identifiers must remain excluded. Do not run import/promotion or alter the draft until those report checks pass.
 
 After report success, run the real font-aware adapter into separate candidate outputs, verify new keys and flags, compare against the existing draft, then perform clean zmod diff/check. No ZPK has been created or installed.
+### Updated real bridge reports (22 December 2026)
+
+The user ran the local bridge refresh from tested code commit `18ff0215c9126b2da7b1eb22a906986e0de75ea8` successfully. New local report directory: `%TEMP%\x1-bridge-alias-review-09507bd959b843c4a5f0fa879c97e3f7\`.
+
+- OV02: 19 mapped, 0 unresolved, 0 conflicts (14 additional mappings over the previous report).
+- OV12: 86 mapped, 0 unresolved, 0 conflicts; all 41 `s_aWepTbl.0` entries are checked by `elf-address+pointer-index`.
+- `s_aWepPicTbl.0` image lookup identifiers remain excluded.
+- The prior local bridge was backed up to `%TEMP%\x1-ptbr-preserved-backups\x1-ovl-table-bridge-before-alias-20261222-084901.py`.
+- No CSV was changed and no ZPK was packed or installed.
+
+Next: run the real adapter on the regenerated OV02/OV12 reports into separate candidate outputs, no `--include-flagged` or `--allow-warnings`; verify flags, codec warnings, duplicate keys and CSV deltas against the original base and existing draft before promotion.
