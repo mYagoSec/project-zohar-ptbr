@@ -93,13 +93,17 @@ jobs:
           if ($casinoResourceEntries.Count -ne 2) {
             throw "The local diagnostic must include data/tanaka/CASINO.res in both extract and info manifests."
           }
+          # Build accented Portuguese text from Unicode code points because this step runs
+          # through Windows PowerShell's temporary script encoding on hosted runners.
+          $casinoReportMarker = 'Network Casino: {0}/51 pr' + [char]0xEA + 'mios e {1}/4 ofertas extra' + [char]0xED + 'dos'
           $requiredCasinoMarkers = @(
             '$casinoPrizeRows',
             '$casinoOfferRows',
             'minigames/casino-prizes.csv',
             'minigames/casino-offers.csv',
-            'Network Casino: {0}/51 prêmios e {1}/4 ofertas extraídos',
-            'AVISO: esperado exatamente 51 prêmios e quatro ofertas'
+            $casinoReportMarker,
+            'AVISO: esperado exatamente 51 ',
+            'quatro ofertas'
           )
           foreach ($marker in $requiredCasinoMarkers) {
             if ($diagnosticSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
