@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Offline tests for the local-only Episode I resource identity audit."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import x1_resource_identity_audit as audit
+
+
+def check(condition: bool, message: str) -> None:
+    if not condition:
+        raise AssertionError(message)
+
+
+def main() -> int:
+    check(len(audit.EXACT_RESOURCES) == 17, "all 17 fixed Episode I data resources stay listed")
+    check(len(set(audit.EXACT_RESOURCES)) == len(audit.EXACT_RESOURCES),
+          "fixed resource manifest has no duplicate paths")
+    check(audit.normalize_game_path(r"DATA\Tanaka\CASINO.RES") ==
+          "data/tanaka/casino.res", "game paths normalize slash and case")
+    check(audit.is_selected_resource(r"DATA\Tanaka\CASINO.RES"),
+          "fixed resources match case-insensitively")
+    check(audit.is_selected_resource(r"data\umn\0001.uml"),
+          "terminal UML pages are selected")
+    check(audit.is_selected_resource(r"data\umn\event01.txt"),
+          "terminal guide text files are selected")
+    check(audit.is_selected_resource(r"data\scene\ST0210.evt"),
+          "scene event containers are selected")
+    check(not audit.is_selected_resource(r"data\umn\nested\0001.uml"),
+          "UML pattern is restricted to the terminal page directory")
+    check(not audit.is_selected_resource(r"data\scene\readme.txt"),
+          "scene pattern excludes non-EVT files")
+    check(not audit.is_selected_resource("text/menus.csv"),
+          "generated CSVs are not treated as raw ISO resources")
+    check(audit.iso_entry_game_path(r"tanaka\CASINO.res") == "data/tanaka/casino.res",
+          "chain TOC paths receive the game data prefix")
+    check(audit.iso_entry_game_path(r"data\umn\header.lst") == "data/umn/header.lst",
+          "paths already rooted at data are not prefixed twice")
+    print("X1 resource identity audit tests passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
