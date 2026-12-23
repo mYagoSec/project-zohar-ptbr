@@ -586,3 +586,15 @@ All extraction and comparison outputs remain local. Do not upload or commit the 
 
 
 The local PT-BR ISO may use the marker `Hacked by BahaBulle (c)2016` repeated from the marker's first occurrence, which can begin at any byte offset in a TOC. The upstream extractor's stock filler check assumes a global phase based on the file offset; the audit wraps that check locally to recognize a complete repeated tail beginning at the current parser position. It does not ignore malformed entries or relax filename validation. A synthetic regression test covers a marker beginning at a non-aligned offset.
+
+
+### Verified local result — 929 selected resources
+
+The user ran the corrected audit against their original PT-BR ISO and the existing Zohar 0.4.2 `--raw` extraction. Result: `AUDIT_COMPLETE: YES` and `ALL_SELECTED_RESOURCES_BYTE_IDENTICAL`.
+
+- Selected ISO resources: 929; selected Zohar raw files: 929.
+- Per-chain counts: chain 0 = 748, chain 1 = 92, chain 2 = 89.
+- Byte-identical: 929; differences: 0; missing from Zohar: 0; raw-only: 0.
+- ARX read/decompression errors: 0; duplicate ISO paths: 0; duplicate raw paths: 0; exact manifest entries missing from ISO: 0; empty wildcard groups: 0.
+
+This verifies exact preservation for the manifest described above: the 17 fixed data-table resources, terminal UML pages, guide `event*.txt` resources, and scene `.evt` containers. It is not a full-disc audit and does not include image/texture/audio/video resources. Do not infer that all visual assets are preserved from this result. The selected 929 files need no reimport or new translation based on byte identity alone.
