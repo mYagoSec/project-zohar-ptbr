@@ -2119,3 +2119,43 @@ Next:
 1. Expand the preservation audit to Xenosaga I's translated images/textures and other non-text assets, based on a verified ISO/format manifest and Zohar's actual raw extraction paths. Keep the comparison byte-level where the output is expected to be lossless; document any format conversions separately.
 2. Keep the current local helper and user extraction outputs local. Do not ask for uploads or attach game data.
 3. Do not build/install a ZPK or modify the ISO until remaining asset coverage and runtime behavior are understood and the user approves.
+
+### 23/12/2026 — auditoria visual: correção ARX validada; discrepância de title.jpg isolada
+
+#### Correção do leitor de recursos e CI #81
+
+A primeira auditoria visual local encontrou que o auditor Python estava expandindo toda entrada cujo bit da TOC indicava compactação. Isso divergia do runtime de Episode I: o jogo só expande o conteúdo quando o cabeçalho tem a assinatura `ARX\\0` e o DWORD de flags em `+0x0C` é zero. Quando essa condição não é satisfeita, os bytes armazenados são o conteúdo real, mesmo com o bit de compactação da TOC ligado.
+
+- `tools/translation/x1_resource_identity_audit.py` agora aplica exatamente essa condição antes de chamar o decoder ARX.
+- Os testes cobrem payload XTX bruto com bit packed, cabeçalho ARX com flags diferentes de zero e cabeçalho ARX válido; também garantem que o decoder só seja chamado no último caso.
+- Commits dessa correção/testes: `8221cda6f84ea16e7ac4d297cdffbefc99f4ced9`, `2e520003d0e0eded97a51a2de677ed97900c0f03`, `f9feaba761c9212de7bdf42ad75f003dc7405dd6` e `93d76692a6fb8db81379a4b801009e2ec87c0510`. O último é o HEAD atual deste checkpoint.
+- CI #81, run `51308433776`, commit `93d76692a6fb8db81379a4b801009e2ec87c0510`: **success**. Testes Python, verificação PowerShell 5.1, Configure, Build e CTest passaram. CTest selecionou 11 testes: 9 passaram, 2 foram ignorados (`test_text_forms` e `test_zr_image_replace_default`), zero falhas.
+- Artefato de teste Windows x86-64: `zohar-windows-x86_64`, ID `17653455854`, 33.060.129 bytes, SHA-256 `d8ee1ee9cb75fa6e8e672e253047e0b13dc2c18b25811d977aac24194c7f0f04`. A etapa de Release pública foi ignorada; este é apenas um artefato do GitHub Actions.
+
+#### Primeiro resultado da auditoria visual local — parcial, não é um fechamento
+
+A execução do auditor `--visual` na extração local que já existia encontrou:
+- 4.006 entradas visuais selecionadas na ISO e 3.748 arquivos brutos na pasta do Zohar.
+- 3.746 entradas byte-identical na primeira leitura, uma diferença real registrada e 258 ausências na pasta extraída.
+- A única diferença registrada foi `data/title.jpg`: ISO com 27.089 bytes, SHA-256 `a6b8cce7fb1ae0532e296d0125b417c7d3d1e7a6f48b4f14cd4ad5186bd225ee`; arquivo extraído do main pack com 26.910 bytes, SHA-256 `24e43f943d06bc1b222373cdea3a112a7a0ea2b605bbfb7806e658f42e612cfe`.
+- O erro inicial em `data/char/citi/bar_m.xtx` não era evidência de corrupção: a entrada tem o bit packed na TOC, mas seu payload não passa pelo teste ARX do jogo. O auditor foi corrigido para preservar esses bytes sem tentar decodificá-los.
+- A extração em lote terminou antecipadamente com falha ao escrever `data/simajiri/esd/utso0071.esd`. Uma extração isolada desse mesmo ESD funcionou depois. Portanto, as 258 ausências não podem ser tratadas como arquivos perdidos do main pack.
+- Confirmações pontuais via `zmod info --pack main.zpk`: `data/char/citi/baba_a.xtx` existe no pacote (131.152 bytes, 9 imagens); `data/carddata/Atype_4.lex` existe com A maiúsculo (1.024 bytes), enquanto a variante minúscula não existe. A falha anterior para `baba_a.xtx` era ausência na extração parcial, não no pacote.
+
+#### Interpretação do manifesto — ressalva importante
+
+O usuário extraiu `.manifest` do `main.zpk`. Os valores de `boot_hash` e `directory_hash_0..2` coincidem com `zconv identify` na ISO atual:
+- boot: `5894e83a663455b3c6b0db8dcdf35343`;
+- diretórios: `68dd065345a5da2d439f81c56c447765`, `854b0e142201c196454155040dfb67f9`, `05dcb4ce4bbc32ecce0fdf2e2fbd4f18`.
+
+Isso confirma o mesmo programa e a mesma estrutura/hash das três TOCs, **não** a identidade byte a byte de todos os conteúdos dos arquivos. O manifesto não guarda hashes de payload por arquivo e informa `data_set = "unknown"`. Logo, não descarta que o `main.zpk` tenha sido criado com outra cópia da mesma edição/estrutura do disco ou antes de uma alteração localizada na ISO. Não registrar que a igualdade do manifesto prova que o conteúdo do pacote veio exatamente dos bytes atuais da ISO.
+
+A inspeção de `games/x1/convert/x1_convert.cpp` mostra que arquivos sem bit packed são copiados em fluxo para o main pack, sem transformação específica de JPEG. `data/title.jpg` aparece na listagem da ISO como não compactado. A discrepância continua sem causa comprovada e deve ser diagnosticada antes de qualquer reconstrução.
+
+#### Próximas ações locais
+
+1. Fazer uma comparação independente e pontual de `data/title.jpg`: exportar a entrada do main pack diretamente com `zconv entry`, ler a entrada da ISO pelo `ChainReader` do extrator e comparar apenas tamanho/SHA-256/igualdade — sem imprimir nem enviar bytes. Isso separa erro da extração bruta, erro do parser e conteúdo diferente no pacote.
+2. Depois de resolver essa diferença, completar a extração visual reutilizando a pasta temporária existente; `zmod extract` verifica hash e mantém arquivos já corretos, então não é necessário apagar ou refazer os 3.748 arquivos já gravados. A extração só estará completa se o processo terminar com sucesso.
+3. Rodar novamente `x1_resource_identity_audit.py --visual` e investigar somente discrepâncias efetivamente confirmadas. Não declarar preservação total dos assets até o resultado final estar completo.
+
+Nenhuma ISO ou entrada do jogo foi alterada; nenhum ZPK foi reconstruído ou instalado; nenhum recurso protegido foi enviado ao GitHub. A branch continua em `work/ptbr-compat`; não houve mudança em `main`/upstream, merge, rebase, force-push ou Release pública.
