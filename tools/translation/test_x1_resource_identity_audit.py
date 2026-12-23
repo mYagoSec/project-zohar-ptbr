@@ -69,6 +69,19 @@ def main() -> int:
           "scene event scripts remain in the text/data audit, not visual assets")
     check(not audit.is_selected_visual_resource(r"data\movie\mpeg2\movie.pss"),
           "full-motion movies are kept out of the static visual audit")
+    check("**.jpeg" in audit.OPTIONAL_VISUAL_RESOURCE_PATTERNS,
+          "the alternate JPEG extension is explicitly optional")
+    empty_visual_patterns = audit.unmatched_required_patterns(
+        ["data/title.jpg", "data/umn/0001.uml"],
+        audit.VISUAL_RESOURCE_PATTERNS,
+        audit.OPTIONAL_VISUAL_RESOURCE_PATTERNS,
+    )
+    check("**.jpeg" not in empty_visual_patterns,
+          "an ISO with no .jpeg files is not rejected for the optional extension")
+    check("**.xtx" in empty_visual_patterns,
+          "missing required texture-set coverage remains a review condition")
+    check(audit.is_selected_visual_resource(r"data\optional\picture.jpeg"),
+          "optional JPEG files remain selected and compared when present")
     manifest_output = io.StringIO()
     with contextlib.redirect_stdout(manifest_output):
         check(audit.main(["--list-visual-patterns"]) == 0,
