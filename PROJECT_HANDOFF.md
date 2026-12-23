@@ -2167,7 +2167,7 @@ Nenhuma ISO ou entrada do jogo foi alterada; nenhum ZPK foi reconstruído ou ins
 
 O usuário fez duas leituras independentes da mesma entrada, sem alterar a ISO ou o pacote:
 
-- Na ISO atual, o ChainReader encontrou uma única entrada na chain 0, não compactada, com 27.089 bytes. SHA-256: a6b8cce7fb1ae0532e296d0125b417c7d3d1e7a6f48b4f14cd4ad4cd4ad5186bd225ee.
+- Na ISO atual, o ChainReader encontrou uma única entrada na chain 0, não compactada, com 27.089 bytes. SHA-256: a6b8cce7fb1ae0532e296d0125b417c7d3d1e7a6f48b4f14cd4ad5186bd225ee.
 - No main.zpk, zconv entry exportou 26.910 bytes. SHA-256: 24e43f943d06bc1b222373cdea3a112a7a0ea2b605bbfb7806e658f42e612cfe.
 - A extração raw anterior tem exatamente os mesmos 26.910 bytes/hash exportados por zconv entry; portanto, a diferença está realmente no conteúdo da entrada armazenada no main pack, não no auditor ou na extração raw.
 - Comparação byte a byte: 21.866 bytes diferentes na região comum; primeira divergência no offset 4.914; a ISO tem 179 bytes adicionais no final.
