@@ -75,11 +75,11 @@ def main() -> int:
           "a position inside a filler marker is not treated as its start")
     # The game's archive flag can be set even when the payload is not ARX.
     # Episode I copies such data as-is; bar_m.xtx is a real-world example.
-    check(not audit._game_arx_header_matches(b"XTX\\x00" + bytes(32)),
+    check(not audit._game_arx_header_matches(b"XTX\x00" + bytes(32)),
           "a raw XTX payload does not pass the game's ARX header test")
-    check(not audit._game_arx_header_matches(b"ARX\\x00" + bytes(8) + b"\\x01\\x00\\x00\\x00"),
+    check(not audit._game_arx_header_matches(b"ARX\x00" + bytes(8) + b"\x01\x00\x00\x00"),
           "ARX magic with nonzero flags does not pass the game's header test")
-    valid_arx_header = b"ARX\\x00" + bytes(8) + bytes(4)
+    valid_arx_header = b"ARX\x00" + bytes(8) + bytes(4)
     check(audit._game_arx_header_matches(valid_arx_header),
           "ARX magic with zero flags passes the game's header test")
 
@@ -99,7 +99,7 @@ def main() -> int:
             self.called = True
             return b"decoded"
 
-    raw_marked_packed = b"XTX\\x00" + bytes(64)
+    raw_marked_packed = b"XTX\x00" + bytes(64)
     raw_entry = type("Entry", (), {
         "byte_offset": 123, "size": len(raw_marked_packed),
         "compressed": True, "usize": 999,
