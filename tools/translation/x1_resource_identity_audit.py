@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import re
 import hashlib
+import json
 import sys
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,9 @@ VISUAL_RESOURCE_PATTERNS = (
     "**.esp",                    # shared/field/battle effect packs
     "**.bxx",                    # shooting-game picture/model data
     "**.npr",                    # shooting-game picture data
+    "data/umn/*.uml",             # terminal pages containing embedded JPEG pictures
+    "**.jpg",                     # standalone JPEG artwork throughout the data tree
+    "**.jpeg",                    # standalone JPEG artwork with the alternate extension
     "data/scene/*.a",             # scene archives with model/texture members
     "data/yamamoto/map/*.bin",    # battle-stage model + texture containers
     "data/carddata/*.bin",        # chains of texture sets
@@ -336,25 +340,38 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
         iso.close()
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Compare selected local Episode I ISO resources with zmod --raw output."
     )
-    parser.add_argument("--iso", required=True, type=Path, help="Local translated Episode I ISO")
-    parser.add_argument("--extractor-root", required=True, type=Path,
+    parser.add_argument("--iso", type=Path, help="Local translated Episode I ISO")
+    parser.add_argument("--extractor-root", type=Path,
                         help="Folder containing iso9660.py, chains.py, toc.py and arx.py")
-    parser.add_argument("--extract-root", required=True, type=Path,
+    parser.add_argument("--extract-root", type=Path,
                         help="Folder passed to zmod extract; it must contain files/data/...")
     parser.add_argument("--visual", action="store_true",
                         help="Audit visual source files and containers instead of text/data resources.")
-    args = parser.parse_args()
+    parser.add_argument("--list-visual-patterns", action="store_true",
+                        help="Print the visual source manifest as a JSON array for local automation.")
+    args = parser.parse_args(argv)
+    if args.list_visual_patterns:
+        print(json.dumps(VISUAL_RESOURCE_PATTERNS, ensure_ascii=False))
+        return 0
+    missing = [
+        name for name, value in (
+            ("--iso", args.iso),
+            ("--extractor-root", args.extractor_root),
+            ("--extract-root", args.extract_root),
+        ) if value is None
+    ]
+    if missing:
+        parser.error("required unless --list-visual-patterns is used: " + ", ".join(missing))
     try:
         return run_audit(args.iso, args.extractor_root, args.extract_root,
                          scope="visual" if args.visual else "data")
     except Exception as exc:
         print(f"AUDIT_ERROR: {exc}", file=sys.stderr)
         return 2
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
