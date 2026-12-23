@@ -1856,7 +1856,7 @@ A execução anterior `51202529769` (commit `5cdd536`) terminou em success, mas 
 A execução efetiva da correção é o workflow `51205491408`, run #63, commit `44304ea5f249fa57f5b1227295ca777ab4adcd48`. Na última consulta:
 - Os quatro testes Python de tradução/bridge/auditoria e a validação PowerShell 5.1 passaram.
 - Ferramentas Windows e restauração de dependências passaram.
-- CMake Configure estava `in_progress`; Build, CTest e arquivo ZIP ainda não tinham iniciado.
+- CMake Configure terminou com `success`; Build estava `in_progress`; CTest e arquivo ZIP permaneciam pendentes. Ainda não havia artefato desse run.
 - **Não considerar esse commit validado até o run terminar e seu CTest incluir o teste novo.** Nenhuma Release foi publicada.
 
 O checkpoint visual anterior foi confirmado: workflow `51195770696`, commit `57d71778414f9917a151251a7855db300743f489`, terminou em success. CTest selecionou 10 testes, 8 passaram, 2 foram skipped (`test_text_forms` e `test_zr_image_replace_default`), zero falhas. Artefato `zohar-windows-x86_64`: ID `17606236607`, 33.044.200 bytes, SHA-256 `22700ef2f2322a222a6027b00b9468d4ea32c85758ea3d84aaf12e72d58fbce9`. Nenhuma Release foi publicada.
@@ -1865,7 +1865,7 @@ O checkpoint visual anterior foi confirmado: workflow `51195770696`, commit `57d
 
 - `docs/x1/data-tables.md` agora registra 38 tabelas, 18 arquivos e 5.136 linhas; o total de células reportado com colunas de informação é 50.937.
 - `docs/x1/translations.md` e `docs/x1/translation-diagnostics.md` separam as strings de recurso do Casino do catálogo do overlay OV11 e deixam explícito que a presença das tabelas não confirma conteúdo PT-BR na ISO do usuário.
-- A branch continua sem merge/rebase: comparação atual com `main` = 216 commits à frente, zero atrás; base `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- A comparação imediatamente antes deste registro documental mostrou 217 commits à frente e zero atrás; este commit é apenas atualização de handoff, sem mudança de código. Base `main`: `edad942ec37448c0740d9e282a8aaea24f88583e`; nenhuma merge/rebase.
 - A release/tag upstream 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`) foi revisada. As mudanças relevantes já estavam portadas no fork antes deste bloco; nenhuma nova alteração de upstream foi identificada como necessária para esta etapa.
 
 #### Próxima ordem de trabalho
