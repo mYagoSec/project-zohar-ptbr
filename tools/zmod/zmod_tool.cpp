@@ -1151,10 +1151,12 @@ int command_extract(const Context &c) {
     ExtractCounts counts;
     counts.notes = view.notes;
     auto report_error = [&](std::string message) {
-        std::fprintf(stderr, "zmod: %s\n", message.c_str());
-        if (c.options.keep_going)
-            counts.errors.push_back(std::move(message));
-        return c.options.keep_going;
+        if (!c.options.keep_going) {
+            std::fprintf(stderr, "zmod: %s\n", message.c_str());
+            return false;
+        }
+        counts.errors.push_back(std::move(message));
+        return true;
     };
     Progress progress;
     progress.quiet = c.options.quiet;
@@ -1176,7 +1178,6 @@ int command_extract(const Context &c) {
                     message += ": " + error;
                 if (!report_error(std::move(message)))
                     return 1;
-                continue;
             }
         }
         const bool container = c.modding && c.modding->is_container && c.modding->is_container(path.c_str());
@@ -1186,18 +1187,20 @@ int command_extract(const Context &c) {
                 return 1;
             continue;
         }
-        if (hook_forms && !extract_forms(c, view, path, data, root, state, counts)) {
-            if (!report_error("cannot write the editable forms of " + path))
-                return 1;
-            continue;
-        }
+        if (hook_forms && !extract_forms(c, view, path, data, root, state, counts) &&
+            !report_error("cannot write the editable forms of " + path))
+            return 1;
         if (container) {
             uint8_t hash[16];
             hash128(data.data(), data.size(), hash);
             std::vector<std::vector<uint8_t>> members;
             std::string error;
             if (!split_members(c, path, data, members, error)) {
-                counts.notes.push_back(path + ": its members cannot be read: " + error);
+                const std::string message = path + ": its members cannot be read: " + error;
+                if (c.options.keep_going)
+                    report_error(message);
+                else
+                    counts.notes.push_back(message);
                 members.clear();
             }
             const std::string what = "members " + path;
@@ -1212,11 +1215,9 @@ int command_extract(const Context &c) {
                     counts.kept[ZMOD_KIND_FILES]++;
                     continue;
                 }
-                if (!write_disk(target, members[m].data(), members[m].size())) {
-                    if (!report_error("cannot write " + target.string()))
-                        return 1;
-                    continue;
-                }
+                if (!write_disk(target, members[m].data(), members[m].size()) &&
+                    !report_error("cannot write " + target.string()))
+                    return 1;
                 counts.written[ZMOD_KIND_FILES]++;
                 counts.bytes += members[m].size();
             }
@@ -1224,11 +1225,9 @@ int command_extract(const Context &c) {
                 state.add(what, hex_text(hash, 16));
             for (size_t m = 0; m < members.size(); m++) {
                 const std::string member = path + "#" + std::to_string(m);
-                if (hook_forms && !extract_forms(c, view, member, members[m], root, state, counts)) {
-                    if (!report_error("cannot write the editable forms of " + member))
-                        return 1;
-                    continue;
-                }
+                if (hook_forms && !extract_forms(c, view, member, members[m], root, state, counts) &&
+                    !report_error("cannot write the editable forms of " + member))
+                    return 1;
                 if (!view.twin_names.count(member) && !extract_pictures(view, member, &members[m], root, state, counts) &&
                     !report_error("cannot write the pictures of " + member))
                     return 1;
@@ -1319,7 +1318,8 @@ int command_extract(const Context &c) {
     progress.show(chosen_paths.size(), chosen_paths.size(), counts.bytes, "", true);
     for (const std::string &note : counts.notes)
         std::printf("note: %s\n", note.c_str());
-    std::printf("extracted %zu game files into %s in %.1f s, %s written:\n", chosen_paths.size(), root.string().c_str(),
+    std::printf("%s %zu selected game files into %s in %.1f s, %s written:\n",
+                counts.errors.empty() ? "extracted" : "processed", chosen_paths.size(), root.string().c_str(),
                 progress.seconds(), size_text(counts.bytes).c_str());
     for (int kind = ZMOD_KIND_NONE + 1; kind < ZMOD_KIND_COUNT; kind++) {
         const fs::path folder = root / zmod_kind_folder(kind);
