@@ -43,6 +43,12 @@ def main() -> int:
           "chain TOC paths receive the game data prefix")
     check(audit.iso_entry_game_path(r"data\umn\header.lst") == "data/umn/header.lst",
           "paths already rooted at data are not prefixed twice")
+    local_filler = audit.LOCAL_ISO_FILLER
+    toc_tail = b"xxxx" + local_filler * 3
+    check(audit.is_repeated_filler_tail(toc_tail, 4, local_filler),
+          "local filler run is recognized at an unaligned TOC offset")
+    check(not audit.is_repeated_filler_tail(toc_tail, 5, local_filler),
+          "a position inside a filler marker is not treated as its start")
     print("X1 resource identity audit tests passed.")
     return 0
 
