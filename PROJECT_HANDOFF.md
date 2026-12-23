@@ -1894,11 +1894,11 @@ A falha não foi de configuração ou de `games/x1/convert/x1_table_forms.cpp`; 
 - `59f4320f5fdc225f1a780f1c83271426ee84ab83`: adiciona chaves explícitas aos loops sinalizados.
 - `d7f28a63bcc488d4d0ae133d9cd3c8c7e1f3e16c`: formata o arquivo completo do teste com blocos explícitos e inclui `<cstddef>`. Nenhum assert ou cenário de teste foi removido.
 - O workflow #64, run `51207332464`, associado ao commit intermediário `59f4320`, foi cancelado automaticamente pelo controle de concorrência quando chegou o commit formatado final. Não é uma falha de código.
-- O workflow atual é #65, run `51207413041`, commit `d7f28a63bcc488d4d0ae133d9cd3c8c7e1f3e16c`. Na última consulta estava `in_progress`, ainda nos passos iniciais de checkout/setup; Configure, Build e CTest permaneciam pendentes. Nenhum artefato ainda existia. Não marcar como aprovado até o run concluir com success.
+- O workflow atual é #65, run `51207413041`, commit `d7f28a63bcc488d4d0ae133d9cd3c8c7e1f3e16c`. Na última consulta, os testes Python de bridge/adaptador/auditorias e a validação PowerShell 5.1 passaram; ferramentas Windows e dependências passaram; CMake Configure terminou com `success`; Build estava `in_progress`; CTest e arquivo ZIP permaneciam pendentes. Nenhum artefato ainda existia. Não marcar como aprovado até o run concluir com success.
 
 #### Estado da branch
 
-Comparação consultada depois do commit de formatação: 220 commits à frente de `main`, zero atrás; base `edad942ec37448c0740d9e282a8aaea24f88583e`. Nenhum merge, rebase ou force-push. Nenhuma alteração foi feita no upstream; a versão upstream mais recente verificada continua 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`).
+Comparação consultada depois do commit de formatação: 221 commits à frente de `main`, zero atrás (antes desta atualização documental); base `edad942ec37448c0740d9e282a8aaea24f88583e`. Nenhum merge, rebase ou force-push. Nenhuma alteração foi feita no upstream; a versão upstream mais recente verificada continua 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`).
 
 #### Próximas tarefas
 
