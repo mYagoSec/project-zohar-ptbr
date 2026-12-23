@@ -29,8 +29,12 @@ def main() -> int:
           "terminal guide text files are selected")
     check(audit.is_selected_resource(r"data\scene\ST0210.evt"),
           "scene event containers are selected")
+    check(audit.matches_path_pattern(r"data\umn\0001.uml", "data/umn/*.uml"),
+          "single-segment UML paths match")
+    check(not audit.matches_path_pattern(r"data\umn\nested\0001.uml", "data/umn/*.uml"),
+          "wildcards do not cross directory boundaries")
     check(not audit.is_selected_resource(r"data\umn\nested\0001.uml"),
-          "UML pattern is restricted to the terminal page directory")
+          "nested UML resources are excluded")
     check(not audit.is_selected_resource(r"data\scene\readme.txt"),
           "scene pattern excludes non-EVT files")
     check(not audit.is_selected_resource("text/menus.csv"),
