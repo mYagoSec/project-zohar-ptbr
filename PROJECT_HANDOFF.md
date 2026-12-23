@@ -2091,7 +2091,7 @@ Important distinctions:
 Inspect only the chain-1 TOC bytes around offset `0x001c36`, after applying the same locally known TOC filler marker used in the successful Casino chain-0 audit. Print the chain IDs, TOC sizes, parser outcomes, and a small hex window around the failure; do not dump any game resources or ask for ISO/CSV attachments. Determine whether the entry is a different valid TOC encoding, a filler marker/phase issue, or an unsupported patched-ISO variation. Then update the helper to parse/skip chains explicitly with a visible partial result rather than silently ignoring a failed chain. Retain chain-1 scene EVT coverage only when the TOC can be safely parsed and cross-checked.
 
 
-### 23/12/2026 — local TOC filler alignment fix prepared; CI #74 running
+### 23/12/2026 — local TOC filler alignment fix; CI #74 passed; 929-resource identity audit complete
 
 The detailed user diagnostic confirmed the actual cause of the earlier parser error:
 - Chain 0 `XENOSAGA.00`: 83 sectors, 8,573 entries, TOC parses successfully.
@@ -2103,11 +2103,19 @@ Fix:
 - Commit `1cc69290c9891a7431035d153cd9eb064ca6c17a` adds a local wrapper around the extractor's TOC filler recognizer. In addition to the extractor's original phase-aware checks, it recognizes when a full repeated marker sequence begins exactly at the parser's current position, independent of global offset.
 - Commit `5ed20f619c35b9c63f748106d5b13041c2b5c871` adds synthetic regression tests for a repeated marker at an unaligned byte offset and for rejecting a position one byte inside that marker.
 - It preserves validation of actual TOC entries and their filenames; it does not skip chains or ignore parse errors.
-- CI run #73 (`51219447572`) for the helper-only commit was cancelled by the workflow's normal cancel-in-progress behavior when the test commit arrived. CI #74 (`51219452645`) is running for the regression-test commit. At the latest check, the first mapping test passed and the font-aware import adapter was in progress; the new filler test and full build/CTest still need final validation.
+- CI run #73 (`51219447572`) for the helper-only commit was cancelled by the workflow's normal cancel-in-progress behavior when the test commit arrived. CI #74 (`51219452645`) completed successfully for regression-test commit `5ed20f619c35b9c63f748106d5b13041c2b5c871`: new resource-identity tests, PowerShell validation, Windows Configure, Build, and CTest all passed. Windows Actions artifact: ID `17614619676`, 33,060,259 bytes, SHA-256 `c905f31ba97ea5a2b47e2edf202490f248d29850fac6ee11f693ebb82415af19`. It is an Actions artifact only; no public Release was created.
 - The first user-side raw extraction is still valid; only the helper failed at TOC parsing. Reuse the existing `$rawRoot` instead of repeating the extraction, provided the same PowerShell session is still open. Do not ask for ISO or extracted resources to be attached.
 
+User reran the corrected local helper against the already-created raw extraction. Final result:
+
+- `AUDIT_COMPLETE: YES`; `AUDIT_RESULT: ALL_SELECTED_RESOURCES_BYTE_IDENTICAL`.
+- 929 selected source resources and 929 Zohar raw files.
+- Chain 0: 748 selected resources; chain 1: 92; chain 2: 89.
+- Byte-identical: 929; differing: 0; missing from Zohar: 0; raw-only: 0; ARX read/decode errors: 0; duplicate ISO paths: 0; duplicate raw paths: 0; expected exact resources missing from ISO: 0; empty patterns: 0.
+- The manifest covers the 17 fixed data-table resources, terminal `*.uml` pages, guide `event*.txt`, and scene `*.evt` containers. It does not cover the full ISO filesystem or image/texture/audio/video assets; do not overstate the result as proof that every asset in the game is preserved.
+- This conclusively closes the byte-preservation question for the selected text/data and scene-event resources. No reintegration, translation generation, ISO rewrite, or ZPK rebuild is justified for these 929 files.
+
 Next:
-1. Confirm CI #74's resource manifest test, Configure, Build and CTest all pass.
-2. Download the corrected helper from commit `5ed20f619c35b9c63f748106d5b13041c2b5c871` and rerun it against the existing `$rawRoot`.
-3. Review the chain counts, selected resource totals, byte-identity counts, missing/different files, and ARX decode errors. Keep chain coverage explicit; do not call it complete if any chain's TOC cannot be parsed.
-4. Only then decide which actual differences merit technical work. Do not rebuild the ISO, synthesize translations, or create/install a ZPK before source preservation and runtime needs are understood.
+1. Expand the preservation audit to Xenosaga I's translated images/textures and other non-text assets, based on a verified ISO/format manifest and Zohar's actual raw extraction paths. Keep the comparison byte-level where the output is expected to be lossless; document any format conversions separately.
+2. Keep the current local helper and user extraction outputs local. Do not ask for uploads or attach game data.
+3. Do not build/install a ZPK or modify the ISO until remaining asset coverage and runtime behavior are understood and the user approves.
