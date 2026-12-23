@@ -1898,7 +1898,7 @@ A falha não foi de configuração ou de `games/x1/convert/x1_table_forms.cpp`; 
 
 #### Estado da branch
 
-Comparação consultada depois do commit de formatação: 221 commits à frente de `main`, zero atrás (antes desta atualização documental); base `edad942ec37448c0740d9e282a8aaea24f88583e`. Nenhum merge, rebase ou force-push. Nenhuma alteração foi feita no upstream; a versão upstream mais recente verificada continua 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`).
+Comparação consultada depois do commit de formatação: 222 commits à frente de `main`, zero atrás (antes desta atualização documental); base `edad942ec37448c0740d9e282a8aaea24f88583e`. Nenhum merge, rebase ou force-push. Nenhuma alteração foi feita no upstream; a versão upstream mais recente verificada continua 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`).
 
 #### Próximas tarefas
 
@@ -1907,3 +1907,15 @@ Comparação consultada depois do commit de formatação: 221 commits à frente 
 3. Continuar a auditoria das demais tabelas de dados, fontes/glyphs e recursos visuais; runtime ainda precisa confirmar a apresentação ao jogador.
 
 Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; nenhum conteúdo protegido do jogo foi enviado ao GitHub. Nenhuma Release foi publicada.
+
+
+#### Lacuna adicional encontrada no diagnóstico PowerShell
+
+A revisão de `tools/translation/x1_ptbr_diagnostic.ps1` encontrou que a lista `$patterns` ainda não inclui `data/tanaka/CASINO.res`. Assim, embora o extrator do Zohar agora exponha `minigames/casino-prizes.csv` e `minigames/casino-offers.csv`, esse diagnóstico local ainda não exporta nem conta as 51 linhas de prêmios e quatro ofertas.
+
+Correção pendente para o próximo bloco, depois que o workflow #65 fechar:
+- Incluir `data/tanaka/CASINO.res` em `$patterns` e `$infoPaths`.
+- Adicionar contagens explícitas de 51 prêmios e quatro ofertas no relatório, sem imprimir nem enviar conteúdo ao GitHub.
+- Estender a verificação PowerShell do CI para garantir que o recurso continue no manifesto do diagnóstico.
+
+O workflow #65 não deve ser cancelado para fazer essa alteração: primeiro concluir a validação do teste C++ do Casino atualmente em Build.
