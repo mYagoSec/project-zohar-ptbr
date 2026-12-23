@@ -2287,3 +2287,17 @@ The runner checks the ISO, executables, extractor modules and available disk spa
 1. Check run `51418267505` and confirm the PowerShell 5.1 parser, manifest tests, Windows x86_64 build and CTest. If it fails, fix the actual failure and rerun CI; do not record it as passed.
 2. After CI is green, run `x1_visual_preservation_audit.ps1` locally with the verified fork build's `zconv.exe` and `zmod.exe`, the existing Episode I ISO and the known Xenosaga1PythonExtractor folder. Use a new work folder with sufficient disk space; do not overwrite or point at `%APPDATA%\\zohar\\data\\x1`.
 3. Review aggregate counts, discrepancy paths, sizes and hashes only. Investigate any confirmed differences separately; full-motion movies remain a separate future audit. Do not build/install a mod pack, modify the ISO, or infer that byte identity alone proves correct runtime rendering.
+
+
+### 23/12/2026 — CI #92 passed; optional JPEG extension false-negative prevented
+
+- Final run #92 / Actions run `51418267505`, commit `95be61554b25f5d39972a476c3aa1f5ea3ccab3e`: **success**. Windows x86_64 Configure and Build passed. All five Python audit/tests passed, including the expanded visual manifest and UML image audit. Both PowerShell 5.1 script checks passed. CTest selected 12 tests: 10 passed, 2 skipped (`test_text_forms`, `test_zr_image_replace_default`), zero failures. The synthetic `test_zmod_tool` was among the passed tests. Archive generation and Actions artifact upload passed; public Release job was `skipped`.
+- Artifact: `zohar-windows-x86_64`, ID `17699739297`, 33,071,018 bytes, SHA-256 `216e055fefcf899b1a59d26a67b01970fdec406ac3723ae8ca84bd27fa0a4ff7`. Artifact only; no public Release.
+- Code review found a potential audit false-negative: the helper counted every unmatched wildcard as required, while `**.jpeg` is only an alternate extension. Its absence could reject a valid ISO containing only `.jpg` files. The helper now marks `**.jpeg` explicitly optional, still selects and compares any such files when present, reports absence separately, and retains all other visual manifest patterns as required. A synthetic regression test verifies that missing optional `.jpeg` is tolerated while missing required `.xtx` remains an error condition.
+- This optional-pattern correction is a post-CI #92 code change and therefore requires its own GitHub Actions validation. Do not use the local runner until the next CI run passes.
+- No user-side conversion was executed. ISO, active `main.zpk` / `render.zpk`, and local extraction remain unchanged. No game data, images, text or packs were committed.
+
+Next:
+1. Confirm the new CI run for the optional-pattern correction, including Python tests, PowerShell checks, Windows build and CTest.
+2. After it passes, the local isolated visual runner can be used with the already-documented ISO path, extractor path and a verified fork Windows build. Keep the output in a new temporary work folder; do not point it at the active AppData game folder.
+3. Analyze only counts, paths, sizes and hashes. Movie containers remain a separate future audit; byte identity alone does not prove rendered visual correctness.
