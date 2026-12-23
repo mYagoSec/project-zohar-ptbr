@@ -47,12 +47,22 @@ def normalize_game_path(path: str) -> str:
     return path.replace("\\", "/").lstrip("/").casefold()
 
 
+def matches_path_pattern(path: str, pattern: str) -> bool:
+    """Match each path component separately so * never crosses a directory."""
+    path_parts = normalize_game_path(path).split("/")
+    pattern_parts = normalize_game_path(pattern).split("/")
+    return len(path_parts) == len(pattern_parts) and all(
+        fnmatch.fnmatchcase(part, pattern_part)
+        for part, pattern_part in zip(path_parts, pattern_parts)
+    )
+
+
 def is_selected_resource(path: str) -> bool:
     """Whether a normalized game path belongs to this audit."""
     normalized = normalize_game_path(path)
     fixed = {normalize_game_path(p) for p in EXACT_RESOURCES}
     return normalized in fixed or any(
-        fnmatch.fnmatchcase(normalized, normalize_game_path(pattern))
+        matches_path_pattern(normalized, pattern)
         for pattern in RESOURCE_PATTERNS
     )
 
@@ -143,7 +153,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
         empty_patterns = [
             pattern for pattern in RESOURCE_PATTERNS
             if not any(
-                fnmatch.fnmatchcase(path, normalize_game_path(pattern))
+                matches_path_pattern(path, pattern)
                 for path in source_entries
             )
         ]
