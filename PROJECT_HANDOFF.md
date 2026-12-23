@@ -1822,3 +1822,57 @@ A árvore atual contém estas contagens de chaves de texto nativas: MAIN 685, OV
 O usuário informou que não tem mais cota de anexos no ChatGPT Free. **Não pedir novos uploads/anexos nem solicitar que compartilhe JSON, CSV, imagem, ISO, log ou arquivo exportado.** Continuar com revisão estática, testes no GitHub Actions, atualização de código e handoff. Quando uma ação local for indispensável, deixá-la automatizada e com resultados legíveis no próprio PC; não tornar o avanço dependente de anexar outputs ao ChatGPT. Não pedir que o usuário cole arquivos extensos.
 
 Este checkpoint não alterou ISO, pacotes, arquivos extraídos ou assets; nenhum ZPK foi criado/instalado; nenhum dado de jogo foi enviado ao GitHub. Não houve alteração de `main`/upstream, merge, rebase, force-push ou Release.
+
+
+### 22/12/2026 — suporte estrutural às strings de recursos do Network Casino
+
+Commits na branch `work/ptbr-compat`:
+- `5cdd536b31c05a65b02cabfa8351af8aefb5cfa9`: expõe as strings do recurso `data\\tanaka\\CASINO.res` em duas tabelas de dados.
+- `44304ea5f249fa57f5b1227295ca777ab4adcd48`: validação do formato, preservação dos bytes após NUL, IDs canônicos, teste sintético completo e inclusão do teste no CTest do CI.
+- `5405d15c9b6de69dcf3c3e7e1cb1602aab11443d`: esclarece nos documentos de tradução que as strings de `CASINO.res` não pertencem ao catálogo de textos do overlay OV11.
+
+#### Formato confirmado e tabelas
+
+A documentação/formato de Episode I e os acessores do minigame confirmam:
+- `CASINO.res` tem tamanho exato de 7.488 bytes.
+- 51 prêmios começam em `0x0008`, com stride `0x7C`: preço, `name[40]` e `description[80]`.
+- Quatro ofertas de moedas começam em `0x18BC`, com stride `0x20`: preço e `description[28]`.
+- A partir de `0x193C` ficam os IDs de efeitos sonoros e, em `0x1D3C`, o indicador de debug. Esses campos não são editados pelas tabelas.
+
+O extrator expõe:
+- `minigames/casino-prizes.csv`: 51 linhas, colunas `name` e `description`.
+- `minigames/casino-offers.csv`: quatro linhas, coluna `description`.
+
+O importador agora exige exatamente 7.488 bytes, rejeita campos sem NUL, valores que excedem o espaço fixo e IDs de linha não canônicos (por exemplo, `prize:00`). Ao editar um texto, escreve somente os novos bytes e o NUL terminador; os bytes residuais após o NUL original são preservados, assim como preços, configuração da roleta, IDs de som e debug. A leitura e a escrita continuam usando o codec de texto de Episode I.
+
+A distinção de localização é obrigatória: `casino.csv` é a tabela textual do overlay OV11 (incluindo captions do viewer e prompts); os novos arquivos `minigames/casino-*.csv` são strings de dados de `CASINO.res`. As novas tabelas não acrescentam IDs ELF ao bridge OV11 e ainda precisam ser comparadas diretamente ao conteúdo local da ISO PT-BR antes de serem consideradas traduzidas.
+
+#### Testes e CI
+
+O teste sintético `test_x1_fixed_text_tables` foi expandido para verificar as 51/4 linhas, exportação e importação sem alterações, edição das primeiras e últimas entradas, round-trip, preservação de todos os bytes fora do texto escrito, NUL terminador, limites dos campos, IDs/colunas inválidos, tamanho curto/longo do arquivo e strings sem terminador. Ele usa fixture sintética; não exige ISO nem dados locais do jogo.
+
+A execução anterior `51202529769` (commit `5cdd536`) terminou em success, mas seu filtro CTest ainda não incluía `test_x1_fixed_text_tables`; portanto ela não validou esse teste.
+
+A execução efetiva da correção é o workflow `51205491408`, run #63, commit `44304ea5f249fa57f5b1227295ca777ab4adcd48`. Na última consulta:
+- Os quatro testes Python de tradução/bridge/auditoria e a validação PowerShell 5.1 passaram.
+- Ferramentas Windows e restauração de dependências passaram.
+- CMake Configure estava `in_progress`; Build, CTest e arquivo ZIP ainda não tinham iniciado.
+- **Não considerar esse commit validado até o run terminar e seu CTest incluir o teste novo.** Nenhuma Release foi publicada.
+
+O checkpoint visual anterior foi confirmado: workflow `51195770696`, commit `57d71778414f9917a151251a7855db300743f489`, terminou em success. CTest selecionou 10 testes, 8 passaram, 2 foram skipped (`test_text_forms` e `test_zr_image_replace_default`), zero falhas. Artefato `zohar-windows-x86_64`: ID `17606236607`, 33.044.200 bytes, SHA-256 `22700ef2f2322a222a6027b00b9468d4ea32c85758ea3d84aaf12e72d58fbce9`. Nenhuma Release foi publicada.
+
+#### Documentação e estado da branch
+
+- `docs/x1/data-tables.md` agora registra 38 tabelas, 18 arquivos e 5.136 linhas; o total de células reportado com colunas de informação é 50.937.
+- `docs/x1/translations.md` e `docs/x1/translation-diagnostics.md` separam as strings de recurso do Casino do catálogo do overlay OV11 e deixam explícito que a presença das tabelas não confirma conteúdo PT-BR na ISO do usuário.
+- A branch continua sem merge/rebase: comparação atual com `main` = 214 commits à frente, zero atrás; base `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- A release/tag upstream 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`) foi revisada. As mudanças relevantes já estavam portadas no fork antes deste bloco; nenhuma nova alteração de upstream foi identificada como necessária para esta etapa.
+
+#### Próxima ordem de trabalho
+
+1. Confirmar o resultado final do workflow `51205491408`, incluindo o output do CTest e o artefato somente se a build terminar com success.
+2. Continuar a comparação da fonte da ISO PT-BR com as seis famílias de textos do executável/overlays e com as tabelas de dados nativas; manter separados os textos de programa, os dados binários e os assets visuais.
+3. Comparar localmente os valores de `CASINO.res` da ISO PT-BR com as 55 entradas exportadas. Não assumir tradução nem inventar conteúdo. Nenhum arquivo local, ISO, CSV ou recurso do jogo deve ser enviado ao GitHub.
+4. Prosseguir com o inventário determinístico das tabelas, fontes/glyphs e imagens/texturas, priorizando lacunas comprovadas. Validação em runtime ainda é necessária para confirmar o que aparece ao jogador.
+
+Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; nenhum dado de jogo foi adicionado ao GitHub. Não houve alteração de `main`/upstream, merge, rebase, force-push ou publicação de Release.
