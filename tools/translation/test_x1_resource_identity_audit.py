@@ -2,6 +2,9 @@
 """Offline tests for the local-only Episode I resource identity audit."""
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import sys
 from pathlib import Path
 
@@ -55,6 +58,9 @@ def main() -> int:
         r"data\yamamoto\map\map01.bin",
         r"data\carddata\cards.bin",
         r"data\nisimori\map.rbg",
+        r"data\umn\0001.uml",
+        r"data\char\pc\portrait.jpg",
+        r"data\nisimori\preview.jpeg",
         r"data\title.jpg",
     ):
         check(audit.is_selected_visual_resource(path),
@@ -63,6 +69,12 @@ def main() -> int:
           "scene event scripts remain in the text/data audit, not visual assets")
     check(not audit.is_selected_visual_resource(r"data\movie\mpeg2\movie.pss"),
           "full-motion movies are kept out of the static visual audit")
+    manifest_output = io.StringIO()
+    with contextlib.redirect_stdout(manifest_output):
+        check(audit.main(["--list-visual-patterns"]) == 0,
+              "the visual manifest can be requested without ISO arguments")
+    check(json.loads(manifest_output.getvalue()) == list(audit.VISUAL_RESOURCE_PATTERNS),
+          "the JSON manifest output exactly matches the audited visual patterns")
     check(audit.iso_entry_game_path(r"tanaka\CASINO.res") == "data/tanaka/casino.res",
           "chain TOC paths receive the game data prefix")
     check(audit.iso_entry_game_path(r"data\umn\header.lst") == "data/umn/header.lst",
