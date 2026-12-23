@@ -2,7 +2,7 @@
 
 > **Documento principal de continuidade do projeto.** Leia este arquivo inteiro antes de alterar qualquer coisa. Ele registra a finalidade do fork, as regras que não podem ser quebradas, o histórico técnico relevante, o estado real do código, os testes e a próxima ordem de trabalho.
 >
-> Última atualização: **22/12/2026**  
+> Última atualização: **23/12/2026**  
 > Branch documentada: `work/ptbr-compat`  
 > Repositório: [mYagoSec/project-zohar-ptbr](https://github.com/mYagoSec/project-zohar-ptbr)
 
@@ -2159,3 +2159,54 @@ A inspeção de `games/x1/convert/x1_convert.cpp` mostra que arquivos sem bit pa
 3. Rodar novamente `x1_resource_identity_audit.py --visual` e investigar somente discrepâncias efetivamente confirmadas. Não declarar preservação total dos assets até o resultado final estar completo.
 
 Nenhuma ISO ou entrada do jogo foi alterada; nenhum ZPK foi reconstruído ou instalado; nenhum recurso protegido foi enviado ao GitHub. A branch continua em `work/ptbr-compat`; não houve mudança em `main`/upstream, merge, rebase, force-push ou Release pública.
+
+
+### 23/12/2026 — discrepância de title.jpg confirmada; retomada insegura do main pack corrigida; CI #83 aprovado
+
+#### Comparação independente de data/title.jpg
+
+O usuário fez duas leituras independentes da mesma entrada, sem alterar a ISO ou o pacote:
+
+- Na ISO atual, o ChainReader encontrou uma única entrada na chain 0, não compactada, com 27.089 bytes. SHA-256: a6b8cce7fb1ae0532e296d0125b417c7d3d1e7a6f48b4f14cd4ad4cd4ad5186bd225ee.
+- No main.zpk, zconv entry exportou 26.910 bytes. SHA-256: 24e43f943d06bc1b222373cdea3a112a7a0ea2b605bbfb7806e658f42e612cfe.
+- A extração raw anterior tem exatamente os mesmos 26.910 bytes/hash exportados por zconv entry; portanto, a diferença está realmente no conteúdo da entrada armazenada no main pack, não no auditor ou na extração raw.
+- Comparação byte a byte: 21.866 bytes diferentes na região comum; primeira divergência no offset 4.914; a ISO tem 179 bytes adicionais no final.
+
+O manifesto de main.zpk continua coincidindo com os hashes de boot e das três TOCs da ISO, mas isso não comprova igualdade dos payloads individuais. Assim, a discrepância de title.jpg é real, embora a causa histórica exata ainda não esteja provada.
+
+#### Linha do tempo — indício, não prova
+
+O usuário informou os timestamps:
+
+- ISO: última gravação em 21/12/2026 01:47:30.
+- main.zpk: criação em 20/12/2026 13:42:47 e última gravação em 21/12/2026 06:23:04.
+
+Uma conversão iniciada a partir de uma versão anterior da ISO e finalizada depois de uma alteração local é uma hipótese compatível com essa cronologia. Um .part antigo retomado e renomeado ao final também é plausível. Timestamps de criação/modificação, sem journal histórico preservado, não provam qual arquivo foi lido em cada momento nem que esse foi o caminho específico de data/title.jpg.
+
+#### Falha real encontrada no mecanismo de retomada
+
+A inspeção de games/x1/convert/x1_convert.cpp e base/services/fs/zpk.cpp identificou uma falha independente e relevante: a retomada do main.zpk.part pulava entradas já registradas no journal apenas porque o caminho existia. A identidade da conversão era baseada no boot e nos hashes das TOCs; uma alteração localizada no payload podia manter esses hashes iguais. Portanto, um temporário iniciado com uma versão de conteúdo poderia misturar entradas antigas com entradas da ISO atual.
+
+Correção implementada:
+
+- Commit 0576917cb87d2a4101b1016bc60aba327a568801: adiciona zpk_writer_has_content(), indexa entradas retomadas e valida tamanho + hash de conteúdo XXH3-128 antes de permitir que sejam reaproveitadas.
+- O conversor calcula o hash dos mesmos bytes lógicos que seriam escritos no pack. Para recursos ARX, segue o mesmo reconhecimento do runtime de Episode I; entradas packed que não são ARX continuam sendo tratadas como bytes brutos. Arquivos não compactados são processados em blocos para evitar alocações grandes.
+- Se o conteúdo de qualquer entrada retomada não corresponder à ISO atual, ou a contagem de caminhos não bater, o conversor aborta e remove somente o .part e o .journal, reabre uma conversão limpa e reescreve as entradas. O main.zpk final existente não é removido durante essa validação.
+- Uma conversão nova, sem retomada, não paga esse custo adicional de leitura/hash; a validação completa só ocorre no caminho de retomada.
+- A comparação ARX preserva a mesma semântica de past_end=0 já usada pelo conversor, inclusive para streams Undub que dependem de zeros no último setor.
+
+#### Teste de regressão e CI
+
+- O teste sintético cria um disco, interrompe a primeira conversão depois de duas entradas e altera o conteúdo de font1.tex no archive sem mudar os hashes das TOCs. Ao retomar com o disco alterado, exige zero entradas reaproveitadas, reescrita das seis entradas e presença dos novos bytes no pack final. O caso de retomada sem mudanças continua coberto.
+- A primeira CI após a implementação, #82 (51358783095), falhou no setup do teste porque a pasta out_changed não existia; o conversor não chegou a abrir o temporário. Isso não foi uma falha de compilação nem evidência de defeito no writer.
+- Commit 5fce64e87f6dd44293ca940e714c3178a41a3685 corrige a criação dessa pasta e mantém a semântica ARX idêntica à do conversor.
+- CI [#83](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51361941765), run 51361941765, commit 5fce64e87f6dd44293ca940e714c3178a41a3685: **success**. Windows x86_64 Configure e Build passaram; o teste test_x1_convert passou; CTest selecionou 11 testes, com 9 aprovados, 2 ignorados (test_text_forms e test_zr_image_replace_default) e zero falhas; o empacotamento e upload do artefato passaram.
+- Artefato Actions zohar-windows-x86_64: ID 17676210742, 33.066.516 bytes, SHA-256 4dcae4ad5ad6e965f6db3cc237aa61c6f7d64b571fe54a7e2b614405e843bdf9. A job de Release pública foi ignorada. Nenhuma Release foi criada.
+
+#### Estado e próxima etapa
+
+- A correção da retomada está compilada e aprovada pelos testes sintéticos/CI, mas ainda não foi exercitada numa retomada real com a ISO local do usuário.
+- A divergência de data/title.jpg permanece aberta. A falha de retomada identificada é uma explicação plausível para mistura de conteúdo em uma conversão anterior, não uma prova de que foi exatamente o que aconteceu com esse JPEG.
+- Antes de reconstruir qualquer pack, preparar um caminho isolado de conversão para preservar o main.zpk atualmente instalado e confirmar os argumentos/efeitos do CLI. Comparar o novo title.jpg com a entrada atual da ISO e só então avaliar a auditoria visual completa.
+- Não executar nova conversão automaticamente, não sobrescrever o pacote atual, não alterar a ISO, não instalar pack, não publicar Release e não incluir recursos protegidos no repositório ou em artefatos.
+
