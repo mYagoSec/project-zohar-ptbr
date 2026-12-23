@@ -2060,3 +2060,32 @@ After CI passes, have the user run one local batch extraction with the helper's 
 - CI run #72 (`51216524418`, commit `e2635806609e9f2cedb273748e94f0b96a4de720`) is currently in progress. Confirmed successful steps: all four Python tests, including the new resource identity manifest test; PowerShell 5.1 diagnostic syntax/manifest check; Windows tools setup; and movie-decoder dependency restore. At this checkpoint, CMake Configure was still running, while Build, CTest and archive upload were pending. Do not call the full workflow successful until the final run conclusion is `success`.
 - The helper was inspected after the correction. Its matching is path-segment-aware; the report remains restricted to paths, sizes, SHA-256 hashes and aggregate counts, with no game resource contents.
 - No local ISO, extracted resources, CSVs, scene text, UML pages, or packs were read by CI or included in GitHub. The helper itself is local-only and the test uses only synthetic path strings.
+
+
+### 23/12/2026 — resource identity helper CI #72 passed; chain-1 ISO TOC requires local inspection
+
+#### CI #72 — complete success
+
+Workflow [#72](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51216524418), run `51216524418`, head `e2635806609e9f2cedb273748e94f0b96a4de720`, completed successfully.
+
+- All five Python audit/tests passed, including the new path-segment manifest test.
+- PowerShell 5.1 source/manifest verification passed.
+- Windows CMake Configure and full Build passed.
+- CTest selected 11 tests: 9 passed, 2 skipped (`test_text_forms`, `test_zr_image_replace_default`), zero failures. `test_x1_fixed_text_tables` passed.
+- Artifact `zohar-windows-x86_64`: ID `17613263747`, 33,060,212 bytes, SHA-256 `e7bd642d1dd47d863f9c9b79f45e335ff7c76e1b87f53207c12e1e919c2a6995`. This is an Actions artifact, not a public Release.
+
+#### User-side first batch attempt — chain 1 TOC parse error
+
+The user successfully ran `zmod extract --game x1 ... --raw --quiet` for the selected data-table resources, terminal UML/guide files and scene EVT files. The subsequent helper failed while parsing `XENOSAGA.10` at TOC offset `0x001c36`:
+`AUDIT_ERROR: XENOSAGA.10: bad file name at 0x001c36`.
+
+Important distinctions:
+- The failure occurred in the independent Python ISO TOC parser, not in `zmod extract`.
+- The earlier direct chain-0 comparison for `CASINO.res` succeeded with the same ISO and verified exact bytes/hash.
+- The new helper currently parses every available chain, so the failure likely belongs to chain 1 (the TOC `XENOSAGA.10`); do not assume chain 0 or the user's packs are damaged.
+- No raw resource comparison results were produced by this first batch attempt. Do not claim data-table/terminal/scene coverage based on it.
+- The raw extraction was created under a generated `%TEMP%\zohar-x1-resource-identity-<guid>` path in the user's PowerShell session; the variable `$rawRoot` remains available in that same session if it has not been closed.
+
+#### Next diagnostic
+
+Inspect only the chain-1 TOC bytes around offset `0x001c36`, after applying the same locally known TOC filler marker used in the successful Casino chain-0 audit. Print the chain IDs, TOC sizes, parser outcomes, and a small hex window around the failure; do not dump any game resources or ask for ISO/CSV attachments. Determine whether the entry is a different valid TOC encoding, a filler marker/phase issue, or an unsupported patched-ISO variation. Then update the helper to parse/skip chains explicitly with a visible partial result rather than silently ignoring a failed chain. Retain chain-1 scene EVT coverage only when the TOC can be safely parsed and cross-checked.
