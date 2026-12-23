@@ -115,6 +115,26 @@ jobs:
           }
           Write-Host "PowerShell 5.1 syntax and Casino diagnostic manifest OK"
 
+      - name: Check the PowerShell 5.1 isolated visual audit script
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          $visualAuditPath = Join-Path $PWD.Path "tools/translation/x1_visual_preservation_audit.ps1"
+          [System.Management.Automation.Language.Parser]::ParseFile($visualAuditPath, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
+          $visualAuditSource = [IO.File]::ReadAllText($visualAuditPath)
+          foreach ($marker in @("--keep-going", "--pack", "--list-visual-patterns", "main.zpk", "render.zpk")) {
+            if ($visualAuditSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
+              throw "The isolated visual audit script is missing required marker: $marker"
+            }
+          }
+          Write-Host "PowerShell 5.1 isolated visual audit syntax and safety markers OK"
+
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
         run: |
