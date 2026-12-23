@@ -242,7 +242,7 @@ struct Options {
     std::vector<std::string> mods; /* --mod */
     std::string id, name, version, author, description;
     std::string project_pack;
-    bool raw = false, with_mods = false, quiet = false, verify = false;
+    bool raw = false, with_mods = false, quiet = false, verify = false, keep_going = false;
 };
 
 /* ---- A game and its files ---- */
@@ -906,7 +906,7 @@ struct ExtractCounts {
     uint64_t written[ZMOD_KIND_COUNT] = {}, kept[ZMOD_KIND_COUNT] = {}; /* files by kind */
     uint64_t picture_folders_kept = 0;                                  /* folders of pictures kept whole */
     uint64_t pictures_verified = 0, pictures_wrong = 0;                 /* --verify */
-    std::vector<std::string> notes;
+    std::vector<std::string> notes, errors;
 };
 
 struct Progress {
@@ -927,12 +927,15 @@ struct Progress {
 };
 
 /* Copies a file of the view to disk in pieces, unless the disk holds it already. */
-bool extract_file(const View &view, const std::string &path, const fs::path &target, int kind, ExtractCounts &counts) {
+bool extract_file(const View &view, const std::string &path, const fs::path &target, int kind, ExtractCounts &counts,
+                  std::string &error) {
     uint8_t hash[16];
     const bool hashed = zfs_content_hash(view.files, path.c_str(), hash);
     ZfsFile *f = zfs_open(view.files, path.c_str());
-    if (!f)
+    if (!f) {
+        error = "cannot open the source file from the mounted packs";
         return false;
+    }
     const int64_t size = zfs_size(f);
     if (hashed && disk_has(target, static_cast<uint64_t>(size), hash)) {
         zfs_close(f);
@@ -941,26 +944,53 @@ bool extract_file(const View &view, const std::string &path, const fs::path &tar
     }
     std::error_code ec;
     fs::create_directories(target.parent_path(), ec);
+    if (ec) {
+        zfs_close(f);
+        error = "cannot create the output folder: " + ec.message();
+        return false;
+    }
     const fs::path part = target.string() + ".part";
     std::ofstream out(part, std::ios::binary);
+    if (!out) {
+        zfs_close(f);
+        error = "cannot open the temporary output file " + part.string();
+        return false;
+    }
     std::vector<uint8_t> buffer(4 << 20);
-    bool ok = static_cast<bool>(out);
+    bool ok = true;
     for (int64_t at = 0; ok && at < size;) {
         const int64_t n = std::min<int64_t>(static_cast<int64_t>(buffer.size()), size - at);
-        ok = zfs_read(f, at, buffer.data(), n) == Z_OK;
-        if (ok)
-            out.write(reinterpret_cast<const char *>(buffer.data()), n);
-        ok = ok && static_cast<bool>(out);
+        const int read_result = zfs_read(f, at, buffer.data(), n);
+        if (read_result != Z_OK) {
+            error = "reading the source failed at offset " + std::to_string(at) +
+                    " (error " + std::to_string(read_result) + ")";
+            ok = false;
+            break;
+        }
+        out.write(reinterpret_cast<const char *>(buffer.data()), n);
+        if (!out) {
+            error = "writing the temporary output file failed: " + part.string();
+            ok = false;
+            break;
+        }
         at += n;
     }
     zfs_close(f);
     out.close();
+    if (ok && !out) {
+        error = "flushing the temporary output file failed: " + part.string();
+        ok = false;
+    }
     if (ok) {
         fs::rename(part, target, ec);
-        ok = !ec;
+        if (ec) {
+            error = "cannot move the completed file into place: " + ec.message();
+            ok = false;
+        }
     }
     if (!ok) {
-        fs::remove(part, ec);
+        std::error_code ignored;
+        fs::remove(part, ignored);
         return false;
     }
     counts.written[kind]++;
@@ -1120,6 +1150,12 @@ int command_extract(const Context &c) {
     state.verify = c.options.verify;
     ExtractCounts counts;
     counts.notes = view.notes;
+    auto report_error = [&](std::string message) {
+        std::fprintf(stderr, "zmod: %s\n", message.c_str());
+        if (c.options.keep_going)
+            counts.errors.push_back(std::move(message));
+        return c.options.keep_going;
+    };
     Progress progress;
     progress.quiet = c.options.quiet;
     std::vector<std::string> chosen_paths;
@@ -1132,19 +1168,29 @@ int command_extract(const Context &c) {
         progress.show(k, chosen_paths.size(), counts.bytes, path);
         /* A whole file: in its kind folder when it has one other than files/, else only with --raw. */
         const int file_kind = kind_of(path);
-        if ((raw || file_kind != ZMOD_KIND_FILES) &&
-            !extract_file(view, path, disk_path(root, path), file_kind, counts)) {
-            std::fprintf(stderr, "\nzmod: cannot extract %s into %s\n", path.c_str(), root.string().c_str());
-            return 1;
+        if (raw || file_kind != ZMOD_KIND_FILES) {
+            std::string error;
+            if (!extract_file(view, path, disk_path(root, path), file_kind, counts, error)) {
+                std::string message = "cannot extract " + path + " into " + root.string();
+                if (!error.empty())
+                    message += ": " + error;
+                if (!report_error(std::move(message)))
+                    return 1;
+                continue;
+            }
         }
         const bool container = c.modding && c.modding->is_container && c.modding->is_container(path.c_str());
         std::vector<uint8_t> data;
         if ((container || hook_forms) && !view_read(view, path, data)) {
-            std::fprintf(stderr, "\nzmod: cannot read %s\n", path.c_str());
-            return 1;
+            if (!report_error("cannot read " + path))
+                return 1;
+            continue;
         }
-        if (hook_forms && !extract_forms(c, view, path, data, root, state, counts))
-            return 1;
+        if (hook_forms && !extract_forms(c, view, path, data, root, state, counts)) {
+            if (!report_error("cannot write the editable forms of " + path))
+                return 1;
+            continue;
+        }
         if (container) {
             uint8_t hash[16];
             hash128(data.data(), data.size(), hash);
@@ -1167,8 +1213,9 @@ int command_extract(const Context &c) {
                     continue;
                 }
                 if (!write_disk(target, members[m].data(), members[m].size())) {
-                    std::fprintf(stderr, "\nzmod: cannot write %s\n", target.string().c_str());
-                    return 1;
+                    if (!report_error("cannot write " + target.string()))
+                        return 1;
+                    continue;
                 }
                 counts.written[ZMOD_KIND_FILES]++;
                 counts.bytes += members[m].size();
@@ -1177,19 +1224,25 @@ int command_extract(const Context &c) {
                 state.add(what, hex_text(hash, 16));
             for (size_t m = 0; m < members.size(); m++) {
                 const std::string member = path + "#" + std::to_string(m);
-                if (hook_forms && !extract_forms(c, view, member, members[m], root, state, counts))
-                    return 1;
-                if (!view.twin_names.count(member) && !extract_pictures(view, member, &members[m], root, state, counts))
+                if (hook_forms && !extract_forms(c, view, member, members[m], root, state, counts)) {
+                    if (!report_error("cannot write the editable forms of " + member))
+                        return 1;
+                    continue;
+                }
+                if (!view.twin_names.count(member) && !extract_pictures(view, member, &members[m], root, state, counts) &&
+                    !report_error("cannot write the pictures of " + member))
                     return 1;
             }
         }
         auto twins = view.twins.find(path);
         if (twins != view.twins.end())
             for (const std::string &name : twins->second)
-                if (!extract_pictures(view, name, nullptr, root, state, counts))
+                if (!extract_pictures(view, name, nullptr, root, state, counts) &&
+                    !report_error("cannot write the pictures of " + name))
                     return 1;
         if (!view.twin_names.count(path) && c.modding && c.modding->feeds_twins &&
-            c.modding->feeds_twins(path.c_str()) && !extract_pictures(view, path, nullptr, root, state, counts))
+            c.modding->feeds_twins(path.c_str()) && !extract_pictures(view, path, nullptr, root, state, counts) &&
+            !report_error("cannot write the pictures of " + path))
             return 1;
     }
     /* The text: a table for each scene and group, of the rows whose source was chosen. A row of a
@@ -1197,8 +1250,9 @@ int command_extract(const Context &c) {
      * game's. */
     std::map<std::string, std::vector<TextRowCopy>> tables;
     std::string text_error;
-    if (!export_text(c, view, tables, text_error))
-        counts.notes.push_back(std::string("the text cannot be written: ") + text_error);
+    if (!export_text(c, view, tables, text_error) &&
+        !report_error(std::string("the text cannot be written: ") + text_error))
+        return 1;
     for (const auto &table : tables) {
         std::vector<const TextRowCopy *> rows;
         for (const TextRowCopy &r : table.second)
@@ -1226,8 +1280,9 @@ int command_extract(const Context &c) {
             continue;
         }
         if (!write_disk(target, csv.data(), csv.size())) {
-            std::fprintf(stderr, "\nzmod: cannot write %s\n", target.string().c_str());
-            return 1;
+            if (!report_error("cannot write " + target.string()))
+                return 1;
+            continue;
         }
         counts.written[ZMOD_KIND_TEXT]++;
         counts.bytes += csv.size();
@@ -1236,8 +1291,9 @@ int command_extract(const Context &c) {
      * in the folder is kept as it is, since it may hold edits. */
     std::map<std::string, GameTableCopy> data_tables;
     std::string tables_error;
-    if (!export_data_tables(c, view, data_tables, tables_error))
-        counts.notes.push_back(std::string("the data tables cannot be written: ") + tables_error);
+    if (!export_data_tables(c, view, data_tables, tables_error) &&
+        !report_error(std::string("the data tables cannot be written: ") + tables_error))
+        return 1;
     for (const auto &table : data_tables) {
         bool wanted = patterns.empty();
         for (const std::string &source : table.second.sources)
@@ -1253,8 +1309,9 @@ int command_extract(const Context &c) {
         for (const auto &row : table.second.rows)
             csv += format_data_record(row, false);
         if (!write_disk(target, csv.data(), csv.size())) {
-            std::fprintf(stderr, "\nzmod: cannot write %s\n", target.string().c_str());
-            return 1;
+            if (!report_error("cannot write " + target.string()))
+                return 1;
+            continue;
         }
         counts.written[ZMOD_KIND_TABLES]++;
         counts.bytes += csv.size();
@@ -1286,6 +1343,13 @@ int command_extract(const Context &c) {
         std::printf("verified: %llu pictures give the twin's picture exactly; %llu did not and were written again\n",
                     static_cast<unsigned long long>(counts.pictures_verified),
                     static_cast<unsigned long long>(counts.pictures_wrong));
+    if (!counts.errors.empty()) {
+        std::printf("extraction incomplete: %zu failure(s); the files that succeeded were kept\n",
+                    counts.errors.size());
+        for (const std::string &error : counts.errors)
+            std::printf("  error: %s\n", error.c_str());
+        return 1;
+    }
     return 0;
 }
 
@@ -2343,6 +2407,8 @@ const char kUsage[] =
     "                                 containers as <container>#<n>, into files/<path>\n"
     "  --verify                       extract: read every picture already there back as the program loads it,\n"
     "                                 compare it with the twin's picture and write again those that differ\n"
+    "  --keep-going                   extract: continue with other paths after a file or output error;\n"
+    "                                 report failures at the end and return status 1\n"
     "  --id, --name, --version, --author, --description <text>\n"
     "                                 the manifest that new and diff write\n"
     "  --project-pack <file>          the program's data pack of the game (<id>.project.zpk, its text tables),\n"
@@ -2401,6 +2467,8 @@ int zmod_tool_run(int argc, char **argv, const ZGameModule *const *games, int co
             o.with_mods = true;
         else if (a == "--verify")
             o.verify = true;
+        else if (a == "--keep-going")
+            o.keep_going = true;
         else if (a == "--quiet")
             o.quiet = true;
         else if (a == "--help" || a == "-h")
