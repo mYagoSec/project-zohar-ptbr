@@ -1998,3 +1998,26 @@ Confirmed:
 1. Continue the local-only comparison of the 51 prize and 4 offer rows with the already translated data present in the user's ISO / existing converted source. Do not ask for ISO, CSV, JSON, or logs to be uploaded; do not retranslate strings already present.
 2. First determine an exact byte/record-level source match and distinguish localized strings from untranslated ones. No CASINO resource patch, ZPK creation, or installation until this comparison and layout/codec validation are complete.
 3. Keep scope on Episode I. No Episode II/III work, public Release, upstream modification, main-branch change, merge/rebase, or changes to the user's ISO.
+
+
+### 23/12/2026 — CASINO.res ISO-to-main.zpk byte identity confirmed
+
+The user ran a read-only, direct binary comparison between the original local PT-BR ISO's chain-0 `data\\tanaka\\CASINO.res` and the raw `CASINO.res` extracted by the new 0.4.2 fork `zmod.exe` from the user's existing Zohar data root.
+
+Result:
+- ISO resource size: 7,488 bytes.
+- Zohar-extracted resource size: 7,488 bytes.
+- Both SHA-256: `c4dd873780a1dc7307c8116d2a3e89cd66542c870a60c2e835db6602159b4160`.
+- Byte-for-byte comparison: **identical**.
+- The source was found exactly once in the fully parsed chain-0 TOC; decompression, if applicable, was handled according to the TOC flag.
+- The earlier local diagnostic exported 51/51 prize rows and 4/4 offer rows from this same Zohar data root.
+
+Conclusion: the original PT-BR ISO's complete `CASINO.res` is already preserved in the user's current `main.zpk` without any byte changes. The 43/51 heuristic Portuguese signals and 0/4 signals in the table export do not imply omissions: the heuristic is not a translation detector, and exact binary identity is the authoritative result for source preservation. **Do not make a Casino text mod, re-import these 55 strings, or retranslate them.** Casino resource integration is closed at the ISO-to-pack preservation level. Runtime visual verification may still be included in the broader final in-game pass, but no resource repair is indicated.
+
+Local-only comparison paths and script were under `%TEMP%`; no ISO, raw resource, CSV, hash ledger, or extracted game data was uploaded. No ISO modification, ZPK creation/install, or Release occurred.
+
+#### Next work
+
+1. Move on from `CASINO.res` to other evidence-backed Episode I content gaps, keeping the user's rule: reuse the translation already present in the ISO and leave anything untranslated in the original language.
+2. For data-table resources, distinguish original-source byte preservation from whether the native port actually displays the corresponding resource/fields correctly. Avoid treating heuristic Portuguese counts as translation coverage.
+3. Preserve all local source data on the user's PC. Do not request another attachment or upload; do not create/install a mod pack until the remaining Episode I gaps and runtime behavior are understood.
