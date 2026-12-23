@@ -2301,3 +2301,43 @@ Next:
 1. Confirm the final result of CI #94 (`51436557189`), including Python tests, PowerShell checks, Windows build and CTest.
 2. After it passes, the local isolated visual runner can be used with the already-documented ISO path, extractor path and the verified fork Windows build artifact. Keep the output in a new temporary work folder; do not point it at the active AppData game folder.
 3. Analyze only counts, paths, sizes and hashes. Movie containers remain a separate future audit; byte identity alone does not prove rendered visual correctness.
+
+
+### 23/12/2026 — CI #94 passed; package inspected; ready for local Episode I visual audit
+
+#### Final CI result
+
+- GitHub Actions run **#94** (51436557189) validated code commit 44b19a4639224cb9b0857d38f5bc306cc68d1162 on work/ptbr-compat: **success**.
+- All five Python audit/regression steps passed, including the visual resource manifest, optional JPEG-pattern regression and embedded UML image audit.
+- Both PowerShell 5.1 checks passed, including parser/safety-marker validation of tools/translation/x1_visual_preservation_audit.ps1.
+- Windows x86_64 Configure and Build passed.
+- CTest selected 12 tests: **10 passed, 2 skipped, 0 failed**. Skipped: test_text_forms and test_zr_image_replace_default. test_zmod_tool passed, including the --keep-going regression.
+- Release archive generation and artifact upload passed. The separate public Release job was **skipped**; no public release was created.
+
+#### Artifact #94 inspected
+
+- Actions artifact: zohar-windows-x86_64, ID 17706889190, 33,070,894 bytes, SHA-256 d56bb25ab3808a8d4241805e18d2dcf1d60acc8c4673e86ddb2fad2bf68ebc16. Expiration: 2027-03-23.
+- The downloaded outer ZIP passed integrity validation and contains the inner zohar-0.4.2-windows-x86_64.zip. The inner ZIP also passed integrity validation and contains 91 entries under the single root folder zohar-0.4.2-windows-x86_64/.
+- zohar.exe, zconv.exe, and zmod.exe were confirmed as PE AMD64 (0x8664) executables.
+- Package recomplauncher.json declares Project Zohar PT-BR (Local), repository mYagoSec/project-zohar-ptbr, and starts zohar.exe zohar. This verifies the local RecompLauncher manifest in the artifact; it does not publish the project in a public catalog.
+- Executable SHA-256: zohar.exe 455de8147543f9e395b4fbe74041a0109efe1f27567d4ecbc5f25cbd7247b939; zconv.exe 833edd15f354d2e22c099cf48194342872e4ab4245e53bbec8fd899b7bf8ff87; zmod.exe c5287afa9e014998ee9021e5c7a320cd7e8469bd1a25de92ac995ddf7c262e8c.
+
+#### Optional JPEG correction validated
+
+- The visual identity helper treats only **.jpeg** as an optional manifest pattern because it is an alternate extension; its absence is informational and does not invalidate an ISO that uses .jpg. A present .jpeg is still selected and byte-compared.
+- Required visual resource groups remain required; absence of **.xtx** remains a review/error condition. The regression tests for both cases passed in #94.
+
+#### Branch and local-data safety
+
+- At this checkpoint, main...work/ptbr-compat remains **279 commits ahead, 0 behind**, with the original merge base edad942ec37448c0740d9e282a8aaea24f88583e. No merge, rebase, force-push, upstream write, main-branch write or public Release was performed.
+- The Episode I ISO, installed %APPDATA%\zohar\data\x1\main.zpk / render.zpk, and previous extraction remain untouched. No local visual conversion or audit has been run yet. No game assets, images, text, ISO or extracted resources were uploaded or committed.
+
+#### Next action — local visual preservation audit
+
+1. On the user's Windows PC, update the existing clone from origin/work/ptbr-compat only if its working tree is clean, then extract the #94 Actions artifact. The artifact download is a ZIP wrapper containing another ZIP; extract the outer archive first and then the inner package archive.
+2. Use the #94 zconv.exe and zmod.exe with the already-documented Episode I ISO path and C:\Users\Yago\Xenosaga1PythonExtractor.
+3. Run tools\translation\x1_visual_preservation_audit.ps1 using a brand-new work directory with at least 16 GB free. The runner converts into a separate temporary folder, extracts the visual manifest from that new main.zpk with --raw --keep-going, and runs byte-identity plus UML/JPEG structure audits.
+4. Do not point the runner at %APPDATA%\zohar\data\x1; do not overwrite the active packs, change the ISO, or build/install a ZPK in this step. Review aggregate counts, discrepancy paths, sizes and hashes only. Keep all extracted game data and reports local.
+5. If the audit is not clean, report only the final summary, error messages and discrepancy paths. Do not upload ISO files, packs, images, or extracted game resources.
+
+The visual audit is still a pending local validation gate. Passing byte identity and JPEG/UML structure checks will establish source preservation for the selected visual resources, not prove that every image is rendered correctly in-game. Full-motion movie containers remain a separate future audit.
