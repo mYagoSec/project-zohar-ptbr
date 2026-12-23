@@ -1876,3 +1876,34 @@ O checkpoint visual anterior foi confirmado: workflow `51195770696`, commit `57d
 4. Prosseguir com o inventário determinístico das tabelas, fontes/glyphs e imagens/texturas, priorizando lacunas comprovadas. Validação em runtime ainda é necessária para confirmar o que aparece ao jogador.
 
 Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; nenhum dado de jogo foi adicionado ao GitHub. Não houve alteração de `main`/upstream, merge, rebase, force-push ou publicação de Release.
+
+
+### 23/12/2026 — correção da falha de compilação do teste sintético do Casino
+
+#### Resultado confirmado do primeiro CI com o filtro atualizado
+
+Workflow `51205491408`, run #63, commit `44304ea5f249fa57f5b1227295ca777ab4adcd48`: **failure** na etapa Build. O log completo identifica três erros `-Werror,-Wmisleading-indentation` no novo `tests/test_x1_fixed_text_tables.cpp`:
+- `all_cells()`: loops aninhados sem chaves e `return` na mesma linha/indentação.
+- `expect_only_text_writes()`: loop de verificação de bytes com o `if` após o loop interno sem separação estrutural.
+- A compilação do executável de teste foi interrompida; CTest, Release archive e upload do ZIP foram skipped. Não houve execução do novo teste nem artefato desse run.
+
+A falha não foi de configuração ou de `games/x1/convert/x1_table_forms.cpp`; foi a formatação do arquivo de teste sob `-Wall -Wextra -Werror`.
+
+#### Correções enviadas
+
+- `59f4320f5fdc225f1a780f1c83271426ee84ab83`: adiciona chaves explícitas aos loops sinalizados.
+- `d7f28a63bcc488d4d0ae133d9cd3c8c7e1f3e16c`: formata o arquivo completo do teste com blocos explícitos e inclui `<cstddef>`. Nenhum assert ou cenário de teste foi removido.
+- O workflow #64, run `51207332464`, associado ao commit intermediário `59f4320`, foi cancelado automaticamente pelo controle de concorrência quando chegou o commit formatado final. Não é uma falha de código.
+- O workflow atual é #65, run `51207413041`, commit `d7f28a63bcc488d4d0ae133d9cd3c8c7e1f3e16c`. Na última consulta estava `in_progress`, ainda nos passos iniciais de checkout/setup; Configure, Build e CTest permaneciam pendentes. Nenhum artefato ainda existia. Não marcar como aprovado até o run concluir com success.
+
+#### Estado da branch
+
+Comparação consultada depois do commit de formatação: 220 commits à frente de `main`, zero atrás; base `edad942ec37448c0740d9e282a8aaea24f88583e`. Nenhum merge, rebase ou force-push. Nenhuma alteração foi feita no upstream; a versão upstream mais recente verificada continua 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`).
+
+#### Próximas tarefas
+
+1. Conferir workflow #65 até o fim. Se falhar, ler o log da nova falha e corrigir a causa; não fazer retry cego. Se passar, confirmar que o CTest lista e executa `test_x1_fixed_text_tables`, e registrar resultado/artefato.
+2. Só depois retomar a comparação local das 55 strings de `CASINO.res` com a fonte PT-BR da ISO e continuar o diagnóstico do conteúdo localizado já existente. Não pedir novos anexos nem enviar dados da ISO ao GitHub.
+3. Continuar a auditoria das demais tabelas de dados, fontes/glyphs e recursos visuais; runtime ainda precisa confirmar a apresentação ao jogador.
+
+Nenhuma ISO foi alterada; nenhum ZPK foi criado/instalado; nenhum conteúdo protegido do jogo foi enviado ao GitHub. Nenhuma Release foi publicada.
