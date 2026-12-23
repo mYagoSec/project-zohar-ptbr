@@ -971,9 +971,9 @@ void event_items_apply(std::vector<uint8_t> &data, const std::vector<zgc::CellEd
 const char kCasinoRes[] = "data\\tanaka\\CASINO.res";
 const char kCasinoPrizesTable[] = "minigames/casino-prizes.csv";
 const char kCasinoOffersTable[] = "minigames/casino-offers.csv";
+const size_t kCasinoResourceSize = 7488;
 const size_t kCasinoPrizeStart = 0x8, kCasinoPrizeStride = 0x7C, kCasinoPrizeCount = 51;
 const size_t kCasinoOfferStart = 0x18BC, kCasinoOfferStride = 0x20, kCasinoOfferCount = 4;
-const size_t kCasinoTextEnd = kCasinoOfferStart + kCasinoOfferCount * kCasinoOfferStride;
 
 bool casino_fixed_text(const std::vector<uint8_t> &data, size_t offset, size_t room, std::string &value) {
     if (offset > data.size() || room > data.size() - offset)
@@ -989,8 +989,8 @@ bool casino_fixed_text(const std::vector<uint8_t> &data, size_t offset, size_t r
 
 void casino_tables(const std::vector<uint8_t> &data, zgc::DataTable &prizes, zgc::DataTable &offers,
                    std::string &error) {
-    if (data.size() < kCasinoTextEnd) {
-        error = "CASINO.res is shorter than its prize and offer text tables";
+    if (data.size() != kCasinoResourceSize) {
+        error = "CASINO.res must be exactly 7488 bytes";
         return;
     }
     prizes.name = kCasinoPrizesTable;
@@ -1044,9 +1044,9 @@ bool casino_write_text(std::vector<uint8_t> &data, size_t offset, size_t room, c
         problem(cell_index, "casino text exceeds its fixed field size including NUL");
         return false;
     }
-    std::memset(data.data() + offset, 0, room);
     if (!bytes.empty())
         std::memcpy(data.data() + offset, bytes.data(), bytes.size());
+    data[offset + bytes.size()] = 0;
     changed = true;
     return true;
 }
@@ -1060,7 +1060,7 @@ bool casino_row_id(const std::string &id, const char *prefix, size_t count, size
         return false;
     char *end = nullptr;
     const unsigned long value = std::strtoul(suffix.c_str(), &end, 10);
-    if (!end || *end || value >= count)
+    if (!end || *end || value >= count || std::to_string(value) != suffix)
         return false;
     index = static_cast<size_t>(value);
     return true;
@@ -1069,11 +1069,11 @@ bool casino_row_id(const std::string &id, const char *prefix, size_t count, size
 void casino_apply(std::vector<uint8_t> &data, const std::vector<zgc::CellEdit> &prize_cells,
                   const std::vector<zgc::CellEdit> &offer_cells,
                   const std::function<void(int, const std::string &)> &problem, bool &changed) {
-    if (data.size() < kCasinoTextEnd) {
+    if (data.size() != kCasinoResourceSize) {
         for (const auto &cell : prize_cells)
-            problem(cell.index, "CASINO.res is shorter than its prize and offer text tables");
+            problem(cell.index, "CASINO.res must be exactly 7488 bytes");
         for (const auto &cell : offer_cells)
-            problem(cell.index, "CASINO.res is shorter than its prize and offer text tables");
+            problem(cell.index, "CASINO.res must be exactly 7488 bytes");
         return;
     }
 

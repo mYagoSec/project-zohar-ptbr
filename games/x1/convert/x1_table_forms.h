@@ -2,7 +2,8 @@
  * content as tables (zgame.h, ZGameModding.table_export and table_import; docs/x1/data-tables.md):
  * the battle data (data\yamamoto\batdat.bin), the shops, the skill, technique, parameter and ether
  * tables of the menus (data\endou\...), the texts of the segment addresses and the save points, the
- * boxes and the event items of the field (data\karakama\...) and the terminal (x1_terminal_tables.h). */
+ * boxes and event items of the field (data\karakama\...), the Casino resource strings
+ * (data\tanaka\CASINO.res) and the terminal (x1_terminal_tables.h). */
 #ifndef ZOHAR_X1_TABLE_FORMS_H
 #define ZOHAR_X1_TABLE_FORMS_H
 

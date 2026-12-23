@@ -1,8 +1,8 @@
-/* Synthetic tests for Casino prize and coin offer strings. */
+/* Synthetic tests for the player-facing strings in Episode I's CASINO.res. */
 #include "x1_table_forms.h"
 #include "engine/zgc_data_table.h"
-#include "zohar/zmod.h"
 #include "zohar/zfs.h"
+#include "zohar/zmod.h"
 #include "ztest.h"
 #include <algorithm>
 #include <cstdint>
@@ -11,38 +11,117 @@
 #include <filesystem>
 #include <map>
 #include <string>
-#include <utility>
 #include <vector>
 namespace {
-struct T { std::vector<std::string> columns; std::vector<std::vector<std::string>> rows; };
-using Tables = std::map<std::string,T>;
-struct C { std::string table,id,column,value; };
-struct Out { std::map<std::string,std::vector<uint8_t>> files; std::vector<std::string> problems; };
+constexpr size_t kResourceSize=7488,kPrizeStart=0x8,kPrizeStride=0x7C,kPrizeCount=51;
+constexpr size_t kOfferStart=0x18BC,kOfferStride=0x20,kOfferCount=4;
+const char kResourcePath[]="data\\tanaka\\CASINO.res";
+const char kPrizeTable[]="minigames/casino-prizes.csv";
+const char kOfferTable[]="minigames/casino-offers.csv";
+struct Table{std::vector<std::string>columns;std::vector<std::vector<std::string>>rows;};
+using Tables=std::map<std::string,Table>;
+struct Cell{std::string table,id,column,value;};
+struct Imported{std::map<std::string,std::vector<uint8_t>>files;std::vector<std::string>problems;};
+struct TextWrite{size_t offset,room;std::string value;};
 void put32(std::vector<uint8_t>&d,size_t p,uint32_t v){for(int i=0;i<4;i++)d[p+size_t(i)]=uint8_t(v>>(i*8));}
-std::vector<uint8_t> fixture(){
- std::vector<uint8_t>d(7488,0);
- for(size_t i=0;i<51;i++){size_t p=8+i*0x7c;put32(d,p,uint32_t(100+i));std::string n=i?"Prize "+std::to_string(i):"Prize one",s=i?"Description "+std::to_string(i):"Prize description";memcpy(d.data()+p+4,n.data(),n.size());memcpy(d.data()+p+44,s.data(),s.size());}
- for(size_t i=0;i<4;i++){size_t p=0x18bc+i*0x20;put32(d,p,uint32_t(500+i));std::string s=i?"Offer "+std::to_string(i):"Buy coins";memcpy(d.data()+p+4,s.data(),s.size());}
+void put_text(std::vector<uint8_t>&d,size_t p,size_t n,const std::string&s){
+ std::fill(d.begin()+std::ptrdiff_t(p),d.begin()+std::ptrdiff_t(p+n),0x7E);
+ std::copy(s.begin(),s.end(),d.begin()+std::ptrdiff_t(p));d[p+s.size()]=0;
+}
+std::vector<uint8_t>fixture(){
+ std::vector<uint8_t>d(kResourceSize,0);put32(d,0,600);put32(d,4,32);
+ for(size_t i=0;i<kPrizeCount;i++){size_t p=kPrizeStart+i*kPrizeStride;put32(d,p,uint32_t(100+i));
+  put_text(d,p+4,40,i==0?"Prize one":"Prize "+std::to_string(i));
+  put_text(d,p+44,80,i==0?"Prize description":"Description "+std::to_string(i));}
+ for(size_t i=0;i<kOfferCount;i++){size_t p=kOfferStart+i*kOfferStride;put32(d,p,uint32_t(500+i));
+  put_text(d,p+4,28,i==0?"Buy coins":"Offer "+std::to_string(i));}
  return d;
 }
-bool write_file(const std::string&p,const std::vector<uint8_t>&d){std::error_code e;std::filesystem::create_directories(std::filesystem::path(p).parent_path(),e);FILE*f=fopen(p.c_str(),"wb");if(!f)return false;bool ok=fwrite(d.data(),1,d.size(),f)==d.size();fclose(f);return ok;}
-void mount(ZfsSystem*f,const std::vector<uint8_t>&d,const std::string&dir,int pri){const std::string k="data\\tanaka\\CASINO.res",p=dir+"/casino.bin";ZTEST_CHECK(write_file(p,d));const char*keys[]={k.c_str()},*paths[]={p.c_str()};ZTEST_CHECK_EQ(zfs_mount_files(f,keys,paths,1,pri),Z_OK);}
-Tables export_all(ZfsSystem*f){Tables t;char e[512]="";int n=x1::table_export(f,[](void*u,const ZGameTable*g){T&t=(*static_cast<Tables*>(u))[g->name];t.columns.assign(g->columns,g->columns+g->column_count);for(int i=0;i<g->row_count;i++)t.rows.emplace_back(g->cells+i*g->column_count,g->cells+(i+1)*g->column_count);},&t,e,sizeof(e));ZTEST_CHECK_EQ(n,2);return t;}
-Out import_all(ZfsSystem*f,const std::vector<C>&cells){std::vector<ZGameTableCell>v;for(auto&c:cells)v.push_back({c.table.c_str(),c.id.c_str(),c.column.c_str(),c.value.c_str()});Out o;char e[512]="";ZTEST_CHECK_EQ(x1::table_import(f,v.data(),int(v.size()),[](void*u,const char*k,const void*d,size_t n){auto*b=static_cast<const uint8_t*>(d);static_cast<Out*>(u)->files[k].assign(b,b+n);},[](void*u,int,const char*w){static_cast<Out*>(u)->problems.emplace_back(w);},&o,e,sizeof(e)),Z_OK);return o;}
-std::vector<C> cells(const Tables&t){std::vector<C>v;for(auto&a:t)for(auto&r:a.second.rows)for(size_t c=1;c<r.size();c++)v.push_back({a.first,r[0],a.second.columns[c],r[c]});return v;}
-const std::string*cell(const Tables&t,const char*table,const char*id,const char*col){auto a=t.find(table);if(a==t.end())return nullptr;size_t c=0;while(c<a->second.columns.size()&&a->second.columns[c]!=col)c++;if(c==a->second.columns.size())return nullptr;for(auto&r:a->second.rows)if(r[0]==id)return &r[c];return nullptr;}
-void preserved(const std::vector<uint8_t>&a,const std::vector<uint8_t>&b,const std::vector<std::pair<size_t,size_t>>&ranges){for(size_t i=0;i<std::min(a.size(),b.size());i++){bool allowed=false;for(auto r:ranges)allowed|=i>=r.first&&i<r.second;if(!allowed)ZTEST_CHECK_EQ(a[i],b[i]);}}
+bool write_file(const std::string&p,const std::vector<uint8_t>&d){
+ std::error_code e;std::filesystem::create_directories(std::filesystem::path(p).parent_path(),e);if(e)return false;
+ FILE*f=std::fopen(p.c_str(),"wb");if(!f)return false;bool ok=std::fwrite(d.data(),1,d.size(),f)==d.size();std::fclose(f);return ok;
+}
+void mount(ZfsSystem*f,const std::vector<uint8_t>&d,const std::string&dir,int pri){
+ std::string p=dir+"/casino.bin";ZTEST_CHECK(write_file(p,d));const char*keys[]={kResourcePath},*paths[]={p.c_str()};
+ ZTEST_CHECK_EQ(zfs_mount_files(f,keys,paths,1,pri),Z_OK);
+}
+int export_tables(ZfsSystem*f,Tables&t,char*e,size_t n){
+ return x1::table_export(f,[](void*u,const ZGameTable*g){Table&t=(*static_cast<Tables*>(u))[g->name];
+  t.columns.assign(g->columns,g->columns+g->column_count);
+  for(int r=0;r<g->row_count;r++)t.rows.emplace_back(g->cells+r*g->column_count,g->cells+(r+1)*g->column_count);},&t,e,n);
+}
+Tables export_all(ZfsSystem*f){Tables t;char e[512]="";ZTEST_CHECK_EQ(export_tables(f,t,e,sizeof(e)),2);return t;}
+Imported import_cells(ZfsSystem*f,const std::vector<Cell>&cells){
+ std::vector<ZGameTableCell>in;for(const Cell&c:cells)in.push_back({c.table.c_str(),c.id.c_str(),c.column.c_str(),c.value.c_str()});
+ Imported o;char e[512]="";
+ ZTEST_CHECK_EQ(x1::table_import(f,in.data(),int(in.size()),
+  [](void*u,const char*k,const void*b,size_t n){auto*p=static_cast<const uint8_t*>(b);static_cast<Imported*>(u)->files[k].assign(p,p+n);},
+  [](void*u,int,const char*m){static_cast<Imported*>(u)->problems.emplace_back(m);},&o,e,sizeof(e)),Z_OK);
+ return o;
+}
+std::vector<Cell>all_cells(const Tables&t){std::vector<Cell>v;for(const auto&a:t)for(const auto&r:a.second.rows)
+ for(size_t c=1;c<r.size();c++)v.push_back({a.first,r[0],a.second.columns[c],r[c]});return v;}
+const std::string*cell(const Tables&t,const char*name,const char*id,const char*column){
+ auto i=t.find(name);if(i==t.end())return nullptr;size_t c=0;
+ while(c<i->second.columns.size()&&i->second.columns[c]!=column)c++;
+ if(c==i->second.columns.size())return nullptr;
+ for(const auto&r:i->second.rows)if(r[0]==id&&c<r.size())return &r[c];return nullptr;
+}
+void expect_cell(const Tables&t,const char*name,const char*id,const char*column,const char*value){
+ const std::string*v=cell(t,name,id,column);ZTEST_CHECK(v!=nullptr);if(v)ZTEST_CHECK_STR(v->c_str(),value);
+}
+void expect_only_text_writes(const std::vector<uint8_t>&a,const std::vector<uint8_t>&b,const std::vector<TextWrite>&writes){
+ ZTEST_CHECK_EQ(a.size(),b.size());if(a.size()!=b.size())return;
+ for(const auto&w:writes){ZTEST_CHECK(w.value.size()+1<=w.room);ZTEST_CHECK(w.offset+w.room<=b.size());if(w.offset+w.room>b.size())return;
+  for(size_t i=0;i<w.value.size();i++)ZTEST_CHECK_EQ(b[w.offset+i],uint8_t(w.value[i]));
+  ZTEST_CHECK_EQ(b[w.offset+w.value.size()],0);}
+ for(size_t i=0;i<a.size();i++){bool written=false;for(const auto&w:writes)
+  written=written||(i>=w.offset&&i<=w.offset+w.value.size());if(!written)ZTEST_CHECK_EQ(a[i],b[i]);}
+}
+void expect_bad_export(const std::vector<uint8_t>&data,const std::string&dir,const char*message){
+ ZfsSystem*f=zfs_create(1);ZTEST_CHECK(f!=nullptr);if(!f)return;zfs_set_disc(f,ZFS_DISC_ALL);mount(f,data,dir,0);
+ Tables t;char e[512]="";ZTEST_CHECK_EQ(export_tables(f,t,e,sizeof(e)),Z_ERROR_FORMAT);
+ ZTEST_CHECK(std::strstr(e,message)!=nullptr);zfs_destroy(f);
+}
 }
 int main(int argc,char**argv){
- std::string out=argc>1?argv[1]:".";auto data=fixture();ZfsSystem*f=zfs_create(1);ZTEST_CHECK(f!=nullptr);zfs_set_disc(f,ZFS_DISC_ALL);mount(f,data,out+"/seed",0);
- auto t=export_all(f);ZTEST_CHECK_EQ(t.size(),2u);ZTEST_CHECK_EQ(t.at("minigames/casino-prizes.csv").rows.size(),51u);ZTEST_CHECK_EQ(t.at("minigames/casino-offers.csv").rows.size(),4u);
- ZTEST_CHECK_STR(cell(t,"minigames/casino-prizes.csv","prize:0","name")->c_str(),"Prize one");ZTEST_CHECK_STR(cell(t,"minigames/casino-offers.csv","offer:0","description")->c_str(),"Buy coins");
- auto same=import_all(f,cells(t));ZTEST_CHECK(same.files.empty());ZTEST_CHECK(same.problems.empty());
- auto changed=import_all(f,{{"minigames/casino-prizes.csv","prize:0","name","Prize update"},{"minigames/casino-prizes.csv","prize:0","description","New prize description"},{"minigames/casino-offers.csv","offer:0","description","Buy more coins"}});
- ZTEST_CHECK(changed.problems.empty());ZTEST_CHECK_EQ(changed.files.size(),1u);
- preserved(data,changed.files.at("data\\tanaka\\CASINO.res"),{{12,52},{52,132},{0x18c0,0x18dc}});
- mount(f,changed.files.at("data\\tanaka\\CASINO.res"),out+"/edited",10);
- auto round=export_all(f);ZTEST_CHECK_STR(cell(round,"minigames/casino-prizes.csv","prize:0","name")->c_str(),"Prize update");ZTEST_CHECK_STR(cell(round,"minigames/casino-prizes.csv","prize:0","description")->c_str(),"New prize description");ZTEST_CHECK_STR(cell(round,"minigames/casino-offers.csv","offer:0","description")->c_str(),"Buy more coins");
- auto bad=import_all(f,{{"minigames/casino-prizes.csv","prize:0","name",std::string(40,'X')},{"minigames/casino-offers.csv","offer:0","description",std::string(28,'Y')}});
- ZTEST_CHECK(bad.files.empty());ZTEST_CHECK_EQ(bad.problems.size(),2u);zfs_destroy(f);std::puts("X1 casino fixed text: OK");return 0;
+ const std::string out=argc>1?argv[1]:".";const auto original=fixture();
+ ZfsSystem*f=zfs_create(1);ZTEST_CHECK(f!=nullptr);if(!f)return 1;zfs_set_disc(f,ZFS_DISC_ALL);mount(f,original,out+"/seed",0);
+ const Tables t=export_all(f);ZTEST_CHECK_EQ(t.size(),2u);
+ ZTEST_CHECK_EQ(t.at(kPrizeTable).columns.size(),3u);ZTEST_CHECK_EQ(t.at(kOfferTable).columns.size(),2u);
+ ZTEST_CHECK_EQ(t.at(kPrizeTable).rows.size(),kPrizeCount);ZTEST_CHECK_EQ(t.at(kOfferTable).rows.size(),kOfferCount);
+ expect_cell(t,kPrizeTable,"prize:0","name","Prize one");expect_cell(t,kPrizeTable,"prize:50","description","Description 50");
+ expect_cell(t,kOfferTable,"offer:0","description","Buy coins");expect_cell(t,kOfferTable,"offer:3","description","Offer 3");
+ auto same=import_cells(f,all_cells(t));ZTEST_CHECK(same.files.empty());ZTEST_CHECK(same.problems.empty());
+ const std::vector<Cell>edits={
+  {kPrizeTable,"prize:0","name","Prize update"},{kPrizeTable,"prize:0","description","Updated prize details"},
+  {kPrizeTable,"prize:50","name","Final Prize"},{kPrizeTable,"prize:50","description","Final prize information"},
+  {kOfferTable,"offer:0","description","Buy extra coins"},{kOfferTable,"offer:3","description","Purchase one thousand coins"}};
+ auto changed=import_cells(f,edits);ZTEST_CHECK(changed.problems.empty());ZTEST_CHECK_EQ(changed.files.size(),1u);
+ auto file=changed.files.find(kResourcePath);ZTEST_CHECK(file!=changed.files.end());
+ if(file!=changed.files.end()){
+  size_t p0=kPrizeStart,p50=kPrizeStart+50*kPrizeStride,o0=kOfferStart,o3=kOfferStart+3*kOfferStride;
+  expect_only_text_writes(original,file->second,{{p0+4,40,"Prize update"},{p0+44,80,"Updated prize details"},
+   {p50+4,40,"Final Prize"},{p50+44,80,"Final prize information"},
+   {o0+4,28,"Buy extra coins"},{o3+4,28,"Purchase one thousand coins"}});
+  mount(f,file->second,out+"/edited",10);auto back=export_all(f);
+  expect_cell(back,kPrizeTable,"prize:0","name","Prize update");expect_cell(back,kPrizeTable,"prize:0","description","Updated prize details");
+  expect_cell(back,kPrizeTable,"prize:50","name","Final Prize");expect_cell(back,kPrizeTable,"prize:50","description","Final prize information");
+  expect_cell(back,kOfferTable,"offer:0","description","Buy extra coins");expect_cell(back,kOfferTable,"offer:3","description","Purchase one thousand coins");
+  expect_cell(back,kPrizeTable,"prize:1","name","Prize 1");expect_cell(back,kOfferTable,"offer:1","description","Offer 1");}
+ auto too_long=import_cells(f,{{kPrizeTable,"prize:0","name",std::string(40,'X')},
+  {kOfferTable,"offer:0","description",std::string(28,'Y')}});
+ ZTEST_CHECK(too_long.files.empty());ZTEST_CHECK_EQ(too_long.problems.size(),2u);
+ auto invalid=import_cells(f,{{kPrizeTable,"prize:51","name","No prize"},{kPrizeTable,"prize:00","name","Noncanonical"},
+  {kOfferTable,"offer:4","description","No offer"},{kOfferTable,"offer:0","name","No column"}});
+ ZTEST_CHECK(invalid.files.empty());ZTEST_CHECK_EQ(invalid.problems.size(),4u);
+ auto short_file=original;short_file.pop_back();expect_bad_export(short_file,out+"/short","7488");
+ auto long_file=original;long_file.push_back(0);expect_bad_export(long_file,out+"/long","7488");
+ auto unterminated=original;std::fill(unterminated.begin()+std::ptrdiff_t(kPrizeStart+4),
+  unterminated.begin()+std::ptrdiff_t(kPrizeStart+44),'X');expect_bad_export(unterminated,out+"/unterminated","unterminated");
+ ZfsSystem*sf=zfs_create(1);ZTEST_CHECK(sf!=nullptr);
+ if(sf){zfs_set_disc(sf,ZFS_DISC_ALL);mount(sf,short_file,out+"/short-import",0);
+  auto refused=import_cells(sf,{{kPrizeTable,"prize:0","name","Should be refused"}});
+  ZTEST_CHECK(refused.files.empty());ZTEST_CHECK_EQ(refused.problems.size(),1u);zfs_destroy(sf);}
+ zfs_destroy(f);std::puts("X1 Casino fixed text tables: OK");return 0;
 }

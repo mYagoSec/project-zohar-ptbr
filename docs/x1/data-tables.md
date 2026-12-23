@@ -2,7 +2,7 @@
 
 > A step-by-step guide to editing the game data, in plain words and without the internals, is [Modding: game data tables](../modding/tables.md).
 
-The records of the data files Episode I reads for its rules and content lie in a mod as data tables, CSV files below `tables/` with a row per record and a column per field ([data tables](../base/table-forms.md)). This page lists the tables of Episode I, the files they come from and what each field means, as the game's code uses it. The hooks are `games/x1/convert/x1_table_forms.cpp` (the battle data, the menus' files, the field's boxes and event items, the segment texts) and `games/x1/convert/x1_terminal_tables.cpp` (the terminal), with the record layouts of `engine/include/engine/zgc_data_table.h`.
+The records of the data files Episode I reads for its rules and content lie in a mod as data tables, CSV files below `tables/` with a row per record and a column per field ([data tables](../base/table-forms.md)). This page lists the tables of Episode I, the files they come from and what each field means, as the game's code uses it. The hooks are `games/x1/convert/x1_table_forms.cpp` (the battle data, the menus' files, the field's boxes and event items, the segment texts and the Casino's player-facing strings) and `games/x1/convert/x1_terminal_tables.cpp` (the terminal), with the record layouts of `engine/include/engine/zgc_data_table.h`.
 
 The names of items, weapons, ammunition, accessories, ethers, skills, techniques, characters and enemies are no part of these files: the game takes them from the program's text tables (`text\ov01.en.txt`), by tables of keys in the order of the record numbers. A table shows them twice, as information: in the column `[name]` after `id`, and in parentheses beside every number that refers to another record (`16 (Escape Pack)`). Editing them changes nothing; a name is changed in `text/battle.csv` ([translations](translations.md)), and a mod may write a reference as the number alone. `games/x1/convert/x1_table_names.inc` holds the keys of the names in the order of the game's name tables; `tools/translation/table_names.py inc` writes it from the game sources and the check `x1_table_names_check` of every build compares it with them. A technique has the name of the normal or special technique it is (numbers 1 to 98) or of the weapon or ether that uses it.
 
@@ -10,7 +10,7 @@ The names of items, weapons, ammunition, accessories, ethers, skills, techniques
 
 ## The tables
 
-`zmod extract --game x1` writes 36 tables of 17 files with 5,081 rows on the English release:
+`zmod extract --game x1` writes 38 tables of 18 files with 5,136 rows on the English release:
 
 | Table | File | Rows | What a row is |
 | --- | --- | --- | --- |
@@ -39,6 +39,8 @@ The names of items, weapons, ammunition, accessories, ethers, skills, techniques
 | `menus/segment-texts.csv` | `data\endou\mapex.bin` | 64 | A text of the segment addresses |
 | `field/item-boxes.csv` | `data\karakama\itembox.dat` | 601 | What a box or an item symbol of the field gives |
 | `field/event-items.csv` | `data\karakama\evtitem.dat` | 255 | An event item's name and description |
+| `minigames/casino-prizes.csv` | `data\tanaka\CASINO.res` | 51 | A Network Casino prize's name and description |
+| `minigames/casino-offers.csv` | the same | 4 | A Network Casino coin-purchase offer's message |
 | `terminal/pages.csv` | `data\umn\*.uml` | 326 | The text of a page of the terminal: a mail body or a keyword page |
 | `terminal/mails.csv` | `data\umn\header.lst` | 81 | A mail of the mail list |
 | `terminal/keywords.csv` | `data\umn\dbheader.lst` | 245 | A keyword of the database |
@@ -145,6 +147,12 @@ The tables of a character, id the character's number:
 - `field/item-boxes.csv`: what box or item symbol number N gives: `kind` (`item`, `weapon`, `ammo`, `accessory` or `event_item`) and `item`, the number in that list with its name, `count`, and `money`, which when not 0 is given in place of the item; `chance` is the box's weight in the Driller game.
 - `field/event-items.csv`: the name and the description of each event item; both share the record's 128 bytes.
 
+### The Network Casino
+
+`minigames/casino-prizes.csv` exposes the 51 player-facing prizes in `data\tanaka\CASINO.res`: `name` (40 bytes) and `description` (80 bytes) of each record. `minigames/casino-offers.csv` exposes the four coin-purchase messages (`description`, 28 bytes). The port reads these strings from the Casino resource record at the same offsets as the original game.
+
+`CASINO.res` is 7,488 bytes. Only the text fields are editable through these tables. Their costs, sound-effect IDs, reel settings and debug word remain untouched. Imports replace only the encoded text bytes and terminating NUL, preserving the remaining bytes in each fixed-size field and the rest of the resource file.
+
 ### The terminal
 
 - `terminal/pages.csv`: the text of each page file `data\umn\NNNN.uml` (id `NNNN`). A page file is a 96-byte header, the text up to a zero byte, then the JPEG pictures that its header's table places. A text longer than the room before the pictures moves them behind it and the table follows; a page holds at most 512 KiB. The text keeps the page's marks: `@*` places a mark, `@(` `@)` and `@<` `@>` hide the text between them until the plug-ins that reveal it are installed, as the font's control codes do with tags.
@@ -170,7 +178,7 @@ The texts of the Japanese release are EUC-JP, the encoding the font draws in bot
 | `data\matumoto\enemy.dat`, `spline.dat`, `MC_*.dat` | The field enemies' placement, paths and motion data |
 | `data\carddata\...` | The card game: its card bases, card information, decks and pictures |
 | `data\nisimori\...`, `data\robo\...` | The A.G.W.S. battle game's actors and data |
-| `data\tanaka\CASINO.res` | The casino's resources |
+| `data\tanaka\CASINO.res` | The Casino's numeric tuning, costs, sound-effect IDs and debug setting; its player-facing strings are exposed above |
 | `data\umn\db_fileno.txt`, `data\umn\header.lst`'s page headers | The database's order of keywords, a plain list; the copies of the pages' headers in the lists |
 | `data\yajima\hddi.bin`, `scenario.txt`, `nisui.euc`, `data\endou\test00.txt` | The console's hard disk installation and texts of the developers' test programs |
 
@@ -178,6 +186,6 @@ A mod changes any of them by replacing the file, or a member of a container, bel
 
 ## How it is checked
 
-`test_x1_table_forms` runs on the user's main pack. It exports every table (36 tables, 5,081 rows, 50,831 cells with the information columns) and imports every cell back: no file changes and no cell is refused. It builds each record file again from zero bytes (the battle data keeps its header) by importing every cell of its tables: `batdat.bin`, `shopdata.bin`, `skilldat.bin`, `tecdata.bin`, `tecinit.bin`, `etree.bin`, `savemap.bin`, `itembox.dat`, `umntxt.bin` and `histree.bin` come back byte for byte and `paraup.bin` but for its 16 bytes of no character, and a new export of every rebuilt file gives every cell of the game again. It edits a price, an enemy's HP, a technique's flags, an enemy's drop, a save point's name, a segment item's name, a box's money, an event item's name, a page, a mail's subject and cost, a keyword, a plug-in, the mail tree and a line of the guide, and a new export of the files the import wrote has those cells and every other cell as before. A page whose text grows past its picture moves the picture behind it with its table. Cells the game must refuse are refused with the reason. The test skips without the user's data ([automated checks](../guide/checks.md)).
+`test_x1_table_forms` runs on the user's main pack. It exports every table (38 tables, 5,136 rows, 50,937 cells with the information columns) and imports every cell back: no file changes and no cell is refused. It builds each record file again from zero bytes (the battle data keeps its header) by importing every cell of its tables: `batdat.bin`, `shopdata.bin`, `skilldat.bin`, `tecdata.bin`, `tecinit.bin`, `etree.bin`, `savemap.bin`, `itembox.dat`, `umntxt.bin` and `histree.bin` come back byte for byte and `paraup.bin` but for its 16 bytes of no character, and a new export of every rebuilt file gives every cell of the game again. It edits a price, an enemy's HP, a technique's flags, an enemy's drop, a save point's name, a segment item's name, a box's money, an event item's name, a page, a mail's subject and cost, a keyword, a plug-in, the mail tree and a line of the guide, and a new export of the files the import wrote has those cells and every other cell as before. A page whose text grows past its picture moves the picture behind it with its table. Cells the game must refuse are refused with the reason. This main-pack test skips without the user's data ([automated checks](../guide/checks.md)). The synthetic `test_x1_fixed_text_tables` checks the Casino resource's exact size, the 51 prize and four offer strings, no-op imports, text edits, NUL termination, rejection of malformed and oversized fields, and preservation of every byte outside the text actually written. It runs without a local game pack.
 
 Step runs with a mod of tables show the changes in the game: an item's price, its flags by name and a shop's list written as a reference (`2 (Med Kit S)`) in a shop of the developers' shop test (`test=6`), enemies with 1 HP that fall to the party's first attacks in a battle (`battle=0.0,pilot=1`), whose edited rewards the result screen counts up to the edited totals, and a mail's subject in the mail list and its page's text in the terminal (`terminal=1`).
