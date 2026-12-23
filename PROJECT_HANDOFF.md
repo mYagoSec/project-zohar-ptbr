@@ -2051,3 +2051,12 @@ The helper's manifest test checks case/slash normalization, all 17 fixed resourc
 #### Next action
 
 After CI passes, have the user run one local batch extraction with the helper's exact fixed paths and wildcards, then run the helper against the same translated ISO and default Zohar data root used for the successful Casino comparison. The first goal is to determine which of the remaining data tables, terminal pages/guide files, and scene containers are byte-identical between the ISO and `main.zpk`; investigate only concrete differences. Do not retranslate, alter the ISO, create/install a ZPK, or ask the user to upload files.
+
+
+### 22/12/2026 — resource audit test correction and CI #72 checkpoint
+
+- Initial CI run #70 (`51216375867`, commit `884ebec794cf44305e61c6c0f2e5643b35e4af36`) reached the new resource-audit test and failed only because Python's `fnmatch` lets `*` match slash characters. The test correctly exposed that `data/umn/*.uml` must not match nested paths.
+- Commit `bf1f90ec97c6d3c1bbc382f463727a6b062a95bc` changed the helper to compare path components independently; commit `e2635806609e9f2cedb273748e94f0b96a4de720` added regression assertions for direct-child versus nested paths.
+- CI run #72 (`51216524418`, commit `e2635806609e9f2cedb273748e94f0b96a4de720`) is currently in progress. Confirmed successful steps: all four Python tests, including the new resource identity manifest test; PowerShell 5.1 diagnostic syntax/manifest check; Windows tools setup; and movie-decoder dependency restore. At this checkpoint, CMake Configure was still running, while Build, CTest and archive upload were pending. Do not call the full workflow successful until the final run conclusion is `success`.
+- The helper was inspected after the correction. Its matching is path-segment-aware; the report remains restricted to paths, sizes, SHA-256 hashes and aggregate counts, with no game resource contents.
+- No local ISO, extracted resources, CSVs, scene text, UML pages, or packs were read by CI or included in GitHub. The helper itself is local-only and the test uses only synthetic path strings.
