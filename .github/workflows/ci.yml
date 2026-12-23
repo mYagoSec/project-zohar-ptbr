@@ -69,7 +69,7 @@ jobs:
       - name: Test X1 aggregate scene/data audit
         run: python tools/translation/test_x1_scene_data_audit.py
 
-      - name: Test X1 local resource identity audit manifest
+      - name: Test X1 text/data and visual resource identity manifests
         run: python tools/translation/test_x1_resource_identity_audit.py
 
       - name: Test X1 embedded UML image audit
