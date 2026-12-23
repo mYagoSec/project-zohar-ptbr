@@ -77,6 +77,34 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def is_repeated_filler_tail(data: bytes, pos: int, filler: bytes) -> bool:
+    """Recognize a filler run beginning exactly at pos, regardless of file alignment.
+
+    Some patched Episode I discs replace the stock 32-byte-phase filler with
+    a shorter repeated marker. Its first occurrence can start at an arbitrary
+    TOC byte offset, so a global offset modulo the marker length is incorrect.
+    """
+    if not filler or pos < 0 or pos >= len(data):
+        return False
+    remaining = data[pos:]
+    repeats = (filler * ((len(remaining) + len(filler) - 1) // len(filler)))[:len(remaining)]
+    return remaining == repeats
+
+
+def install_local_filler_recognition(toc_module: Any) -> None:
+    """Extend the extractor's TOC parser for an arbitrarily aligned local filler."""
+    toc_module.FILLERS = tuple(dict.fromkeys((*toc_module.FILLERS, LOCAL_ISO_FILLER)))
+    original_is_filler = toc_module._is_filler
+
+    def recognizes_filler(data: bytes, pos: int) -> bool:
+        return original_is_filler(data, pos) or any(
+            is_repeated_filler_tail(data, pos, filler)
+            for filler in toc_module.FILLERS
+        )
+
+    toc_module._is_filler = recognizes_filler
+
+
 def _read_source_entry(reader: Any, entry: Any, arx_module: Any) -> bytes:
     stored = reader.read(entry.byte_offset, entry.size)
     if entry.compressed:
@@ -109,7 +137,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
     import toc
     import arx
 
-    toc.FILLERS = tuple(dict.fromkeys((*toc.FILLERS, LOCAL_ISO_FILLER)))
+    install_local_filler_recognition(toc)
 
     iso = IsoImage(str(iso_path))
     try:
