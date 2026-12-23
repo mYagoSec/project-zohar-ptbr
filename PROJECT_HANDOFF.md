@@ -2210,3 +2210,49 @@ Correção implementada:
 - Antes de reconstruir qualquer pack, preparar um caminho isolado de conversão para preservar o main.zpk atualmente instalado e confirmar os argumentos/efeitos do CLI. Comparar o novo title.jpg com a entrada atual da ISO e só então avaliar a auditoria visual completa.
 - Não executar nova conversão automaticamente, não sobrescrever o pacote atual, não alterar a ISO, não instalar pack, não publicar Release e não incluir recursos protegidos no repositório ou em artefatos.
 
+
+
+### 23/12/2026 — extração visual resiliente e preparação da conversão isolada (CI #88 pendente)
+
+#### Novo modo de extração com continuação controlada
+
+Commits de código em `work/ptbr-compat`:
+
+- `ea2deb7049cb5497267462a5b7ab364ff6c04129` — adiciona a opção `zmod extract --keep-going` e os motivos de erro para a cópia de arquivos inteiros.
+- `1447fd5bcec9ee7058ca2e198ccb4df6040d9084` — amplia o tratamento para formas, imagens/twins, membros de containers, tabelas e falha ao dividir um container; evita duplicar mensagens e identifica o resumo como `processed` quando houve falha.
+- `92eb7d0750164ee9cdfc51140c6ce7a9ac364016` — ajusta os testes sintéticos para bloquear deliberadamente o primeiro destino visitado e verificar a continuação para o próximo arquivo e para imagens independentes do mesmo recurso.
+
+Comportamento pretendido:
+
+- Sem `--keep-going`, a extração continua parando na primeira falha, preservando o comportamento padrão.
+- Com `--keep-going`, tenta continuar as demais saídas possíveis, lista os erros no final e retorna status 1 se a extração ficou incompleta. Não declara uma extração parcial como sucesso.
+- O erro da cópia bruta de um recurso não deve impedir a tentativa de exportar uma forma editável ou imagem/twin independente desse mesmo recurso.
+- A mensagem de erro de arquivo agora identifica o caminho e a etapa geral que falhou (abertura, criação do diretório, abertura/escrita/leitura/flush do temporário ou rename). Para as imagens/twins e outras exportações especializadas, o motivo permanece no nível do caminho/operação.
+
+Arquivos de documentação atualizados:
+- `docs/x1/conversion.md`: explica a validação de tamanho lógico e XXH3-128 de cada entrada retomada, o reinício limpo quando o journal diverge e a preservação do pack final existente.
+- `docs/guide/getting-started.md`: descreve a retomada segura e o uso de uma pasta de destino nova no `zconv convert`.
+- `docs/guide/data-packs-and-tools.md`: documenta `--keep-going`, os erros no final e status não zero para extração incompleta.
+
+#### Histórico de validação desta alteração
+
+- CI #86, run `51401825852`, compilou, mas falhou em `test_zmod_tool`: o teste assumiu incorretamente a ordem de enumeração dos caminhos e colocou o conflito no segundo arquivo, depois de o primeiro já ter sido extraído. O log mostrou que o arquivo de saída bloqueado falhou por `Access is denied`; não foi falha de compilação nem defeito confirmado no modo de continuação.
+- CI #87, run `51404861371`, foi cancelada pelo workflow quando o commit seguinte foi enviado.
+- CI #88, run `51404931944`, testa o cenário corrigido no Windows. O commit de código é `92eb7d0750164ee9cdfc51140c6ce7a9ac364016`. Último estado consultado ao escrever este checkpoint: Configure **success**; Build **in_progress**; teste sintético de conversores/CTest ainda pendente; arquivo de release e upload do artefato ainda pendentes. Portanto, **não considerar a mudança validada nem liberar execução local até a conclusão final da CI #88**.
+- As verificações Python de bridge, adapter, auditorias agregadas, manifests e imagens UML passaram nesta execução; a checagem do script PowerShell 5.1 também passou. Isso não substitui Configure, Build e CTest.
+- O commit documental deste checkpoint não altera a seleção da CI: `.github/workflows/ci.yml` ignora mudanças apenas em `PROJECT_HANDOFF.md`, `PROJECT_CONTEXT.md` e `docs/**`.
+
+#### Conversão real isolada — preparação, ainda sem execução local
+
+- `zconv convert <ISO> <output-folder>` cria a pasta de destino e escreve os packs nela; portanto, a próxima conversão de validação pode ser feita em um diretório novo, sem sobrescrever `%APPDATA%\\zohar\\data\\x1\\main.zpk`.
+- `zmod` recebe `--pack <output-folder>\\main.zpk` e procura o `render.zpk` ao lado do pack principal. Assim, a extração/auditoria local posterior poderá apontar para o par isolado recém-convertido.
+- Nenhuma conversão real foi iniciada neste bloco. A ISO, o `main.zpk` e o `render.zpk` atualmente instalados permanecem intocados; nenhum pack foi criado, instalado ou substituído.
+
+#### Próxima sequência
+
+1. Confirmar a conclusão da CI #88, conferir `test_zmod_tool`, contagem de CTest, artifact e estado da job pública de Release (esperada como skipped).
+2. Se a CI passar, preparar uma única rodada local agrupada: conversão para pasta temporária nova; extração raw/visual com `--keep-going` apontando para o `main.zpk` isolado; auditoria visual metadata-only sobre essa pasta. Não pedir ao usuário para anexar ISO, patch, arquivos extraídos ou relatórios.
+3. Só interpretar as 258 ausências originais depois de uma extração que termina com o relatório de falhas. Investigar os erros concretos e confirmar se `data/title.jpg` da nova conversão corresponde ao conteúdo atual da ISO.
+4. Se a CI falhar, corrigir o teste/código e repetir a validação antes de qualquer execução local.
+
+Nenhuma ISO, fonte local ou pack instalado foi alterado. Nenhum conteúdo protegido, imagem, texto extraído, CSV, recurso binário ou relatório local foi enviado ao repositório/CI. Não houve alteração em `main` ou upstream, merge, rebase, force-push ou publicação de Release.
