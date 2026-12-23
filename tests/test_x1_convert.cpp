@@ -307,6 +307,7 @@ int main(int argc, char **argv) {
                                    std::memcmp(old_identity.directory_hash[g], changed_identity.directory_hash[g], 16) == 0;
             ZTEST_CHECK(same_directories);
 
+            std::filesystem::create_directories(dir / "out_changed");
             x1::ConvertOptions changed_options;
             changed_options.output_dir = (dir / "out_changed").string();
             changed_options.skip_checks = true;

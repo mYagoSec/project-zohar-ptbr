@@ -137,11 +137,16 @@ int source_entry_content_hash(const ArchiveGroup &group, const ArchiveFile &file
             const uint8_t *data = stored.data();
             size_t size = stored.size();
             if (zgc::arx_header_matches_game(stored.data(), stored.size())) {
+                /* Match convert_main_pack: the game can read zero words past a stream's end
+                 * from the zero-padded final sector (used by the known Undub texture sets). */
+                size_t past_end = 0;
                 zgc::ArxError failure = zgc::ArxError::None;
-                if (!zgc::arx_expand(stored.data(), stored.size(), expanded, nullptr, &failure) ||
-                    expanded.size() != file.unpacked_size) {
+                bool expanded_ok =
+                    zgc::arx_expand(stored.data(), stored.size(), expanded, &past_end, &failure);
+                if (!expanded_ok || expanded.size() != file.unpacked_size) {
                     error = "packed source cannot be expanded to its directory size (" +
-                            std::string(zgc::arx_error_name(failure)) + ")";
+                            (expanded_ok ? std::string("expanded size mismatch")
+                                         : std::string(zgc::arx_error_name(failure))) + ")";
                     result = Z_ERROR_CORRUPT;
                 } else {
                     data = expanded.data();
