@@ -73,6 +73,55 @@ def main() -> int:
           "local filler run is recognized at an unaligned TOC offset")
     check(not audit.is_repeated_filler_tail(toc_tail, 5, local_filler),
           "a position inside a filler marker is not treated as its start")
+    # The game's archive flag can be set even when the payload is not ARX.
+    # Episode I copies such data as-is; bar_m.xtx is a real-world example.
+    check(not audit._game_arx_header_matches(b"XTX\\x00" + bytes(32)),
+          "a raw XTX payload does not pass the game's ARX header test")
+    check(not audit._game_arx_header_matches(b"ARX\\x00" + bytes(8) + b"\\x01\\x00\\x00\\x00"),
+          "ARX magic with nonzero flags does not pass the game's header test")
+    valid_arx_header = b"ARX\\x00" + bytes(8) + bytes(4)
+    check(audit._game_arx_header_matches(valid_arx_header),
+          "ARX magic with zero flags passes the game's header test")
+
+    class FakeReader:
+        def __init__(self, payload: bytes):
+            self.payload = payload
+
+        def read(self, offset: int, size: int) -> bytes:
+            check(offset == 123 and size == len(self.payload),
+                  "source reader uses the TOC entry's byte range")
+            return self.payload
+
+    class FakeArx:
+        called = False
+
+        def decompress(self, payload: bytes) -> bytes:
+            self.called = True
+            return b"decoded"
+
+    raw_marked_packed = b"XTX\\x00" + bytes(64)
+    raw_entry = type("Entry", (), {
+        "byte_offset": 123, "size": len(raw_marked_packed),
+        "compressed": True, "usize": 999,
+    })()
+    fake_arx = FakeArx()
+    check(audit._read_source_entry(FakeReader(raw_marked_packed), raw_entry, fake_arx)
+          == raw_marked_packed,
+          "a TOC-packed non-ARX payload is preserved exactly like the runtime")
+    check(not fake_arx.called,
+          "the ARX decoder is not called for a raw payload with a packed TOC bit")
+
+    decoded_entry = type("Entry", (), {
+        "byte_offset": 123, "size": len(valid_arx_header),
+        "compressed": True, "usize": len(b"decoded"),
+    })()
+    fake_arx = FakeArx()
+    check(audit._read_source_entry(FakeReader(valid_arx_header), decoded_entry, fake_arx)
+          == b"decoded",
+          "a valid ARX payload is expanded for identity comparison")
+    check(fake_arx.called,
+          "the ARX decoder is called for a valid game ARX header")
+
     print("X1 resource identity audit tests passed.")
     return 0
 
