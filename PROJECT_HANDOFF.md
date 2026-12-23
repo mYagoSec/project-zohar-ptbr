@@ -1827,7 +1827,7 @@ Este checkpoint não alterou ISO, pacotes, arquivos extraídos ou assets; nenhum
 ### 22/12/2026 — suporte estrutural às strings de recursos do Network Casino
 
 Commits na branch `work/ptbr-compat`:
-- `5cdd536b31c05a65b02cabfa8351af8aefb5cfa9`: expõe as strings do recurso `data\\tanaka\\CASINO.res` em duas tabelas de dados.
+- `5cdd536b31c05a65b02cabfa8351af8aefb5cfa9`: expõe as strings do recurso `data\tanaka\CASINO.res` em duas tabelas de dados.
 - `44304ea5f249fa57f5b1227295ca777ab4adcd48`: validação do formato, preservação dos bytes após NUL, IDs canônicos, teste sintético completo e inclusão do teste no CTest do CI.
 - `5405d15c9b6de69dcf3c3e7e1cb1602aab11443d`: esclarece nos documentos de tradução que as strings de `CASINO.res` não pertencem ao catálogo de textos do overlay OV11.
 
@@ -1865,7 +1865,7 @@ O checkpoint visual anterior foi confirmado: workflow `51195770696`, commit `57d
 
 - `docs/x1/data-tables.md` agora registra 38 tabelas, 18 arquivos e 5.136 linhas; o total de células reportado com colunas de informação é 50.937.
 - `docs/x1/translations.md` e `docs/x1/translation-diagnostics.md` separam as strings de recurso do Casino do catálogo do overlay OV11 e deixam explícito que a presença das tabelas não confirma conteúdo PT-BR na ISO do usuário.
-- A branch continua sem merge/rebase: comparação atual com `main` = 214 commits à frente, zero atrás; base `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- A branch continua sem merge/rebase: comparação atual com `main` = 215 commits à frente, zero atrás; base `edad942ec37448c0740d9e282a8aaea24f88583e`.
 - A release/tag upstream 0.4.2 (`b9614546a4ea3404fe13d57d6652da23225e16a6`) foi revisada. As mudanças relevantes já estavam portadas no fork antes deste bloco; nenhuma nova alteração de upstream foi identificada como necessária para esta etapa.
 
 #### Próxima ordem de trabalho
