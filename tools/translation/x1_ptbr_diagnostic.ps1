@@ -52,6 +52,7 @@ $patterns = @(
     "data/endou/savemap.bin",
     "data/karakama/itembox.dat",
     "data/karakama/evtitem.dat",
+    "data/tanaka/CASINO.res",
     "data/umn/*.uml",
     "data/umn/header.lst",
     "data/umn/dbheader.lst",
@@ -207,6 +208,8 @@ try {
 
     $dataRowCount = 0
     $dataSignalRows = 0
+    $casinoPrizeRows = 0
+    $casinoOfferRows = 0
     $dataSamples = New-Object System.Collections.Generic.List[string]
     $dataSummary = New-Object System.Collections.Generic.List[string]
     foreach ($file in $tableFiles) {
@@ -217,6 +220,12 @@ try {
             continue
         }
         $relative = $file.FullName.Substring($tablesRoot.Length).TrimStart([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+        $portableRelative = $relative -replace '\\', '/'
+        if ($portableRelative -eq "minigames/casino-prizes.csv") {
+            $casinoPrizeRows = $rows.Count
+        } elseif ($portableRelative -eq "minigames/casino-offers.csv") {
+            $casinoOfferRows = $rows.Count
+        }
         $signals = 0
         foreach ($row in $rows) {
             $dataRowCount++
@@ -308,6 +317,7 @@ try {
         "data/endou/umn/umn00.xtx",
         "data/yajima/title_obj.xtx", "data/yajima/cf_rader00.xtx",
         "data/yamamoto/stat/stat.xtx", "data/yamamoto/stat/manu.xtx", "data/yamamoto/stat/cur.xtx",
+        "data/tanaka/CASINO.res",
         "text/main.en.txt", "text/ov01.en.txt", "data/title.jpg"
     )
     foreach ($gamePath in $infoPaths) {
@@ -364,6 +374,10 @@ try {
     $report.Add("")
     $report.Add("TABELAS DE DADOS")
     $report.Add(("Arquivos CSV: {0} | registros: {1} | registros com sinais heurísticos de português: {2}" -f $tableFiles.Count, $dataRowCount, $dataSignalRows))
+    $report.Add(("Network Casino: {0}/51 prêmios e {1}/4 ofertas extraídos" -f $casinoPrizeRows, $casinoOfferRows))
+    if ($casinoPrizeRows -ne 51 -or $casinoOfferRows -ne 4) {
+        $report.Add("  AVISO: esperado exatamente 51 prêmios e quatro ofertas; confira se CASINO.res existe e se esta versão do extrator exporta as duas tabelas.")
+    }
     foreach ($line in $dataSummary) { $report.Add("  " + $line) }
     $report.Add("Auditoria numérica de caixas/event-items (sem nomes ou descrições):")
     $report.Add(("  field/item-boxes.csv: {0} registros; {1} linhas event_item com ID acima de 72; {2} recompensas efetivas (money=0 e count>0)" -f $sceneDataAudit.item_boxes.rows, $sceneDataAudit.item_boxes.high_event_item_rows.Count, $sceneDataAudit.item_boxes.effective_high_event_item_rows))

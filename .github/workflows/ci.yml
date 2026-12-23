@@ -78,8 +78,9 @@ jobs:
         run: |
           $tokens = $null
           $errors = $null
+          $diagnosticPath = Join-Path $PWD.Path "tools/translation/x1_ptbr_diagnostic.ps1"
           [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD.Path "tools/translation/x1_ptbr_diagnostic.ps1"),
+            $diagnosticPath,
             [ref]$tokens,
             [ref]$errors
           ) | Out-Null
@@ -87,7 +88,25 @@ jobs:
             $errors | ForEach-Object { Write-Error $_ }
             exit 1
           }
-          Write-Host "PowerShell 5.1 syntax OK"
+          $diagnosticSource = [IO.File]::ReadAllText($diagnosticPath)
+          $casinoResourceEntries = [regex]::Matches($diagnosticSource, '(?m)^\s*"data/tanaka/CASINO\.res",\s*$')
+          if ($casinoResourceEntries.Count -ne 2) {
+            throw "The local diagnostic must include data/tanaka/CASINO.res in both extract and info manifests."
+          }
+          $requiredCasinoMarkers = @(
+            '$casinoPrizeRows',
+            '$casinoOfferRows',
+            'minigames/casino-prizes.csv',
+            'minigames/casino-offers.csv',
+            'Network Casino: {0}/51 prêmios e {1}/4 ofertas extraídos',
+            'AVISO: esperado exatamente 51 prêmios e quatro ofertas'
+          )
+          foreach ($marker in $requiredCasinoMarkers) {
+            if ($diagnosticSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
+              throw "The local diagnostic is missing required Casino coverage marker: $marker"
+            }
+          }
+          Write-Host "PowerShell 5.1 syntax and Casino diagnostic manifest OK"
 
       - name: Install tools (Linux)
         if: runner.os == 'Linux'

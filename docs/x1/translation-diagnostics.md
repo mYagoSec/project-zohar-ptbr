@@ -560,3 +560,7 @@ A signal is not proof that an entire row is translated, and a row without a sign
 that it is English. This is an ID-level triage ledger for comparing known translated portions with
 the remaining candidate rows; review the actual text locally before editing it. The destination
 must be outside the extraction root so the diagnostic cannot overwrite the user's extracted files.
+
+## Network Casino fixed-resource text
+
+The local Episode I diagnostic also extracts `data/tanaka/CASINO.res`. The fixed-resource adapter exposes its player-facing text as `tables/minigames/casino-prizes.csv` (51 prize rows) and `tables/minigames/casino-offers.csv` (four coin-offer rows). The PowerShell report prints the extracted row counts and warns when either expected count is missing; it does not classify the strings as translated merely because the tables exist. The diagnostic reads the resource through `zmod` and keeps extracted CSVs and any text samples local. Do not upload or commit the ISO, resource bytes, CSVs or report samples.
