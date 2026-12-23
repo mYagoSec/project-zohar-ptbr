@@ -2256,3 +2256,34 @@ Arquivos de documentação atualizados:
 4. Se a CI falhar, corrigir o teste/código e repetir a validação antes de qualquer execução local.
 
 Nenhuma ISO, fonte local ou pack instalado foi alterado. Nenhum conteúdo protegido, imagem, texto extraído, CSV, recurso binário ou relatório local foi enviado ao repositório/CI. Não houve alteração em `main` ou upstream, merge, rebase, force-push ou publicação de Release.
+
+
+### 23/12/2026 — visual audit now includes terminal pages and all standalone JPEGs; isolated runner added (CI pending)
+
+#### Reconfirmed baseline before the next local run
+
+- Branch HEAD before this checkpoint: `95be61554b25f5d39972a476c3aa1f5ea3ccab3e`; the helper, tests, CI workflow and new runner are in the four commits listed below.
+- CI #88 / run `51404931944` completed successfully for the prior code commit `92eb7d0750164ee9cdfc51140c6ce7a9ac364016`. Windows x86_64 build and selected CTest set: 10 tests passed, 2 skipped (`test_text_forms`, `test_zr_image_replace_default`), zero failed. `test_zmod_tool` passed, including the `--keep-going` regression. The five Python audit/test steps and the PowerShell 5.1 Casino diagnostic check passed.
+- Actions artifact: `zohar-windows-x86_64`, ID `17694361587`, 33,070,861 bytes, SHA-256 `e68b4554f490e1a68366cd1ae4f121348933e632617c9dbedd88f73d95f73fbc`. Release job skipped; no public Release.
+
+#### Commits and changes
+
+- `472d822f1020aa1bb6ccd17dfede56b3e4eb3ffd` — expand the visual resource manifest with all terminal UML page files and standalone `jpg/jpeg` resources; add the JSON manifest CLI.
+- `5c6ca0843d3ba470d25a72bfedf79e7d81a234bc` — test UML/JPEG path selection, ensure movies remain excluded, and test JSON manifest output.
+- `ca43ef1d9862c5da0c222dc523668ea185d6d190` — add a PowerShell 5.1 parser and safety-marker check for the local runner to CI.
+- `95be61554b25f5d39972a476c3aa1f5ea3ccab3e` — add `tools/translation/x1_visual_preservation_audit.ps1`, the isolated local runner.
+
+The runner checks the ISO, executables, extractor modules and available disk space (16 GB minimum by default); refuses to reuse an existing work directory; converts into a fresh folder using `zconv convert`; confirms `main.zpk` and `render.zpk`; extracts the helper's JSON visual manifest from the new `main.zpk` via `zmod --raw --keep-going`; and runs the byte-identity and UML/JPEG metadata audits. It retains local logs and partial output on any failure. It never points at the installed `%APPDATA%\\zohar\\data\\x1` and never makes/installs a mod pack.
+
+#### Validation state at this update
+
+- GitHub Actions run `51418267505` was created for runner commit `95be61554b25f5d39972a476c3aa1f5ea3ccab3e`, but was still pending at the last check. Its tests, PowerShell parse, build and CTest are **not yet confirmed**. CI must be checked again before treating this checkpoint as validated.
+- The script and helper have been reviewed against `zconv convert`, `zmod extract --raw --keep-going`, the main/render pack flow and the UML/JPEG audit schema; no user-side conversion was launched. This code review is not a substitute for CI or the local ISO run.
+- The previous local 929-resource identity result remains valid only for its earlier text/data/scene manifest. No visual-source identity result has been obtained yet.
+- The installed `main.zpk` / `render.zpk`, the user's ISO and earlier extraction remain untouched. No ISO, game resource, image, text, pack or extracted game data was committed.
+
+#### Next action
+
+1. Check run `51418267505` and confirm the PowerShell 5.1 parser, manifest tests, Windows x86_64 build and CTest. If it fails, fix the actual failure and rerun CI; do not record it as passed.
+2. After CI is green, run `x1_visual_preservation_audit.ps1` locally with the verified fork build's `zconv.exe` and `zmod.exe`, the existing Episode I ISO and the known Xenosaga1PythonExtractor folder. Use a new work folder with sufficient disk space; do not overwrite or point at `%APPDATA%\\zohar\\data\\x1`.
+3. Review aggregate counts, discrepancy paths, sizes and hashes only. Investigate any confirmed differences separately; full-motion movies remain a separate future audit. Do not build/install a mod pack, modify the ISO, or infer that byte identity alone proves correct runtime rendering.
