@@ -2212,7 +2212,7 @@ Correção implementada:
 
 
 
-### 23/12/2026 — extração visual resiliente e preparação da conversão isolada (CI #88 pendente)
+### 23/12/2026 — extração visual resiliente e preparação da conversão isolada (CI #88 concluída)
 
 #### Novo modo de extração com continuação controlada
 
@@ -2238,7 +2238,7 @@ Arquivos de documentação atualizados:
 
 - CI #86, run `51401825852`, compilou, mas falhou em `test_zmod_tool`: o teste assumiu incorretamente a ordem de enumeração dos caminhos e colocou o conflito no segundo arquivo, depois de o primeiro já ter sido extraído. O log mostrou que o arquivo de saída bloqueado falhou por `Access is denied`; não foi falha de compilação nem defeito confirmado no modo de continuação.
 - CI #87, run `51404861371`, foi cancelada pelo workflow quando o commit seguinte foi enviado.
-- CI #88, run `51404931944`, testa o cenário corrigido no Windows. O commit de código é `92eb7d0750164ee9cdfc51140c6ce7a9ac364016`. Último estado consultado ao escrever este checkpoint: Configure **success**; Build **in_progress**; teste sintético de conversores/CTest ainda pendente; arquivo de release e upload do artefato ainda pendentes. Portanto, **não considerar a mudança validada nem liberar execução local até a conclusão final da CI #88**.
+- CI #88, run `51404931944`, para o commit de código `92eb7d0750164ee9cdfc51140c6ce7a9ac364016`, foi posteriormente consultada até o estado final: **success**. Windows x86_64 Configure/Build passaram; os cinco testes Python passaram; a validação PowerShell 5.1 passou; CTest concluiu com 10 aprovados, 2 ignorados (`test_text_forms`, `test_zr_image_replace_default`) e zero falhas. `test_zmod_tool` passou, incluindo a regressão `--keep-going`. A job de Release foi `skipped`; artefato Actions `17694361587` (`zohar-windows-x86_64`, 33.070.861 bytes, SHA-256 `e68b4554f490e1a68366cd1ae4f121348933e632617c9dbedd88f73d95f73fbc`). A observação intermediária de Build em andamento neste checkpoint foi supersedida pelo resultado final; a alteração de continuação da extração está validada pela CI #88.
 - As verificações Python de bridge, adapter, auditorias agregadas, manifests e imagens UML passaram nesta execução; a checagem do script PowerShell 5.1 também passou. Isso não substitui Configure, Build e CTest.
 - O commit documental deste checkpoint não altera a seleção da CI: `.github/workflows/ci.yml` ignora mudanças apenas em `PROJECT_HANDOFF.md`, `PROJECT_CONTEXT.md` e `docs/**`.
 
@@ -2250,10 +2250,10 @@ Arquivos de documentação atualizados:
 
 #### Próxima sequência
 
-1. Confirmar a conclusão da CI #88, conferir `test_zmod_tool`, contagem de CTest, artifact e estado da job pública de Release (esperada como skipped).
-2. Se a CI passar, preparar uma única rodada local agrupada: conversão para pasta temporária nova; extração raw/visual com `--keep-going` apontando para o `main.zpk` isolado; auditoria visual metadata-only sobre essa pasta. Não pedir ao usuário para anexar ISO, patch, arquivos extraídos ou relatórios.
-3. Só interpretar as 258 ausências originais depois de uma extração que termina com o relatório de falhas. Investigar os erros concretos e confirmar se `data/title.jpg` da nova conversão corresponde ao conteúdo atual da ISO.
-4. Se a CI falhar, corrigir o teste/código e repetir a validação antes de qualquer execução local.
+1. Concluído: CI #88 foi confirmada como `success`, com 10 CTest aprovados, 2 ignorados e zero falhas; artefato registrado acima e Release ignorada.
+2. A próxima validação de código é a CI #89 do manifesto visual expandido e do novo runner isolado; confirmar PowerShell 5.1, testes Python, build e CTest antes de executar o script no PC.
+3. Com a CI #89 verde, executar a conversão para pasta temporária nova, extração visual com `--keep-going` apontando para o `main.zpk` isolado e auditoria de identidade/UML-JPEG. Investigar apenas erros e diferenças reais, incluindo `data/title.jpg` se reaparecer.
+4. Não sobrescrever o pacote ativo, alterar a ISO, gerar/instalar ZPK, nem interpretar falhas parciais como preservação confirmada.
 
 Nenhuma ISO, fonte local ou pack instalado foi alterado. Nenhum conteúdo protegido, imagem, texto extraído, CSV, recurso binário ou relatório local foi enviado ao repositório/CI. Não houve alteração em `main` ou upstream, merge, rebase, force-push ou publicação de Release.
 
