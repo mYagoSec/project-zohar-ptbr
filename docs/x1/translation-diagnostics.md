@@ -631,3 +631,6 @@ if ($LASTEXITCODE -ne 0) {
 The runner does not use `%APPDATA%\\zohar\\data\\x1`, does not alter the source ISO, and does not create or install a mod pack. It keeps its conversion, raw extraction and logs under the new work folder, including after an incomplete run. `--keep-going` lets the audit collect independent results after an individual output failure, but any extraction failure still prevents a clean final status.
 
 A byte-identical source result confirms preservation in the newly converted `main.zpk`; it does not compare decoded PNGs or the derived `render.zpk` twins byte-for-byte, because those are transformed representations. Their runtime appearance still needs visual/in-game validation. Do not share the ISO, packs, raw files, JPEGs, UML pages or extracted game data. Keep all results local and report only summary counts, paths of discrepancies and hashes.
+
+
+The alternate `**.jpeg` filename pattern is informational/optional: the audit compares those files when the ISO contains them, but does not reject an ISO that stores its standalone JPEGs only as `.jpg`. All texture/model/effect/container patterns and the `.jpg` coverage remain required; a missing required pattern still produces `REVIEW_REQUIRED`.
