@@ -2021,3 +2021,33 @@ Local-only comparison paths and script were under `%TEMP%`; no ISO, raw resource
 1. Move on from `CASINO.res` to other evidence-backed Episode I content gaps, keeping the user's rule: reuse the translation already present in the ISO and leave anything untranslated in the original language.
 2. For data-table resources, distinguish original-source byte preservation from whether the native port actually displays the corresponding resource/fields correctly. Avoid treating heuristic Portuguese counts as translation coverage.
 3. Preserve all local source data on the user's PC. Do not request another attachment or upload; do not create/install a mod pack until the remaining Episode I gaps and runtime behavior are understood.
+
+
+### 22/12/2026 — next resource-preservation audit prepared
+
+#### Upstream check before continuing
+
+Checked upstream release [0.4.2](https://github.com/OpokXeno/project-zohar/releases/tag/0.4.2) and upstream `main` at `b9614546a4ea3404fe13d57d6652da23225e16a6`. Comparing the fork's common base `edad942ec37448c0740d9e282a8aaea24f88583e` to that upstream head shows seven commits:
+- Episode I's HD font shadow fix (`b8a2e73`) is already present byte-for-byte in `games/x1/src/main/xgl_font.c` and `tests/test_x1_font_hd_shadow.c`.
+- The HD FMV filter/performance and FCC-matrix change (`c951c01`) is already present byte-for-byte in `base/services/video/zv_convert.cpp`, `zv_convert.h`, `tests/test_zv_filter.cpp` and `docs/base/video.md`.
+- The other post-base changes are X2/X3-only, the F1 debug-overlay navigation/HiDPI feature, or the 0.4.2 version bump. No new change in those groups is required for the current Episode I translation objective. No upstream code was copied or modified.
+
+#### Local-only raw resource identity audit added
+
+Commits:
+- `485a41a1b4ed597128498f49bfa8b7003f4031ae` — adds `tools/translation/x1_resource_identity_audit.py`.
+- `f89c01d80a9fcadd0b38e52914288de7fda507ef` — adds offline manifest tests.
+
+The helper compares selected files from the user's original translated ISO with Zohar's `zmod extract --raw` output. It covers:
+- 17 fixed files that back the Episode I binary data tables, including all battle/menu/shop/field sources, Casino, and terminal tables;
+- all `data/umn/*.uml` terminal pages;
+- all `data/umn/event*.txt` guide files;
+- all `data/scene/*.evt` dialogue/event containers.
+
+It reads both chain TOCs, recognizes the local `Hacked by BahaBulle (c)2016` filler, expands ARX entries using the public extractor's decoder, and compares the actual bytes. Output contains paths, sizes, hashes only, never resource contents. No ISO, CSV, resource bytes, dialogue or local reports are part of the GitHub changes.
+
+The helper's manifest test checks case/slash normalization, all 17 fixed resources, and each selected file family. CI is extended with a dedicated test step; **the new CI run still needs to finish before this tool is called validated**.
+
+#### Next action
+
+After CI passes, have the user run one local batch extraction with the helper's exact fixed paths and wildcards, then run the helper against the same translated ISO and default Zohar data root used for the successful Casino comparison. The first goal is to determine which of the remaining data tables, terminal pages/guide files, and scene containers are byte-identical between the ISO and `main.zpk`; investigate only concrete differences. Do not retranslate, alter the ISO, create/install a ZPK, or ask the user to upload files.
