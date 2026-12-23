@@ -117,6 +117,69 @@ std::string hex_prefix(const uint8_t *data, size_t size) {
     return text;
 }
 
+/* Hash the logical bytes that the game reads and the converter writes to the main pack.
+ * This is used only to validate completed entries of an interrupted conversion; a normal fresh
+ * conversion does not pay for a second read of the disc. */
+int source_entry_content_hash(const ArchiveGroup &group, const ArchiveFile &file, uint64_t &logical_size,
+                             uint8_t content_hash[16], std::string &error) {
+    XXH3_state_t *state = XXH3_createState();
+    if (!state) {
+        error = "cannot allocate the content hash state";
+        return Z_ERROR_IO;
+    }
+    XXH3_128bits_reset(state);
+
+    int result = Z_OK;
+    if (file.packed) {
+        std::vector<uint8_t> stored(file.stored_size), expanded;
+        result = group.read(file, 0, stored.data(), stored.size());
+        if (result == Z_OK) {
+            const uint8_t *data = stored.data();
+            size_t size = stored.size();
+            if (zgc::arx_header_matches_game(stored.data(), stored.size())) {
+                zgc::ArxError failure = zgc::ArxError::None;
+                if (!zgc::arx_expand(stored.data(), stored.size(), expanded, nullptr, &failure) ||
+                    expanded.size() != file.unpacked_size) {
+                    error = "packed source cannot be expanded to its directory size (" +
+                            std::string(zgc::arx_error_name(failure)) + ")";
+                    result = Z_ERROR_CORRUPT;
+                } else {
+                    data = expanded.data();
+                    size = expanded.size();
+                }
+            }
+            if (result == Z_OK) {
+                logical_size = size;
+                if (size)
+                    XXH3_128bits_update(state, data, size);
+            }
+        } else {
+            error = "cannot read the packed source bytes (" + std::to_string(result) + ")";
+        }
+    } else {
+        logical_size = file.stored_size;
+        std::vector<uint8_t> buffer(4u << 20);
+        for (uint64_t at = 0; result == Z_OK && at < file.stored_size;) {
+            const size_t count = static_cast<size_t>(
+                std::min<uint64_t>(buffer.size(), static_cast<uint64_t>(file.stored_size) - at));
+            result = group.read(file, at, buffer.data(), count);
+            if (result == Z_OK)
+                XXH3_128bits_update(state, buffer.data(), count);
+            at += count;
+        }
+        if (result != Z_OK)
+            error = "cannot read the source bytes (" + std::to_string(result) + ")";
+    }
+
+    if (result == Z_OK) {
+        XXH128_canonical_t canonical;
+        XXH128_canonicalFromHash(&canonical, XXH3_128bits_digest(state));
+        std::memcpy(content_hash, canonical.digest, 16);
+    }
+    XXH3_freeState(state);
+    return result;
+}
+
 std::string manifest_text(const DiscIdentity &id, uint64_t entry_count) {
     std::string text;
     text += "format = \"zohar main pack\"\n";
@@ -276,6 +339,51 @@ int convert_main_pack(ZdDisc *disc, const ConvertOptions &options, ConvertReport
     if (!writer) {
         report.error = "cannot write " + report.pack_path;
         return Z_ERROR_IO;
+    }
+
+    const uint64_t previous_entries = zpk_writer_entry_count(writer);
+    if (previous_entries) {
+        uint64_t matched_entries = 0;
+        bool resume_matches = true;
+        std::string mismatch;
+
+        for (int g = 0; g < 3 && resume_matches; g++) {
+            for (const ArchiveFile &f : groups[g].files()) {
+                if (!zpk_writer_has(writer, f.path.c_str(), 0))
+                    continue;
+                matched_entries++;
+                uint64_t logical_size = 0;
+                uint8_t content_hash[16] = {};
+                std::string hash_error;
+                result = source_entry_content_hash(groups[g], f, logical_size, content_hash, hash_error);
+                if (result != Z_OK) {
+                    report.error = "cannot validate the interrupted entry " + f.path + ": " + hash_error;
+                    zpk_writer_suspend(writer);
+                    return result;
+                }
+                if (!zpk_writer_has_content(writer, f.path.c_str(), 0, logical_size, content_hash)) {
+                    resume_matches = false;
+                    mismatch = f.path;
+                    break;
+                }
+            }
+        }
+
+        if (resume_matches && matched_entries != previous_entries) {
+            resume_matches = false;
+            mismatch = "the completed entry set";
+        }
+        if (!resume_matches) {
+            zpk_writer_abort(writer);
+            writer = zpk_writer_open_resumable(report.pack_path.c_str(), ZPK_KIND_MAIN, identity.digest,
+                                               options.compression_level);
+            if (!writer) {
+                report.error = "cannot restart the interrupted conversion in " + report.pack_path;
+                return Z_ERROR_IO;
+            }
+            report.notes.push_back("discarded the interrupted main pack because " + mismatch +
+                                   " no longer matches the current disc; restarting the conversion");
+        }
     }
 
     std::vector<uint8_t> stored, expanded;

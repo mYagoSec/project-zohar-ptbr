@@ -35,6 +35,9 @@ ZpkWriter *zpk_writer_open_resumable(const char *path, uint32_t kind, const uint
                                      int compression_level);
 /* True when the writer already holds an entry with this key and tag (from an earlier run). */
 bool zpk_writer_has(const ZpkWriter *w, const char *key, uint32_t tag);
+/* True when a completed entry has this logical size and canonical XXH3-128 content hash. */
+bool zpk_writer_has_content(const ZpkWriter *w, const char *key, uint32_t tag, uint64_t size,
+                            const uint8_t content_hash[16]);
 uint64_t zpk_writer_entry_count(const ZpkWriter *w);
 /* Adds a whole entry from memory. */
 int zpk_writer_add(ZpkWriter *w, const char *key, const void *data, size_t size, uint32_t tag, uint32_t flags);

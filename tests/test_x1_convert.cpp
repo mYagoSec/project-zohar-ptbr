@@ -274,6 +274,83 @@ int main(int argc, char **argv) {
                 report.notes[0].find("kept stored bytes unchanged") != std::string::npos);
     zd_close(disc);
 
+    /* A payload can change without changing the archive directory hash. Such a partial
+     * conversion must not reuse the old file merely because its path is already journaled. */
+    {
+        const std::filesystem::path changed_disc_dir = dir / "disc_changed_payload";
+        std::filesystem::copy(dir / "disc", changed_disc_dir, std::filesystem::copy_options::recursive);
+        std::vector<uint8_t> changed_font = font;
+        changed_font[0] ^= 0x5Au;
+        const std::filesystem::path changed_data_path = changed_disc_dir / "ARCHIVE.01";
+        std::ifstream changed_input(changed_data_path, std::ios::binary);
+        std::vector<uint8_t> changed_archive((std::istreambuf_iterator<char>(changed_input)),
+                                             std::istreambuf_iterator<char>());
+        changed_input.close();
+        ZTEST_CHECK(changed_archive.size() >= changed_font.size());
+        if (changed_archive.size() >= changed_font.size()) {
+            for (size_t i = 0; i < changed_font.size(); i++)
+                changed_archive[i] = changed_font[i];
+            write_file(changed_data_path, changed_archive);
+        }
+
+        int old_error = 0, changed_error = 0;
+        ZdDisc *old_disc = zd_open((dir / "disc").string().c_str(), &old_error);
+        ZdDisc *changed_disc = zd_open(changed_disc_dir.string().c_str(), &changed_error);
+        ZTEST_CHECK(old_disc != nullptr && changed_disc != nullptr);
+        if (old_disc && changed_disc) {
+            x1::DiscIdentity old_identity, changed_identity;
+            ZTEST_CHECK_EQ(x1::identify(old_disc, old_identity), Z_OK);
+            ZTEST_CHECK_EQ(x1::identify(changed_disc, changed_identity), Z_OK);
+            bool same_directories = true;
+            for (int g = 0; g < 3; g++)
+                same_directories = same_directories &&
+                                   std::memcmp(old_identity.directory_hash[g], changed_identity.directory_hash[g], 16) == 0;
+            ZTEST_CHECK(same_directories);
+
+            x1::ConvertOptions changed_options;
+            changed_options.output_dir = (dir / "out_changed").string();
+            changed_options.skip_checks = true;
+            changed_options.stop_after_files = 2;
+            x1::ConvertReport partial_report;
+            ZTEST_CHECK_EQ(x1::convert_main_pack(old_disc, changed_options, partial_report), Z_ERROR_BUSY);
+            ZTEST_CHECK_EQ(partial_report.files_written, 2);
+
+            changed_options.stop_after_files = 0;
+            x1::ConvertReport changed_report;
+            ZTEST_CHECK_EQ(x1::convert_main_pack(changed_disc, changed_options, changed_report), Z_OK);
+            ZTEST_CHECK_EQ(changed_report.files_resumed, 0);
+            ZTEST_CHECK_EQ(changed_report.files_written, 6);
+            ZTEST_CHECK_EQ(changed_report.files_expanded, 2);
+            bool restart_note = false;
+            bool raw_xtx_note = false;
+            for (const std::string &note : changed_report.notes) {
+                restart_note = restart_note || note.find("discarded the interrupted main pack") != std::string::npos;
+                raw_xtx_note = raw_xtx_note || note.find("data\\char\\citi\\bar_m.xtx") != std::string::npos;
+            }
+            ZTEST_CHECK(restart_note && raw_xtx_note);
+
+            int pack_error = 0;
+            ZpkPack *changed_pack = zpk_open(changed_report.pack_path.c_str(), &pack_error);
+            ZTEST_CHECK(changed_pack != nullptr);
+            if (changed_pack) {
+                const int64_t font_index = zpk_find(changed_pack, "data\\font1.tex", 0);
+                ZTEST_CHECK(font_index >= 0);
+                if (font_index >= 0) {
+                    std::vector<uint8_t> stored_font(changed_font.size());
+                    ZTEST_CHECK_EQ(zpk_read(changed_pack, static_cast<uint64_t>(font_index), 0, stored_font.data(),
+                                            stored_font.size()),
+                                   Z_OK);
+                    ZTEST_CHECK(stored_font == changed_font);
+                }
+                zpk_close(changed_pack);
+            }
+        }
+        if (old_disc)
+            zd_close(old_disc);
+        if (changed_disc)
+            zd_close(changed_disc);
+    }
+
     /* A directory size that disagrees with the ARX header reports both sizes and the result. */
     {
         const std::filesystem::path bad_disc_dir = dir / "disc_bad";

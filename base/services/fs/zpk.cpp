@@ -12,7 +12,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
-#include <set>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -93,7 +93,7 @@ struct ZpkWriter {
     std::FILE *journal = nullptr; /* one record per complete entry */
     std::vector<uint8_t> journal_pending;
     uint64_t journal_flushed_pos = kHeaderSize;
-    std::set<std::pair<std::string, uint32_t>> known;
+    std::map<std::pair<std::string, uint32_t>, size_t> known;
 
     bool write(const void *data, size_t size) {
         if (std::fwrite(data, 1, size, file) != size) {
@@ -251,8 +251,10 @@ ZpkWriter *zpk_writer_open_resumable(const char *path, uint32_t kind, const uint
         w->hash_state = XXH3_createState();
         w->cctx = ZSTD_createCCtx();
         w->pending.reserve(ZPK_CHUNK_SIZE);
-        for (const WriterEntry &e : entries)
-            w->known.insert({e.key, e.tag});
+        for (size_t i = 0; i < entries.size(); i++) {
+            const WriterEntry &e = entries[i];
+            w->known.emplace(std::make_pair(e.key, e.tag), i);
+        }
         w->entries = std::move(entries);
         w->position = resume_at;
 #ifdef _WIN32
@@ -290,6 +292,15 @@ ZpkWriter *zpk_writer_open_resumable(const char *path, uint32_t kind, const uint
 
 bool zpk_writer_has(const ZpkWriter *w, const char *key, uint32_t tag) {
     return w->known.count({key, tag}) != 0;
+}
+
+bool zpk_writer_has_content(const ZpkWriter *w, const char *key, uint32_t tag, uint64_t size,
+                            const uint8_t content_hash[16]) {
+    const auto found = w->known.find({key, tag});
+    if (found == w->known.end())
+        return false;
+    const WriterEntry &entry = w->entries[found->second];
+    return entry.size == size && std::memcmp(entry.content_hash, content_hash, 16) == 0;
 }
 
 uint64_t zpk_writer_entry_count(const ZpkWriter *w) {
@@ -355,7 +366,7 @@ int zpk_writer_end(ZpkWriter *w) {
     XXH128_canonicalFromHash(&canonical, XXH3_128bits_digest(w->hash_state));
     std::memcpy(w->entries.back().content_hash, canonical.digest, 16);
     w->open_entry = false;
-    w->known.insert({w->entries.back().key, w->entries.back().tag});
+    w->known.emplace(std::make_pair(w->entries.back().key, w->entries.back().tag), w->entries.size() - 1);
     if (ok && w->journal)
         ok = journal_append(w, w->entries.back());
     return ok ? Z_OK : Z_ERROR_IO;
