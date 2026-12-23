@@ -537,18 +537,32 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(!fs::exists(some / "files" / "data" / "box.bin"));
     ZTEST_CHECK(!fs::exists(some / "sounds"));
 
-    /* A failed file write remains fatal by default, but --keep-going must preserve useful
-     * output from the rest of the selected paths and report an incomplete extraction. */
+    /* The archive's path iteration visits plain.txt before box.bin. Block that first path:
+     * --keep-going must still extract its sound form and the later box, while the default must
+     * stop before the box. */
     const fs::path blocked_keep = root / "extract_keep_going";
-    fs::create_directories(blocked_keep / "files" / "data" / "box.bin");
-    ZTEST_CHECK_EQ(run({"extract", blocked_keep.string(), "data/box.bin", "data/plain.txt", "--raw",
+    fs::create_directories(blocked_keep / "files" / "data" / "plain.txt");
+    ZTEST_CHECK_EQ(run({"extract", blocked_keep.string(), "data/plain.txt", "data/box.bin", "--raw",
                         "--keep-going"}, common), 1);
-    CHECK_TEXT(read_text(blocked_keep / "files" / "data" / "plain.txt"), "some words");
+    CHECK_TEXT(read_text(blocked_keep / "sounds" / "data" / "plain.txt" / "words.wav"), "SOME WORDS");
+    ZTEST_CHECK(fs::is_regular_file(blocked_keep / "files" / "data" / "box.bin"));
 
     const fs::path blocked_stop = root / "extract_stop";
-    fs::create_directories(blocked_stop / "files" / "data" / "box.bin");
-    ZTEST_CHECK_EQ(run({"extract", blocked_stop.string(), "data/box.bin", "data/plain.txt", "--raw"}, common), 1);
-    ZTEST_CHECK(!fs::exists(blocked_stop / "files" / "data" / "plain.txt"));
+    fs::create_directories(blocked_stop / "files" / "data" / "plain.txt");
+    ZTEST_CHECK_EQ(run({"extract", blocked_stop.string(), "data/plain.txt", "data/box.bin", "--raw"}, common), 1);
+    ZTEST_CHECK(!fs::exists(blocked_stop / "files" / "data" / "box.bin"));
+
+    /* A raw-write failure must not suppress an independent export of the same file's twin. */
+    const fs::path blocked_picture_keep = root / "extract_picture_keep";
+    fs::create_directories(blocked_picture_keep / "files" / "data" / "pic.xtx");
+    ZTEST_CHECK_EQ(run({"extract", blocked_picture_keep.string(), "data/pic.xtx", "--raw", "--keep-going"},
+                       common), 1);
+    ZTEST_CHECK(fs::is_regular_file(blocked_picture_keep / "textures" / "data" / "pic.xtx" / "00.png"));
+
+    const fs::path blocked_picture_stop = root / "extract_picture_stop";
+    fs::create_directories(blocked_picture_stop / "files" / "data" / "pic.xtx");
+    ZTEST_CHECK_EQ(run({"extract", blocked_picture_stop.string(), "data/pic.xtx", "--raw"}, common), 1);
+    ZTEST_CHECK(!fs::exists(blocked_picture_stop / "textures" / "data" / "pic.xtx" / "00.png"));
 
     /* edit and diff */
     write_text(tree / "files" / "data" / "box.bin#1", "bbbb");
