@@ -2251,8 +2251,8 @@ Arquivos de documentação atualizados:
 #### Próxima sequência
 
 1. Concluído: CI #88 foi confirmada como `success`, com 10 CTest aprovados, 2 ignorados e zero falhas; artefato registrado acima e Release ignorada.
-2. A próxima validação de código é a CI #89 do manifesto visual expandido e do novo runner isolado; confirmar PowerShell 5.1, testes Python, build e CTest antes de executar o script no PC.
-3. Com a CI #89 verde, executar a conversão para pasta temporária nova, extração visual com `--keep-going` apontando para o `main.zpk` isolado e auditoria de identidade/UML-JPEG. Investigar apenas erros e diferenças reais, incluindo `data/title.jpg` se reaparecer.
+2. A validação final de código é a CI #92 (run `51418267505`), que contém o manifesto visual, os testes, o novo runner e a checagem PowerShell 5.1. Confirmar essa execução, incluindo build e CTest, antes de executar o script no PC.
+3. Com a CI #92 verde, executar a conversão para pasta temporária nova, extração visual com `--keep-going` apontando para o `main.zpk` isolado e auditoria de identidade/UML-JPEG. Investigar apenas erros e diferenças reais, incluindo `data/title.jpg` se reaparecer.
 4. Não sobrescrever o pacote ativo, alterar a ISO, gerar/instalar ZPK, nem interpretar falhas parciais como preservação confirmada.
 
 Nenhuma ISO, fonte local ou pack instalado foi alterado. Nenhum conteúdo protegido, imagem, texto extraído, CSV, recurso binário ou relatório local foi enviado ao repositório/CI. Não houve alteração em `main` ou upstream, merge, rebase, force-push ou publicação de Release.
@@ -2277,7 +2277,7 @@ The runner checks the ISO, executables, extractor modules and available disk spa
 
 #### Validation state at this update
 
-- GitHub Actions run `51418267505` was created for runner commit `95be61554b25f5d39972a476c3aa1f5ea3ccab3e`, but was still pending at the last check. Its tests, PowerShell parse, build and CTest are **not yet confirmed**. CI must be checked again before treating this checkpoint as validated.
+- GitHub Actions run **#92** (`51418267505`) targets runner commit `95be61554b25f5d39972a476c3aa1f5ea3ccab3e` and was `pending` with no jobs listed at the last check. The preceding push runs were: #89 (`51418245562`) cancelled; #90 (`51418252036`) in progress on the test-only commit `5c6ca0843d3ba470d25a72bfedf79e7d81a234bc`; #91 (`51418260930`) cancelled. #90 does not contain the final runner/PowerShell CI workflow change and is not sufficient to validate the whole checkpoint. The final run #92 must be checked for manifest tests, PowerShell 5.1 parsing, Windows x86_64 build and CTest. Until then, CI validation is **pending**.
 - The script and helper have been reviewed against `zconv convert`, `zmod extract --raw --keep-going`, the main/render pack flow and the UML/JPEG audit schema; no user-side conversion was launched. This code review is not a substitute for CI or the local ISO run.
 - The previous local 929-resource identity result remains valid only for its earlier text/data/scene manifest. No visual-source identity result has been obtained yet.
 - The installed `main.zpk` / `render.zpk`, the user's ISO and earlier extraction remain untouched. No ISO, game resource, image, text, pack or extracted game data was committed.
