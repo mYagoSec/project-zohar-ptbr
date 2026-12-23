@@ -142,15 +142,30 @@ def install_local_filler_recognition(toc_module: Any) -> None:
     toc_module._is_filler = recognizes_filler
 
 
+def _game_arx_header_matches(data: bytes) -> bool:
+    """Match the Episode I runtime's ARX header test (magic and zero flags word).
+
+    The TOC's compressed bit alone is insufficient: patched discs can mark a raw
+    XTX payload as packed. The game and this fork copy that payload unchanged.
+    """
+    return (
+        len(data) >= 16
+        and data[:4] == b"ARX\\x00"
+        and int.from_bytes(data[12:16], "little") == 0
+    )
+
+
 def _read_source_entry(reader: Any, entry: Any, arx_module: Any) -> bytes:
     stored = reader.read(entry.byte_offset, entry.size)
-    if entry.compressed:
+    if entry.compressed and _game_arx_header_matches(stored):
         payload = arx_module.decompress(stored)
         if entry.usize is not None and len(payload) != entry.usize:
             raise ValueError(
                 f"ARX size mismatch: decoded {len(payload)} bytes, TOC expects {entry.usize}"
             )
         return payload
+    # Mirror x1_convert.cpp: if the game would not recognize the ARX header,
+    # it reads the stored bytes as the actual file, regardless of the TOC bit.
     return stored
 
 
