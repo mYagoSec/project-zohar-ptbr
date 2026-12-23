@@ -60,6 +60,11 @@ VISUAL_RESOURCE_PATTERNS = (
     "data/title.jpg",             # standalone title artwork
 )
 
+# The alternate .jpeg extension is compared when present, but its absence is not an audit failure.
+OPTIONAL_VISUAL_RESOURCE_PATTERNS = (
+    "**.jpeg",
+)
+
 LOCAL_ISO_FILLER = b"Hacked by BahaBulle (c)2016\x00"
 
 
@@ -106,6 +111,20 @@ def is_selected_visual_resource(path: str) -> bool:
         matches_path_pattern(path, pattern)
         for pattern in VISUAL_RESOURCE_PATTERNS
     )
+
+
+def unmatched_required_patterns(
+    source_paths: Any,
+    patterns: tuple[str, ...],
+    optional_patterns: tuple[str, ...] = (),
+) -> list[str]:
+    """Return unmatched patterns except explicitly optional filename variants."""
+    optional = {normalize_game_path(pattern) for pattern in optional_patterns}
+    return [
+        pattern for pattern in patterns
+        if normalize_game_path(pattern) not in optional
+        and not any(matches_path_pattern(path, pattern) for path in source_paths)
+    ]
 
 
 def iso_entry_game_path(path: str) -> str:
@@ -240,12 +259,13 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             path for path in expected_exact
             if normalize_game_path(path) not in source_entries
         ]
-        empty_patterns = [
-            pattern for pattern in selected_patterns
-            if not any(
-                matches_path_pattern(path, pattern)
-                for path in source_entries
-            )
+        optional_patterns = OPTIONAL_VISUAL_RESOURCE_PATTERNS if scope == "visual" else ()
+        empty_patterns = unmatched_required_patterns(
+            source_entries, selected_patterns, optional_patterns
+        )
+        unmatched_optional_patterns = [
+            pattern for pattern in optional_patterns
+            if not any(matches_path_pattern(path, pattern) for path in source_entries)
         ]
 
         identical: list[tuple[str, int]] = []
@@ -298,6 +318,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
         print(f"Expected exact resources absent from ISO: {len(exact_missing)}")
         print(f"Selected path patterns: {len(selected_patterns)}")
         print(f"Wildcard patterns with no ISO matches: {len(empty_patterns)}")
+        print(f"Optional visual patterns absent from ISO: {len(unmatched_optional_patterns)}")
 
         if different:
             print("\nDIFFERENT RESOURCES (path, ISO size, Zohar size, ISO SHA-256, Zohar SHA-256):")
@@ -313,6 +334,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             ("DUPLICATE RAW PATHS", duplicate_raw),
             ("MISSING EXACT ISO RESOURCES", exact_missing),
             ("EMPTY ISO PATTERNS", empty_patterns),
+            ("OPTIONAL VISUAL PATTERNS ABSENT FROM ISO (not an error)", unmatched_optional_patterns),
         ):
             if paths:
                 print(f"\n{heading}:")
