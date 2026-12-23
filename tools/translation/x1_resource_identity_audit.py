@@ -150,7 +150,7 @@ def _game_arx_header_matches(data: bytes) -> bool:
     """
     return (
         len(data) >= 16
-        and data[:4] == b"ARX\\x00"
+        and data[:4] == b"ARX\x00"
         and int.from_bytes(data[12:16], "little") == 0
     )
 
