@@ -39,6 +39,30 @@ def main() -> int:
           "scene pattern excludes non-EVT files")
     check(not audit.is_selected_resource("text/menus.csv"),
           "generated CSVs are not treated as raw ISO resources")
+    check(audit.matches_path_pattern(r"data\char\pc\kosmos.xtx", "**.xtx"),
+          "globstar matches visual files in nested folders")
+    check(not audit.matches_path_pattern(r"data\char\pc\kosmos.xtx", "*.xtx"),
+          "single star does not cross directory boundaries")
+    for path in (
+        r"data\char\pc\kosmos.xtx",
+        r"data\font0.tex",
+        r"data\char\pc\kosmos.lex",
+        r"data\simajiri\esp\default.esp",
+        r"data\simajiri\esp\effect.esd",
+        r"data\nisimori\title.bxx",
+        r"data\nisimori\title.npr",
+        r"data\scene\cf2030.a",
+        r"data\yamamoto\map\map01.bin",
+        r"data\carddata\cards.bin",
+        r"data\nisimori\map.rbg",
+        r"data\title.jpg",
+    ):
+        check(audit.is_selected_visual_resource(path),
+              f"visual source manifest selects {path}")
+    check(not audit.is_selected_visual_resource(r"data\scene\ST0210.evt"),
+          "scene event scripts remain in the text/data audit, not visual assets")
+    check(not audit.is_selected_visual_resource(r"data\movie\mpeg2\movie.pss"),
+          "full-motion movies are kept out of the static visual audit")
     check(audit.iso_entry_game_path(r"tanaka\CASINO.res") == "data/tanaka/casino.res",
           "chain TOC paths receive the game data prefix")
     check(audit.iso_entry_game_path(r"data\umn\header.lst") == "data/umn/header.lst",
