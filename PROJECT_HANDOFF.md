@@ -1919,3 +1919,50 @@ Correção pendente para o próximo bloco, depois que o workflow #65 fechar:
 - Estender a verificação PowerShell do CI para garantir que o recurso continue no manifesto do diagnóstico.
 
 O workflow #65 não deve ser cancelado para fazer essa alteração: primeiro concluir a validação do teste C++ do Casino atualmente em Build.
+
+### 23/12/2026 — Casino fixed-resource diagnostic and CI checkpoint
+
+#### Confirmed Windows build containing the CASINO.res adapter
+
+Workflow [#65](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51207413041), run `51207413041`, commit `d7f28a63bcc488d4d0ae133d9cd3c8c7e1f3e16c`, completed successfully.
+
+- Windows x86-64 configure and build passed.
+- The selected CTest set contained 11 tests: 9 passed, 2 skipped (`test_text_forms` and `test_zr_image_replace_default`), zero failures.
+- The newly added `test_x1_fixed_text_tables` passed.
+- Artifact `zohar-windows-x86_64`: ID `17611825591`, 33,060,191 bytes, SHA-256 `dcb90e535524aa05eba7d10605f3dcfd622c6f33b0b23d00fc4cd862e5d62c58`.
+- This is an Actions test artifact, not a published Release. Release job was skipped. It contains the fork's Windows 0.4.2 package; the outer artifact wraps the actual `zohar-0.4.2-windows-x86_64.zip` archive. No game data is included.
+
+#### Casino resource added to the local diagnostic
+
+Commit `86f6b620362ee6448f3832d8041119e2ae61084b` (`fix: include Casino resource in local PT-BR diagnostic`) changes:
+
+- `tools/translation/x1_ptbr_diagnostic.ps1`: adds `data/tanaka/CASINO.res` to extraction and `info` manifests; counts `minigames/casino-prizes.csv` and `minigames/casino-offers.csv` separately; reports extracted counts against 51 prizes and four offers, with a warning if either count differs.
+- `.github/workflows/ci.yml`: checks that the resource is present exactly twice (extract and info manifests), as well as the counters, table paths and report markers.
+- `docs/x1/translation-diagnostics.md`: documents the local Casino export without implying that exported rows are translated.
+
+The new counter uses normalized relative paths, so it works with both Windows and slash-separated paths. The per-table summary also retains the existing Portuguese heuristic signal counts. All extracted strings, CSVs, ISO bytes and report samples remain local; none is sent to CI or committed.
+
+#### PowerShell CI encoding correction
+
+Workflow #66, run `51212227096`, failed only in its new source-marker assertion. The PowerShell 5.1 parser and all four Python checks had passed. The test command's temporary script interpreted literal accented Portuguese as ANSI, so the string comparison saw mojibake; this did not indicate invalid source encoding or a diagnostic syntax error.
+
+Commit `1a6fd829a2f6d66c4babbea247f3e672c7681eb0` (`test: make Casino diagnostic assertion encoding-safe`) builds the Portuguese marker from Unicode code points (`[char]0xEA` and `[char]0xED`) inside the test script. It also checks ASCII-safe portions of the warning. This changes the CI assertion only; the user-facing diagnostic report remains in Portuguese.
+
+#### Current CI #67 state at checkpoint
+
+Workflow [#67](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51212393875), run `51212393875`, targets commit `1a6fd829a2f6d66c4babbea247f3e672c7681eb0`.
+
+At the latest query:
+- All four Python tests passed: X1 overlay-to-table mapping, font-aware import adapter, aggregate scene/data audit, and embedded UML image audit.
+- PowerShell 5.1 syntax check and the new Casino manifest/counter assertions passed.
+- Windows tools installation and movie-decoder dependency restore passed.
+- CMake Configure was still in progress; Build, synthetic-disc CTest, and artifact upload had not run yet. Do not mark #67 successful until it completes.
+
+#### Next actions
+
+1. Wait for workflow #67's final conclusion. If it fails, inspect the job log and fix the specific cause; do not retry blindly. If it passes, record Build, CTest (including `test_x1_fixed_text_tables`) and artifact details.
+2. Use the fork's new Windows test build, not the older upstream 0.4.1 `zmod.exe`, to run the updated local PowerShell diagnostic against the user's existing Episode I packs/ISO. The user's existing ISO path remains documented above; do not ask for another upload.
+3. Keep exported CSVs, strings and the ISO on the user's machine. Compare the 51 prize and four offer strings against the pre-existing PT-BR ISO data locally. Do not retranslate, infer translations from the source language, or share raw strings. Report only counts/IDs and whether source values matched.
+4. Do not modify or synthesize `CASINO.res` contents until exact source comparison proves what is already localized and any byte layout/codec checks are complete.
+
+The branch remains based on `main` commit `edad942ec37448c0740d9e282a8aaea24f88583e`; latest comparison at this checkpoint was 225 commits ahead, zero behind. No merge, rebase, force-push, upstream change, public Release, ISO modification, ZPK pack/install, or upload of protected game data occurred.
