@@ -564,3 +564,22 @@ must be outside the extraction root so the diagnostic cannot overwrite the user'
 ## Network Casino fixed-resource text
 
 The local Episode I diagnostic also extracts `data/tanaka/CASINO.res`. The fixed-resource adapter exposes its player-facing text as `tables/minigames/casino-prizes.csv` (51 prize rows) and `tables/minigames/casino-offers.csv` (four coin-offer rows). The PowerShell report prints the extracted row counts and warns when either expected count is missing; it does not classify the strings as translated merely because the tables exist. The diagnostic reads the resource through `zmod` and keeps extracted CSVs and any text samples local. Do not upload or commit the ISO, resource bytes, CSVs or report samples.
+
+
+## ISO-to-Zohar raw resource identity audit
+
+The helper `tools/translation/x1_resource_identity_audit.py` compares selected resources directly between the user's translated Episode I ISO and the raw files exposed by the current Zohar data root. It covers the 17 fixed files behind Episode I's data tables (battle, shops, menus, field, Network Casino and terminal metadata), all terminal UML pages, the guide's `event*.txt` files, and all scene `.evt` containers.
+
+Run `zmod extract --game x1 --raw` with the same patterns listed in `EXACT_RESOURCES` and `RESOURCE_PATTERNS` inside the helper. Then run the helper with:
+- `--iso`: the original translated ISO;
+- `--extractor-root`: the local Xenosaga1PythonExtractor folder (for the ISO TOC and ARX reader);
+- `--extract-root`: the folder passed to `zmod extract`, containing `files/data/...`.
+
+The audit handles Episode I's local TOC filler marker, reads the relevant chain entries, expands ARX-compressed source entries with the extractor's decoder, and compares each resulting byte sequence with the matching `--raw` file. It prints only resource paths, byte counts, SHA-256 hashes for differences, and aggregate totals. It never prints dialogue, names, descriptions, CSV cell contents, or other resource payloads.
+
+Interpretation:
+- `ALL_SELECTED_RESOURCES_BYTE_IDENTICAL` means every selected resource was found once in the ISO and in the Zohar raw extraction, and their bytes match exactly.
+- `REVIEW_REQUIRED` identifies missing files, duplicates, decode errors or byte differences. A difference is not automatically a translation defect: some resources may be intentionally transformed by conversion and must be reviewed individually.
+- This is a preservation audit, not a language detector. It proves that bytes survived from the ISO into the current Zohar data layer; it does not by itself prove that every string is displayed correctly in-game.
+
+All extraction and comparison outputs remain local. Do not upload or commit the ISO, raw resource files, extracted CSVs or report contents. The helper and its synthetic manifest tests contain no game data and are safe to keep in the repository.
