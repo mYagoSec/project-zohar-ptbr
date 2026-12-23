@@ -7,7 +7,7 @@ sizes, hashes and aggregate identity results; it never prints resource contents.
 from __future__ import annotations
 
 import argparse
-import fnmatch
+import re
 import hashlib
 import sys
 from pathlib import Path
@@ -39,6 +39,23 @@ RESOURCE_PATTERNS = (
     "data/scene/*.evt",
 )
 
+# Files that feed Episode I's visual twins, plus containers whose members carry
+# models and texture sets. Full-motion movies are kept for a separate audit.
+VISUAL_RESOURCE_PATTERNS = (
+    "**.xtx",                    # texture sets
+    "**.tex",                    # the two font sheets
+    "**.lex",                    # models, sometimes with an embedded texture set
+    "**.esd",                    # effect files
+    "**.esp",                    # shared/field/battle effect packs
+    "**.bxx",                    # shooting-game picture/model data
+    "**.npr",                    # shooting-game picture data
+    "data/scene/*.a",             # scene archives with model/texture members
+    "data/yamamoto/map/*.bin",    # battle-stage model + texture containers
+    "data/carddata/*.bin",        # chains of texture sets
+    "data/nisimori/*.rbg",        # shooting-game background containers
+    "data/title.jpg",             # standalone title artwork
+)
+
 LOCAL_ISO_FILLER = b"Hacked by BahaBulle (c)2016\x00"
 
 
@@ -48,22 +65,42 @@ def normalize_game_path(path: str) -> str:
 
 
 def matches_path_pattern(path: str, pattern: str) -> bool:
-    """Match each path component separately so * never crosses a directory."""
-    path_parts = normalize_game_path(path).split("/")
-    pattern_parts = normalize_game_path(pattern).split("/")
-    return len(path_parts) == len(pattern_parts) and all(
-        fnmatch.fnmatchcase(part, pattern_part)
-        for part, pattern_part in zip(path_parts, pattern_parts)
-    )
+    """Match zmod path globs: * stays in one component; ** may cross folders."""
+    normalized = normalize_game_path(path)
+    glob = normalize_game_path(pattern)
+    expression: list[str] = []
+    at = 0
+    while at < len(glob):
+        if glob.startswith("**", at):
+            expression.append(".*")
+            at += 2
+        elif glob[at] == "*":
+            expression.append("[^/]*")
+            at += 1
+        elif glob[at] == "?":
+            expression.append("[^/]")
+            at += 1
+        else:
+            expression.append(re.escape(glob[at]))
+            at += 1
+    return re.fullmatch("".join(expression), normalized) is not None
 
 
 def is_selected_resource(path: str) -> bool:
-    """Whether a normalized game path belongs to this audit."""
+    """Whether a game path belongs to the existing text/data preservation audit."""
     normalized = normalize_game_path(path)
     fixed = {normalize_game_path(p) for p in EXACT_RESOURCES}
     return normalized in fixed or any(
         matches_path_pattern(normalized, pattern)
         for pattern in RESOURCE_PATTERNS
+    )
+
+
+def is_selected_visual_resource(path: str) -> bool:
+    """Whether a game path feeds an Episode I texture/model/effect twin or visual container."""
+    return any(
+        matches_path_pattern(path, pattern)
+        for pattern in VISUAL_RESOURCE_PATTERNS
     )
 
 
@@ -117,7 +154,7 @@ def _read_source_entry(reader: Any, entry: Any, arx_module: Any) -> bytes:
     return stored
 
 
-def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
+def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: str = "data") -> int:
     if not iso_path.is_file():
         raise FileNotFoundError(f"ISO not found: {iso_path}")
     if not extractor_root.is_dir():
@@ -130,6 +167,12 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
         raise FileNotFoundError(
             f"Expected zmod --raw output folder not found: {files_root}"
         )
+
+    if scope not in ("data", "visual"):
+        raise ValueError(f"Unknown audit scope: {scope}")
+    selected = is_selected_visual_resource if scope == "visual" else is_selected_resource
+    selected_patterns = VISUAL_RESOURCE_PATTERNS if scope == "visual" else RESOURCE_PATTERNS
+    expected_exact = () if scope == "visual" else EXACT_RESOURCES
 
     sys.path.insert(0, str(extractor_root))
     from iso9660 import IsoImage
@@ -150,7 +193,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
             selected_count = 0
             for entry in entries:
                 game_path = iso_entry_game_path(entry.path)
-                if not is_selected_resource(game_path):
+                if not selected(game_path):
                     continue
                 selected_count += 1
                 source_entries.setdefault(game_path, []).append(
@@ -164,7 +207,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
             if not file_path.is_file():
                 continue
             game_path = normalize_game_path(file_path.relative_to(files_root).as_posix())
-            if not is_selected_resource(game_path):
+            if not selected(game_path):
                 continue
             if game_path in raw_files:
                 duplicate_raw.append(game_path)
@@ -175,11 +218,11 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
             path for path, entries in source_entries.items() if len(entries) != 1
         )
         exact_missing = [
-            path for path in EXACT_RESOURCES
+            path for path in expected_exact
             if normalize_game_path(path) not in source_entries
         ]
         empty_patterns = [
-            pattern for pattern in RESOURCE_PATTERNS
+            pattern for pattern in selected_patterns
             if not any(
                 matches_path_pattern(path, pattern)
                 for path in source_entries
@@ -218,7 +261,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
             if path not in source_entries:
                 raw_only.append(path)
 
-        print("XENOSAGA EPISODE I - ISO -> ZOHAR RESOURCE IDENTITY AUDIT")
+        print("XENOSAGA EPISODE I - ISO -> ZOHAR " + ("VISUAL SOURCE IDENTITY AUDIT" if scope == "visual" else "RESOURCE IDENTITY AUDIT"))
         print(f"ISO: {iso_path}")
         print(f"Raw extraction: {extract_root}")
         print(f"Source resources selected: {len(source_entries)}")
@@ -234,6 +277,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
         print(f"Duplicate ISO paths: {len(source_duplicates)}")
         print(f"Duplicate raw paths: {len(duplicate_raw)}")
         print(f"Expected exact resources absent from ISO: {len(exact_missing)}")
+        print(f"Selected path patterns: {len(selected_patterns)}")
         print(f"Wildcard patterns with no ISO matches: {len(empty_patterns)}")
 
         if different:
@@ -270,7 +314,8 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path) -> int:
             source_duplicates, duplicate_raw, exact_missing, empty_patterns,
         ))
         print("\nAUDIT_COMPLETE: YES")
-        print("AUDIT_RESULT: " + ("ALL_SELECTED_RESOURCES_BYTE_IDENTICAL" if complete else "REVIEW_REQUIRED"))
+        result_label = "ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL" if scope == "visual" else "ALL_SELECTED_RESOURCES_BYTE_IDENTICAL"
+        print("AUDIT_RESULT: " + (result_label if complete else "REVIEW_REQUIRED"))
         return 0
     finally:
         iso.close()
@@ -285,9 +330,12 @@ def main() -> int:
                         help="Folder containing iso9660.py, chains.py, toc.py and arx.py")
     parser.add_argument("--extract-root", required=True, type=Path,
                         help="Folder passed to zmod extract; it must contain files/data/...")
+    parser.add_argument("--visual", action="store_true",
+                        help="Audit visual source files and containers instead of text/data resources.")
     args = parser.parse_args()
     try:
-        return run_audit(args.iso, args.extractor_root, args.extract_root)
+        return run_audit(args.iso, args.extractor_root, args.extract_root,
+                         scope="visual" if args.visual else "data")
     except Exception as exc:
         print(f"AUDIT_ERROR: {exc}", file=sys.stderr)
         return 2
