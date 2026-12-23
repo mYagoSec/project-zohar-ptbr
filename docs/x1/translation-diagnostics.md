@@ -583,3 +583,6 @@ Interpretation:
 - This is a preservation audit, not a language detector. It proves that bytes survived from the ISO into the current Zohar data layer; it does not by itself prove that every string is displayed correctly in-game.
 
 All extraction and comparison outputs remain local. Do not upload or commit the ISO, raw resource files, extracted CSVs or report contents. The helper and its synthetic manifest tests contain no game data and are safe to keep in the repository.
+
+
+The local PT-BR ISO may use the marker `Hacked by BahaBulle (c)2016` repeated from the marker's first occurrence, which can begin at any byte offset in a TOC. The upstream extractor's stock filler check assumes a global phase based on the file offset; the audit wraps that check locally to recognize a complete repeated tail beginning at the current parser position. It does not ignore malformed entries or relax filename validation. A synthetic regression test covers a marker beginning at a non-aligned offset.
