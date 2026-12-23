@@ -537,6 +537,19 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(!fs::exists(some / "files" / "data" / "box.bin"));
     ZTEST_CHECK(!fs::exists(some / "sounds"));
 
+    /* A failed file write remains fatal by default, but --keep-going must preserve useful
+     * output from the rest of the selected paths and report an incomplete extraction. */
+    const fs::path blocked_keep = root / "extract_keep_going";
+    fs::create_directories(blocked_keep / "files" / "data" / "box.bin");
+    ZTEST_CHECK_EQ(run({"extract", blocked_keep.string(), "data/box.bin", "data/plain.txt", "--raw",
+                        "--keep-going"}, common), 1);
+    CHECK_TEXT(read_text(blocked_keep / "files" / "data" / "plain.txt"), "some words");
+
+    const fs::path blocked_stop = root / "extract_stop";
+    fs::create_directories(blocked_stop / "files" / "data" / "box.bin");
+    ZTEST_CHECK_EQ(run({"extract", blocked_stop.string(), "data/box.bin", "data/plain.txt", "--raw"}, common), 1);
+    ZTEST_CHECK(!fs::exists(blocked_stop / "files" / "data" / "plain.txt"));
+
     /* edit and diff */
     write_text(tree / "files" / "data" / "box.bin#1", "bbbb");
     write_picture(pictures / "01.png", 8, 4, 200); /* twice the size */
