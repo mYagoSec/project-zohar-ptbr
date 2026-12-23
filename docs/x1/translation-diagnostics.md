@@ -598,3 +598,36 @@ The user ran the corrected audit against their original PT-BR ISO and the existi
 - ARX read/decompression errors: 0; duplicate ISO paths: 0; duplicate raw paths: 0; exact manifest entries missing from ISO: 0; empty wildcard groups: 0.
 
 This verifies exact preservation for the manifest described above: the 17 fixed data-table resources, terminal UML pages, guide `event*.txt` resources, and scene `.evt` containers. It is not a full-disc audit and does not include image/texture/audio/video resources. Do not infer that all visual assets are preserved from this result. The selected 929 files need no reimport or new translation based on byte identity alone.
+
+
+## Visual source and standalone JPEG preservation audit
+
+The visual source manifest used by `x1_resource_identity_audit.py --visual` includes the original X1 texture sets, font sheets, model/effect resources and containers, plus:
+- `data/umn/*.uml`: complete terminal pages, including their embedded picture payloads;
+- `**.jpg` and `**.jpeg`: standalone JPEG artwork anywhere under the game's data tree, including `data/title.jpg`.
+
+The UML pages are compared as complete source files in the byte-identity audit. The companion `x1_uml_image_audit.py` separately checks their embedded JPEG references and standalone JPEG structure, recording only paths, offsets, dimensions, byte counts and hashes. Full-motion `.pss` and `.ipu` files remain outside this static visual audit and require a separate movie-specific comparison.
+
+### Fresh, isolated local run
+
+Use the new `tools/translation/x1_visual_preservation_audit.ps1` from the fork. It first converts the user's ISO with `zconv convert` into a newly created folder, verifies that `main.zpk` and `render.zpk` exist, extracts only the visual manifest from that new main pack using `zmod --raw --keep-going`, and runs both local audits. It refuses to reuse an existing work folder and checks for 16 GB of free space by default. Set `-WorkRoot` to a drive with sufficient space; only lower `-MinimumFreeSpaceGB` after checking the real space required.
+
+Example from Windows PowerShell 5.1 (replace only the local executable/extractor paths as needed):
+
+```powershell
+$repo = Join-Path $env:USERPROFILE 'project-zohar-ptbr'
+$iso = 'C:\path\to\your-translated-xenosaga-episode-i.iso'
+$zconv = 'C:\path\to\verified-fork-build\zconv.exe'
+$zmod = 'C:\path\to\verified-fork-build\zmod.exe'
+$extractor = 'C:\path\to\Xenosaga1PythonExtractor'
+$work = Join-Path $env:TEMP ('zohar-x1-visual-' + [guid]::NewGuid().ToString('N'))
+
+& (Join-Path $repo 'tools\translation\x1_visual_preservation_audit.ps1') -IsoPath $iso -ZconvExe $zconv -ZmodExe $zmod -ExtractorRoot $extractor -WorkRoot $work
+if ($LASTEXITCODE -ne 0) {
+    throw 'A auditoria visual não fechou sem erros; consulte os relatórios locais na pasta de trabalho.'
+}
+```
+
+The runner does not use `%APPDATA%\\zohar\\data\\x1`, does not alter the source ISO, and does not create or install a mod pack. It keeps its conversion, raw extraction and logs under the new work folder, including after an incomplete run. `--keep-going` lets the audit collect independent results after an individual output failure, but any extraction failure still prevents a clean final status.
+
+A byte-identical source result confirms preservation in the newly converted `main.zpk`; it does not compare decoded PNGs or the derived `render.zpk` twins byte-for-byte, because those are transformed representations. Their runtime appearance still needs visual/in-game validation. Do not share the ISO, packs, raw files, JPEGs, UML pages or extracted game data. Keep all results local and report only summary counts, paths of discrepancies and hashes.
