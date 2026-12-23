@@ -1966,3 +1966,35 @@ At the latest query:
 4. Do not modify or synthesize `CASINO.res` contents until exact source comparison proves what is already localized and any byte layout/codec checks are complete.
 
 The branch remains based on `main` commit `edad942ec37448c0740d9e282a8aaea24f88583e`; latest comparison at this checkpoint was 225 commits ahead, zero behind. No merge, rebase, force-push, upstream change, public Release, ISO modification, ZPK pack/install, or upload of protected game data occurred.
+
+
+### 23/12/2026 — CI #67 and first local Casino diagnostic completed
+
+#### CI #67 — Windows build and tests passed
+
+Workflow [#67](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51212393875), run `51212393875`, commit `1a6fd829a2f6d66c4babbea247f3e672c7681eb0`, completed successfully.
+
+- Windows x86-64 Configure and Build passed.
+- PowerShell 5.1 syntax and Casino extraction/info manifest assertions passed.
+- All four Python audit tests passed.
+- CTest ran 11 selected tests: 9 passed, 2 skipped (`test_text_forms`, `test_zr_image_replace_default`), 0 failed. `test_x1_fixed_text_tables` passed.
+- Artifact `zohar-windows-x86_64`: ID `17612799314`, 33,060,181 bytes, SHA-256 `61b5600808b1f7aea00e556b55d6b95f5c5f3276690824e61bc48e9568a13bea`.
+- Release job was skipped. This is an Actions artifact, not a published Release.
+
+#### First user-side diagnostic — successful
+
+The user ran the diagnostic with the fork's new `zmod.exe` from the 0.4.2 Windows package against the existing local Episode I data. The report was generated on 2026-12-22 at 22:06 local time.
+
+Confirmed:
+- `data/tanaka/CASINO.res` resolves from the existing `main.zpk`; `zmod info` returned exit code 0.
+- All 51 prize rows and all 4 coin-offer rows were extracted: `Network Casino: 51/51` and `4/4`.
+- The diagnostic exported 1,128 selected game files to a temporary directory; no ISO rebuild or modification was performed.
+- Heuristic Portuguese signals appeared in 43/51 prize rows and 0/4 offer rows. This is only a lexical/diacritic heuristic, not proof of correct or complete localization. The 8 prize rows without a signal and all 4 offers need exact comparison against the existing PT-BR source before deciding whether anything is missing.
+- The report counted 12,264 text rows across 491 CSVs (9,610 scene rows and 2,654 program-table rows). These aggregate heuristic counts are not translation-completeness percentages.
+- The diagnostic's temporary extraction and report remain local to the user's machine. No extracted game strings, ISO data, CSVs, or diagnostic reports were uploaded or committed.
+
+#### Next work
+
+1. Continue the local-only comparison of the 51 prize and 4 offer rows with the already translated data present in the user's ISO / existing converted source. Do not ask for ISO, CSV, JSON, or logs to be uploaded; do not retranslate strings already present.
+2. First determine an exact byte/record-level source match and distinguish localized strings from untranslated ones. No CASINO resource patch, ZPK creation, or installation until this comparison and layout/codec validation are complete.
+3. Keep scope on Episode I. No Episode II/III work, public Release, upstream modification, main-branch change, merge/rebase, or changes to the user's ISO.
