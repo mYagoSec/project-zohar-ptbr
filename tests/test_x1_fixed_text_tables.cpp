@@ -59,8 +59,17 @@ Imported import_cells(ZfsSystem*f,const std::vector<Cell>&cells){
   [](void*u,int,const char*m){static_cast<Imported*>(u)->problems.emplace_back(m);},&o,e,sizeof(e)),Z_OK);
  return o;
 }
-std::vector<Cell>all_cells(const Tables&t){std::vector<Cell>v;for(const auto&a:t)for(const auto&r:a.second.rows)
- for(size_t c=1;c<r.size();c++)v.push_back({a.first,r[0],a.second.columns[c],r[c]});return v;}
+std::vector<Cell> all_cells(const Tables &tables) {
+ std::vector<Cell> cells;
+ for (const auto &entry : tables) {
+  for (const auto &row : entry.second.rows) {
+   for (size_t column = 1; column < row.size(); column++) {
+    cells.push_back({entry.first, row[0], entry.second.columns[column], row[column]});
+   }
+  }
+ }
+ return cells;
+}
 const std::string*cell(const Tables&t,const char*name,const char*id,const char*column){
  auto i=t.find(name);if(i==t.end())return nullptr;size_t c=0;
  while(c<i->second.columns.size()&&i->second.columns[c]!=column)c++;
@@ -75,8 +84,15 @@ void expect_only_text_writes(const std::vector<uint8_t>&a,const std::vector<uint
  for(const auto&w:writes){ZTEST_CHECK(w.value.size()+1<=w.room);ZTEST_CHECK(w.offset+w.room<=b.size());if(w.offset+w.room>b.size())return;
   for(size_t i=0;i<w.value.size();i++)ZTEST_CHECK_EQ(b[w.offset+i],uint8_t(w.value[i]));
   ZTEST_CHECK_EQ(b[w.offset+w.value.size()],0);}
- for(size_t i=0;i<a.size();i++){bool written=false;for(const auto&w:writes)
-  written=written||(i>=w.offset&&i<=w.offset+w.value.size());if(!written)ZTEST_CHECK_EQ(a[i],b[i]);}
+ for (size_t i = 0; i < a.size(); i++) {
+  bool written = false;
+  for (const auto &write : writes) {
+   written = written || (i >= write.offset && i <= write.offset + write.value.size());
+  }
+  if (!written) {
+   ZTEST_CHECK_EQ(a[i], b[i]);
+  }
+ }
 }
 void expect_bad_export(const std::vector<uint8_t>&data,const std::string&dir,const char*message){
  ZfsSystem*f=zfs_create(1);ZTEST_CHECK(f!=nullptr);if(!f)return;zfs_set_disc(f,ZFS_DISC_ALL);mount(f,data,dir,0);
