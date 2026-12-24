@@ -2981,3 +2981,31 @@ No ISO, game assets, extracted resources, images, packs or local diagnostics wer
 4. Important audit limitation to keep explicit: the nine RST0 streams have verified dimensions, DRI interval, exact count, and ordered RST0–RST4 marker sequence, which matches the runtime's termination rule. The metadata checker does not decode JPEG entropy to independently prove each marker's exact bitstream/MCU byte position; avoid claiming that stronger proof until runtime rendering is observed.
 
 No ISO, game data, assets, packs, images or local diagnostic reports were uploaded. The active installed %APPDATA%\zohar\data\x1 remains untouched.
+
+
+### 24/12/2026 — Runtime support narrowed to SOF0; unsupported progressive JPEG regression added
+
+#### Compatibility review
+
+- Source review of games/x1/src/main/xgl_jpeg.c confirmed the outer decoder dispatches only JPEG_MARKER_SOF0 (0xC0) to StartOfFrame(). It does not implement SOF1/SOF2 or other SOF variants.
+- The initial resolver's broad SOF marker set could therefore accept a progressive/alternate JPEG header, allocate based on its dimensions, then pass it to a decoder that does not initialize the frame from that marker. This was too permissive even though the sampled retail UML candidates use baseline SOF0.
+- Narrowed x1_uml_is_sof_marker() in the C resolver to SOF0 only.
+- Narrowed only the UML runtime-resolution path in the Python audit to SOF0 too. The standalone JPEG inventory retains its broader generic SOF parsing so unrelated standalone images are not reclassified by the game decoder's limitation.
+- Added explicit C and Python regression cases which mutate a synthetic baseline JPEG's SOF0 to progressive SOF2 and require the runtime resolver/audit to reject it.
+
+#### Commits and CI status
+
+- C resolver SOF0 restriction: 9eed1c9074b7f0a4ada00fb37f8f43f0d42a472b
+- Python audit runtime-only SOF0 enforcement: 37ce7ca89527f4ce290c33adaae49c1a7bc8fbd8
+- C unsupported-SOF regression: 4654279e73c4d17b136cb94ce36cd731b677a02e
+- Python unsupported-SOF regression: 6b4fffe21ba12b53ba89b483b103c73caa75f3d8
+- These commits supersede the earlier pending CI #118 run from before this refinement. A new CI push run should be used for validation.
+- CI #116 had already successfully compiled the modified runtime games/x1/src/ov02/tya_uml.c before it failed on the C test harness's NDEBUG/assert issue; that is evidence the runtime call-site integration compiled, not a green build.
+
+#### Next gate
+
+1. Verify a new CI run after the SOF0 and Release-safe CHECK() changes. Require all Python tests, CMake Configure, full build, selected CTest (including test_x1_uml_picture_resolver), archive creation and artifact upload to succeed.
+2. Only then create an isolated Windows test package and plan a single consolidated manual U.M.N. validation. No installer or patch pack should be installed to the active user data before that.
+3. Do not broaden decoder support to progressive JPEGs. The runtime code explicitly implements baseline SOF0 only.
+
+No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was uploaded. The active installed %APPDATA%\zohar\data\x1 remains untouched.
