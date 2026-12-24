@@ -3009,3 +3009,12 @@ No ISO, game data, assets, packs, images or local diagnostic reports were upload
 3. Do not broaden decoder support to progressive JPEGs. The runtime code explicitly implements baseline SOF0 only.
 
 No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was uploaded. The active installed %APPDATA%\zohar\data\x1 remains untouched.
+
+
+### 24/12/2026 — CI #122 status after SOF0 hardening
+
+- The SOF0-only runtime resolver, SOF0-only UML audit mode, Release-safe C CHECK() harness, and progressive-SOF rejection regressions are included in CI push run #122 (51648950970) for source commit 6b4fffe21ba12b53ba89b483b103c73caa75f3d8.
+- All Python audit/manifest steps have completed successfully, including the updated UML audit and the test that rejects a synthetic SOF2 image from the X1 runtime resolution path.
+- Windows CMake Configure completed successfully. The full Windows build is currently in progress; CTest, archive generation and artifact upload are pending. No final CI conclusion is available yet.
+- The older run #116 is definitively failed only at compiling the test harness because of NDEBUG-disabled assert(); run #118 was superseded/cancelled by the SOF0 refinement. Neither is a successful delivery.
+- No runtime package should be shared or installed until #122 finishes Build, selected CTest (especially test_x1_uml_picture_resolver), archive generation, and artifact upload successfully.
