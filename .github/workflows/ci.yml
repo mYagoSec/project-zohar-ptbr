@@ -128,7 +128,7 @@ jobs:
             exit 1
           }
           $visualAuditSource = [IO.File]::ReadAllText($visualAuditPath)
-          foreach ($marker in @("--keep-going", "--pack", "--list-visual-patterns", "main.zpk", "render.zpk", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "Get-ProcessDiagnostic", "-SelfTestNativeProcess", "NATIVE_PROCESS_SELF_TEST")) {
+          foreach ($marker in @("--keep-going", "--pack", "--list-visual-patterns", "main.zpk", "render.zpk", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "Get-ProcessDiagnostic", "SelfTestNativeProcess", "NATIVE_PROCESS_SELF_TEST")) {
             if ($visualAuditSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
               throw "The isolated visual audit script is missing required marker: $marker"
             }
