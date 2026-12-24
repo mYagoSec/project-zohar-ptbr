@@ -2922,3 +2922,36 @@ No ISO, game resources, packs, images, extracted assets or local JSON reports we
 - Build/CTest via GitHub Actions before any user install or manual runtime test. Do not create/install a patch pack until CI passes and a focused test package is ready.
 
 No ISO, game data, resources, packs, images or local JSON files were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched. The selected visual-resource byte-identity pass remains independently valid.
+
+
+### 24/12/2026 — UML source resolver and audit changes committed; CI #116 in Windows Configure
+
+#### Runtime resolver implementation
+
+- Added games/x1/src/ov02/tya_uml_picture_resolver.h, a dependency-free, bounded, allocation-free resolver shared by game code and a portable C regression test.
+- Resolution order is deliberately fail-closed:
+  1. exact direct SOI, with a valid header through SOS and either EOI or a verified MCU-aligned RST0 termination;
+  2. exactly one nearby standalone JPEG with EOI within ±16 bytes;
+  3. exactly one 48x48 JPEG with EOI fully contained in an APP13 segment, with wrapper SOI searched only within -16/+64 bytes of the table offset.
+- Every marker segment length is checked against the supplied page extent. Multiple valid nearby/nested candidates, malformed segment lengths, missing candidates and unsupported terminal conditions are rejected rather than guessed.
+- RST0 direct termination is validated using SOF sampling, DRI interval, expected MCU grid/restart count and ordered RST0-based sequence; this mirrors the nine already verified 48x48 retail icons.
+- games/x1/src/ov02/tya_uml.c now uses the resolver in both foreground picture_load() and background picture_decode_pixels() / cache preload. Both paths pass the page's real byte size and set request.source to the resolved direct/near/nested JPEG pointer. Source bytes are not copied or modified.
+- Replaced the old unbounded local jpeg_size() SOI-at-byte-zero gate. Resolution failures are logged with page path and table offset; dimensions remain subject to the existing 512x512 runtime limit.
+
+#### Regression tests and CI integration
+
+- Added tests/test_x1_uml_picture_resolver.c and registered test_x1_uml_picture_resolver in tests/CMakeLists.txt and the selected Windows CTest regex in .github/workflows/ci.yml.
+- C tests cover exact direct JPEG, nearby JPEG with positive and negative deltas, APP13 nested 48x48 JPEG, DRI=6/48x48 RST0–RST4 termination, malformed APP13 lengths, missing candidates, and ambiguous nested thumbnails. The fixture is synthetic and contains no game content.
+- Updated tools/translation/x1_uml_image_audit.py to use equivalent direct/near/APP13 resolution and to recognize only MCU/DRI-verified RST0-ended streams. The report now records table offset, resolved offset, resolution path and terminal marker while preserving hashes and keeping page text/pixels out of output.
+- Expanded tools/translation/test_x1_uml_image_audit.py with nearby JPEG, nested APP13 thumbnail and verified RST0 cases. The existing direct/standalone/private-text safeguards remain.
+- GitHub Actions run #116 (51646940087) is validating commit 68e2bc0915e2b16f1d2c602de278d0460807d2db. All Python audit/regression steps passed, including the embedded UML audit. Windows dependency restoration passed; CMake Configure is in progress at the time of this update. Build, selected CTest, archive generation and upload are not yet confirmed.
+- A prior run #114 was cancelled by subsequent pushes; do not count it as a validation.
+
+#### Next gate
+
+1. Let CI #116 complete Windows Configure, full Build, selected CTest including test_x1_uml_picture_resolver, and archive generation/upload. Verify its final conclusion and test count before preparing any user package.
+2. If CI fails, inspect job logs and fix only the concrete compile/test regression, then rerun CI. Do not claim runtime readiness from the Python steps alone.
+3. Once CI passes, create a local, isolated test package and plan one consolidated manual U.M.N. validation: representative direct JPEGs, near-offset JPEGs (including negative and positive deltas), APP13 icons across the four hash groups, the nine RST0 icons, and page 0079's additional images. Do not install into or overwrite the active user data.
+4. No ISO conversion, 20,778-file extraction, patch pack generation or installation was performed as part of this implementation step. Preserve the independent selected visual-source byte-identity result.
+
+No ISO, game assets, extracted resources, images, packs or local diagnostics were uploaded. The active installed %APPDATA%\zohar\data\x1 remains untouched.
