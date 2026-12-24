@@ -2893,3 +2893,32 @@ No ISO, game data, packs, images, extracted assets or local JSON files were uplo
 5. Do not modify runtime source or audit criteria yet; preserve the independently passed selected visual-source identity result and the nine proven RST0-terminated icon streams.
 
 No ISO, game resources, packs, images, extracted assets or local JSON reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — All 347 UML table references structurally accounted for; runtime resolver implementation underway
+
+#### Consolidated result from user's JSON-only classification
+
+- The user ran `zohar-x1-uml-reference-classification.py`; its self-test passed and it read only the three existing metadata JSON reports.
+- All **347/347** picture-table references now have a structurally validated target or a runtime-compatible direct stream:
+  - **200** direct SOI table offsets with a valid JPEG header through SOS. This group includes the nine verified RST0-terminated icons.
+  - **31** references with a valid nearby JPEG header within ±13 bytes (reported signed deltas range from -13 to +11). Candidate dimensions: 23×48x48, one each of 320x205, 210x251, 352x262, 170x98, 174x242, and three 22x26. All these nearby candidates terminate with EOI. None of the 31 nearby invalid SOIs is an APP13 wrapper or contains a nested valid candidate.
+  - **115** distant slot-0, origin-(0,0) references whose structurally valid 48x48 JPEG lies inside an APP13 segment at payload offset exactly 406; all 115 have a matching wrapper/candidate.
+  - **1** direct-SOI wrapper exception: `data/umn/0079.uml`, slot 0, offset 0xE60. It has the same APP0/APP13/APP2 wrapper and a nested 48x48 JPEG at delta +430 from the table pointer, payload offset +406 in APP13.
+- Thus **116** references use a nested APP13 48x48 JPEG, and **31** use a nearby standalone JPEG. No evidence supports a global offset addition/subtraction. The format requires three explicit resolution branches: exact direct JPEG, nearby standalone JPEG, nested APP13 thumbnail.
+- The 115 nested wrapper marker traces use APP0 length 16, APP13 lengths 1164/1186/1198/1212, and APP2 length 3160. The 48x48 nested JPEGs are one of four SHA-256 groups (106 copies at 784 bytes, 7 at 757 bytes, 1 at 769 bytes, 1 at 736 bytes). The APP13 nested start is always 406 bytes after its payload start and leaves 20–21 trailing bytes within the segment.
+- The nine missing-EOI direct streams are individually confirmed runtime-compatible (48x48, 4:4:4, 36 MCUs, DRI=6, expected/present five RST0-RST4 markers, first post-scan marker RST0), which the runtime decoder explicitly accepts as its stop marker.
+- This classification is a strong metadata/layout result, not yet proof of in-game rendering. The current `tya_uml.c` uses a strict `jpeg_size()` that requires SOI at the exact table pointer and then passes that same pointer to the decoder; that implementation cannot use the 31 nearby or 116 nested cases as currently written.
+
+#### Runtime resolver plan
+
+- Implement a bounded, allocation-free resolver over the in-memory UML page:
+  1. Accept a direct table pointer when a JPEG header parses from exact SOI through SOS (including the nine accepted RST0-ended streams).
+  2. Otherwise search only a small bounded window (±16 bytes) for exactly one nearby standalone JPEG with a valid header and EOI. Reject ambiguity rather than guessing.
+  3. Otherwise find a wrapper SOI in a bounded window around the table pointer, parse its declared segments, and accept exactly one 48x48 JPEG fully contained in its APP13 payload. Reject missing/multiple candidates and out-of-bounds lengths.
+- Pass the resolved inner/near/direct pointer to both foreground picture load and background-cache preload, with the page's actual file size as the bound. Do not copy or mutate source bytes.
+- Add cross-platform C unit tests for direct JPEG, near offsets in both directions, nested APP13, malformed lengths, missing candidates and ambiguous candidates. Add the test to CI's selected CTest set.
+- Update the metadata-only Python UML image audit to use the same three resolution branches and recognize the nine DRI/MCU-verified RST0 terminations, preserving issue visibility for malformed or ambiguous records.
+- Build/CTest via GitHub Actions before any user install or manual runtime test. Do not create/install a patch pack until CI passes and a focused test package is ready.
+
+No ISO, game data, resources, packs, images or local JSON files were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched. The selected visual-resource byte-identity pass remains independently valid.
