@@ -22,6 +22,18 @@ def jpeg_fixture(width: int = 64, height: int = 32) -> bytes:
     return b"\xff\xd8" + sof + sos + b"\x11\xff\x00\xd9\x22" + b"\xff\xd9"
 
 
+def rst0_jpeg_fixture() -> bytes:
+    dri = b"\xff\xdd\x00\x04\x00\x06"
+    sof = b"\xff\xc0\x00\x0b\x08" + struct.pack(">HH", 48, 48) + b"\x01\x01\x11\x00"
+    sos = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
+    restarts = b"".join(b"\x11\xff" + bytes((0xD0 + i,)) for i in range(5))
+    return b"\xff\xd8" + dri + sof + sos + restarts
+
+
+def append_segment(marker: int, payload: bytes) -> bytes:
+    return b"\xff" + bytes((marker,)) + struct.pack(">H", len(payload) + 2) + payload
+
+
 def make_page(path: Path, text: bytes, images: list[tuple[int, int, bytes]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     header = bytearray(0x60)
@@ -83,6 +95,68 @@ class UmlImageAuditTests(unittest.TestCase):
             self.assertEqual(len(result["issues"]), 2)
             self.assertIn("outside the page", result["issues"][0]["problem"])
             self.assertIn("SOI marker missing", result["issues"][1]["problem"])
+
+    def test_nearby_jpeg_is_resolved_without_changing_the_table_offset(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "files/data/umn/0003.uml"
+            header = bytearray(0x60)
+            header[:3] = b"UML"
+            body = b"MAIL TEXT\0"
+            jpeg = jpeg_fixture(48, 48)
+            candidate_offset = len(header) + len(body) + 8
+            data = header + body + b"12345678" + jpeg
+            table_offset = candidate_offset + 8
+            struct.pack_into("<II", data, 32, table_offset, 0)
+            page.parent.mkdir(parents=True, exist_ok=True)
+            page.write_bytes(data)
+
+            result = audit(root)
+            self.assertEqual(result["picture_references_valid"], 1)
+            self.assertEqual(result["issues"], [])
+            self.assertEqual(result["images"][0]["resolution"], "nearby")
+            self.assertEqual(result["images"][0]["table_offset"], table_offset)
+            self.assertEqual(result["images"][0]["offset"], candidate_offset)
+            self.assertEqual((result["images"][0]["width"], result["images"][0]["height"]), (48, 48))
+
+    def test_nested_app13_thumbnail_is_resolved_from_wrapper(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "files/data/umn/0004.uml"
+            header = bytearray(0x60)
+            header[:3] = b"UML"
+            body = b"MAIL TEXT\0"
+            thumbnail = jpeg_fixture(48, 48)
+            wrapper = (
+                b"\xff\xd8"
+                + append_segment(0xE0, bytes(14))
+                + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
+                + append_segment(0xE2, bytes(40))
+            )
+            wrapper_start = len(header) + len(body) + 5
+            data = header + body + b"PAD!!" + wrapper
+            struct.pack_into("<II", data, 32, wrapper_start - 5, 0)
+            page.parent.mkdir(parents=True, exist_ok=True)
+            page.write_bytes(data)
+
+            result = audit(root)
+            self.assertEqual(result["picture_references_valid"], 1)
+            self.assertEqual(result["issues"], [])
+            self.assertEqual(result["images"][0]["resolution"], "APP13")
+            self.assertEqual(result["images"][0]["offset"], wrapper_start + 2 + 18 + 4 + 406)
+            self.assertEqual((result["images"][0]["width"], result["images"][0]["height"]), (48, 48))
+
+    def test_verified_rst0_sequence_is_not_reported_as_missing_eoi(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "files/data/umn/0005.uml"
+            make_page(page, b"MAIL TEXT", [(0, 0, rst0_jpeg_fixture())])
+
+            result = audit(root)
+            self.assertEqual(result["picture_references_valid"], 1)
+            self.assertEqual(result["issues"], [])
+            self.assertEqual(result["images"][0]["terminal"], "RST0-runtime-compatible")
+            self.assertEqual((result["images"][0]["width"], result["images"][0]["height"]), (48, 48))
 
     def test_standalone_title_jpeg_is_hashed_without_serializing_pixels(self):
         with tempfile.TemporaryDirectory() as temp:
