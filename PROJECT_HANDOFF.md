@@ -2828,3 +2828,35 @@ No ISO, game data, packs, images, extracted assets, or local JSON reports were u
 4. Review the text-terminator/candidate relationships, distinct candidate hashes, and SOI/header candidates in pointer-to-candidate gaps. Do not apply a global offset correction or change runtime source until the relationship is demonstrated.
 
 The nine 48x48 streams at offset 0x190 remain independently classified as runtime-compatible: DRI=6, 6x6 MCU grid, exactly ordered RST0–RST4, with RST0 as the first post-scan marker. Preserve the selected visual-source identity pass. No ISO, game data, packs, images, extracted assets or local reports were uploaded; the active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — Page-layout v2 reveals candidate JPEGs near likely APP13 payload; nested-marker hypothesis prepared for verification
+
+#### User-run page-layout v2 result
+
+- The user ran `zohar-x1-uml-page-layout-audit-v2.py`; its full self-test passed, and it read only the **115 selected UML pages** directly from the ISO. It wrote the small metadata report `zohar-x1-uml-page-layout-audit-v2.json`.
+- All **115** distant table entries are slot 0 with origin (0,0), and all associated nearest structural candidates are 48x48. Candidate JPEG lengths form four groups: 784 bytes (106 candidates), 757 bytes (7), 736 bytes (1), and 769 bytes (1); there are exactly **4 distinct candidate SHA-256 hashes**.
+- The table pointer falls at or after the first text NUL in 105 cases and before it in 10. The candidate JPEG starts after the text terminator in all 115. For most ordinary message pages, the pointer is very close to the first text terminator; the candidate starts about 431–466 bytes after the pointer. Database pages 9000+ have much earlier first NULs, so candidate-minus-text-end can be larger; this confirms first NUL alone is not a universal asset boundary.
+- There are **115 raw SOI signatures** in the gap from the table pointer to the valid 48x48 candidate, but **zero** structurally valid JPEG headers in those gaps. The invalid raw-SOI traces seen in the earlier header report repeatedly follow APP0 length 16, APP13 length around 1186–1212, and APP2 length 3160 before failing. One possible explanation is that the valid 48x48 JPEG candidate lies inside the declared APP13 payload of a nearby outer marker-like/JPEG wrapper. This is a hypothesis to test by computing exact segment byte ranges; it is not yet a proven UML format rule.
+- Because each of the 115 references has a raw SOI in its gap and the nearest raw header repeatedly has APP13 around 1.2 KiB, the candidate's displacement (~0.43–0.49 KiB from the table pointer) is plausibly inside that APP13 segment. If confirmed, the current audit's SOI scan is finding nested JPEG previews inside application metadata, not necessarily an independent top-level image at the table offset.
+- Four unique candidate hashes suggest the 115 candidate JPEGs may represent a small repeated set of icons/previews rather than 115 unique images. Group membership has not yet been expanded to filenames, so do not infer what those icons depict or that candidate ownership is proven.
+
+#### Next local helper prepared
+
+- Prepared `/mnt/data/zohar-x1-uml-nested-jpeg-check.py`; it is local only, not committed to GitHub.
+- It reads only the already generated `zohar-x1-uml-page-layout-audit-v2.json`. It does not reopen the ISO, need the extractor or header-trace helper, create another report by default, inspect pixel bytes, or emit text/image data.
+- For each raw SOI in the pointer-to-candidate gap, it interprets the recorded marker trace's `length_field_offset` and segment length to determine whether the candidate start lies inside the declared payload of APP0/APP13/APP2 or another segment. It groups candidates by exact SHA-256 and lists the pages in each group, plus the raw marker-trace patterns.
+- Preparation checks passed: Python bytecode compilation, CLI help, and a synthetic self-test that proves a candidate nested in a declared APP13 payload is detected using JPEG segment-length arithmetic. This validates the checker mechanics, not the user's ISO data.
+
+#### Next action
+
+1. Save `zohar-x1-uml-nested-jpeg-check.py` in Downloads.
+2. Run in PowerShell:
+   ```powershell
+   python "$env:USERPROFILE\\Downloads\\zohar-x1-uml-nested-jpeg-check.py"
+   ```
+3. Confirm whether all 115 candidates fall within APP13 payload boundaries, inspect the four candidate hash groups/pages, and compare the raw SOI offset with each candidate's relative position inside APP13. If the pattern is consistent, the next step will be a format-level decision about whether the runtime should extract a nested preview or whether these table entries refer to another object.
+4. Do not patch UML offsets or the runtime decoder yet. Page 0079's lone direct-SOI invalid header also remains unclassified.
+5. Preserve the independent `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL` pass and the nine confirmed RST0-terminated icon classifications. No further conversion or full extraction is needed.
+
+No ISO, game data, packs, images, extracted assets or local JSON files were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
