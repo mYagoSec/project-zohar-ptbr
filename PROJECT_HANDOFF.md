@@ -2728,3 +2728,36 @@ No ISO, game resources, converted packs, extracted assets, images or local JSON 
 - Keep the 115 distant references unresolved until a candidate association is demonstrated; candidate distance alone is not a pointer correction.
 
 No game files, ISO, resources, packs, images or local JSON reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — v2 JSON readout confirms repeating 48x48 candidates; nine restart streams isolated for ordered DRI verification
+
+#### User-provided readout of existing local JSON
+
+- The user read the already generated `zohar-x1-uml-pointer-map-v2.json` and `zohar-x1-uml-header-trace.json` locally. No ISO read, extraction, conversion, or file mutation occurred during that PowerShell report.
+- The pointer map contains **115 distant references** and **171 genuinely unreferenced structural candidates** (the prior console's 373 value was the broader candidate list outside direct-stream interiors, not the unreferenced-only count).
+- Nearest-candidate distance buckets are tightly grouped: the first and most frequent deltas include +431 (9 references), +432 (9), +434 (9), +435 (9), +436 (8), +437 (7), +438 (7), +439 (6), +440 (6), +441 (6), +444 (6), +433 (6), etc. All displayed samples lie roughly +431 to +485 bytes from the table offset.
+- All **40 displayed distant-pointer samples** are slot 0 and their nearest structural candidate is **48x48** with EOI. This is a strong repeating pattern, but it does not yet prove that the candidate is the image intended by that table entry or that all 115 references share the same slot/dimension; a slot/dimension aggregation is included in the next helper.
+- The nearby raw SOI sequences for many distant entries repeatedly show APP0 length 16, APP13 length around 1186–1212, and APP2 length 3160, then fail before SOS. These are not valid JPEG header candidates under the current parser. This repeated marker layout should remain metadata-only until an exact data format explanation is found.
+- The nine candidates without EOI are all 48x48 at offset `0x190`, one in each of pages `0007`, `0064`, `0065`, `9026`, `9052`, `9083`, `9096`, `9144`, and `9154`. Each marker frequency map contains one each of `RST0`, `RST1`, `RST2`, `RST3` and `RST4`. Because the map keeps only counts and not order or DRI, this does not alone prove runtime compatibility.
+- Page `0079.uml` slot 0 remains the one direct-SOI header exception: offset `0xE60`, marker trace `FFE0(16), FFED(1198), FFE2(3160)`, failing at page offset 8062 before SOS. This is the same APP-marker pattern observed among the invalid nearby SOIs; still unclassified.
+
+#### Targeted follow-up helper prepared locally
+
+- Prepared `/mnt/data/zohar-x1-uml-targeted-followup.py`; it is **local only**, not committed to GitHub.
+- It reads the existing pointer-map v2 JSON to report distant-reference counts by slot, nearest candidate dimensions and table origin coordinates. It then reads **only the nine known UML pages** from the ISO (not all 326) using the local extractor modules; it does not run `zconv` or `zmod`, create a raw extraction or pack, render/decode pixels, save image bytes, or print page text.
+- For each 48x48 stream at `0x190`, it reports DRI restart interval, SOF marker and component sampling, MCU dimensions/grid/count, the ordered restart sequence, the first non-stuffed marker after SOS, and whether actual restart count matches the expected MCU grid. This specifically tests whether runtime `StartOfScan()` will return `RST0` after decoding the expected MCU sequence.
+- The script passed Python compilation, CLI help, and a synthetic JPEG test with 48x48 4:2:2 sampling, DRI interval 3, 18 MCUs and ordered RST0–RST4; expected/actual restart count matched. This is tool validation only, not the user's ISO result.
+
+#### Next action
+
+1. Download `zohar-x1-uml-targeted-followup.py` and save it in Downloads beside `zohar-x1-uml-header-trace.py`; keep the existing `zohar-x1-uml-pointer-map-v2.json` there.
+2. Run in PowerShell:
+   ```powershell
+   python "$env:USERPROFILE\\Downloads\\zohar-x1-uml-targeted-followup.py"
+   ```
+3. Inspect whether all nine streams have first marker RST0, ordered RST0–RST4, and an MCU-grid-matching DRI restart count. Only if all conditions hold can these nine missing-EOI findings be classified as accepted by the current runtime path.
+4. Use the same report's slot/origin/dimension groupings to decide whether the 115 distant candidates share a repeatable table convention. Do not apply +432 or another global correction: observed offsets vary and candidate association is still unproven.
+5. Keep page 0079 and the 115 distant references unresolved until an explicit per-slot format rule is established. No application/runtime source changes, conversion, or re-extraction yet.
+
+No ISO, game resources, packs, images, extracted assets, or local report JSON were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
