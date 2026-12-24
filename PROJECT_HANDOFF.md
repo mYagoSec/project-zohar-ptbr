@@ -2577,3 +2577,32 @@ The selected visual-source byte-identity gate is **passed**. The UML/JPEG struct
 4. Preserve the independent success `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`. Do not downgrade or repeat it while investigating UML metadata. No mod pack may be built/installed until the UML format and visual runtime interpretation are understood.
 
 The visual source byte-identity audit is **passed**. The UML/JPEG audit has **unclassified findings**, not a confirmed list of 156 broken images. The next step is a metadata-only read of ISO UML pages, with no large temporary extraction.
+
+
+### 24/12/2026 — ISO UML offset diagnostic completed; candidate JPEG headers need structural tracing
+
+#### Direct-ISO metadata result from the user
+
+- The user ran `zohar-x1-uml-offset-diagnostic.py` against the known local Episode I ISO. It read **326 UML pages** and found **347 nonzero picture references**.
+- **201/347** table offsets point exactly at `FF D8`; **146/347** do not.
+- The nearest SOI displacements for the 146 non-exact entries are variable rather than a common base correction: the most frequent deltas include +1 (13 references), +4 (13), +5 (12), +2 (9), +6 (9), +3 (9), +8 (8), +11 (8), and -1 (8). Examples include page `0001.uml` at +1, `0002.uml` at +8, `0005.uml` at -13, `0012.uml` at +2, and `0030.uml` at +32.
+- The most common four-byte signatures at non-SOI offsets include `00000000` (46), `00FFD8FF` (13), `000000FF` (8), `D8FFE000` (8), and `0000FFD8` (7). The presence of a nearby SOI alone does not prove it is the referenced picture; each candidate must be parsed through its frame and scan headers before any offset rule is considered.
+- For the 201 exact-SOI entries, the new script reported 191 `invalid-segment-length` outcomes and 10 `EOI` outcomes; it reported no detected restart markers. This is not yet a classification of 191 broken JPEGs. The new diagnostic walks markers through the SOS header, while the port's `jpeg_size()` stops once it finds a SOF frame header, so the two checks are not equivalent. The precise marker and offset where the deeper parse fails must be recorded.
+- The result does **not** support a single global offset adjustment for all 146 references. It also does not yet establish whether those references are non-JPEG payloads, pointers into a wrapped/offset image stream, or incorrect assumptions in the current UML interpretation.
+- The previous suggestion that EOI-less images might terminate at RST0 remains unverified: this offset diagnostic found no restart markers because most exact-SOI streams failed its deeper header walk before reaching SOS. Do not mark any EOI-less image as valid on that assumption.
+
+#### Follow-up metadata-only helper prepared locally
+
+- Prepared `/mnt/data/zohar-x1-uml-header-trace.py`; it is a local diagnostic helper and has **not** been committed to GitHub.
+- It reads only `data/umn/*.uml` directly from the local ISO through the existing extractor modules. It does not run `zconv` or `zmod`, create converted packs or extracted assets, render/decode pixels, save images, or print page text.
+- For exact-SOI references, it records the JPEG marker sequence and segment lengths through SOS, SOF dimensions, and the first non-stuffed marker/restart markers in the scan. For non-exact offsets, it searches SOI candidates within ±64 bytes and only labels a nearby candidate structurally valid if its header reaches SOS; it records the candidate's relative displacement and dimensions.
+- It writes a small metadata JSON to Downloads by default: `zohar-x1-uml-header-trace.json`. The script passed Python syntax/CLI checks and synthetic header/SOS/RST0/EOI self-tests. These tests validate the diagnostic logic, not the user's ISO contents.
+
+#### Next action
+
+1. Run the new header-trace helper only; do not repeat v6, convert packs, or extract the 20,778 visual files again.
+2. Review the marker traces at the first failing segment and whether the 146 non-exact references have nearby candidates that parse all the way through SOS. This will distinguish real table-pointer/payload conventions from isolated SOI byte coincidences.
+3. Do not change `tya_uml.c`, JPEG decoder behavior, audit pass criteria, or image offsets until these traces establish a repeatable rule. Any later runtime correction must be scoped to the fork and receive focused tests.
+4. Preserve the independent result `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`; the selected visual-source identity gate remains passed. The UML pointer/decoder structural gate remains **unclassified**.
+
+No game resources, ISO, converted packs, images, extracted assets, or local diagnostic reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` path remains untouched.
