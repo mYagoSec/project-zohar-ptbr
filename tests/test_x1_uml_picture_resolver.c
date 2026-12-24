@@ -1,15 +1,23 @@
 #include "tya_uml_picture_resolver.h"
 
-#include <assert.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+#define CHECK(condition)                                                                                               \
+    do {                                                                                                               \
+        if (!(condition)) {                                                                                            \
+            fprintf(stderr, "CHECK failed at %s:%d: %s\\n", __FILE__, __LINE__, #condition);                           \
+            exit(EXIT_FAILURE);                                                                                        \
+        }                                                                                                              \
+    } while (0)
 
 static size_t make_jpeg(uint8_t *out, size_t capacity, uint16_t width, uint16_t height, int eoi) {
     static const uint8_t sof_tail[] = {0x01, 0x01, 0x11, 0x00};
     static const uint8_t sos[] = {0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00};
     size_t pos = 0;
-    assert(capacity >= 64);
+    CHECK(capacity >= 64);
     out[pos++] = 0xFF; out[pos++] = 0xD8;
     out[pos++] = 0xFF; out[pos++] = 0xC0;
     out[pos++] = 0x00; out[pos++] = 0x0B;
@@ -26,7 +34,7 @@ static size_t make_jpeg(uint8_t *out, size_t capacity, uint16_t width, uint16_t 
 static size_t append_segment(uint8_t *out, size_t capacity, size_t pos, uint8_t marker,
                              const uint8_t *payload, size_t payload_size) {
     size_t length = payload_size + 2;
-    assert(length <= 0xFFFF && pos + length + 2 <= capacity);
+    CHECK(length <= 0xFFFF && pos + length + 2 <= capacity);
     out[pos++] = 0xFF; out[pos++] = marker;
     out[pos++] = (uint8_t)(length >> 8); out[pos++] = (uint8_t)length;
     memcpy(out + pos, payload, payload_size);
@@ -39,26 +47,26 @@ static void test_direct_and_nearby(void) {
     X1UmlPictureSource source;
 
     memcpy(page + 100, jpeg, bytes);
-    assert(x1_uml_resolve_picture(page, sizeof(page), 100, &source));
-    assert(source.kind == X1_UML_PICTURE_SOURCE_DIRECT && source.offset == 100);
-    assert(source.width == 64 && source.height == 32);
+    CHECK(x1_uml_resolve_picture(page, sizeof(page), 100, &source));
+    CHECK(source.kind == X1_UML_PICTURE_SOURCE_DIRECT && source.offset == 100);
+    CHECK(source.width == 64 && source.height == 32);
 
     memset(page, 0, sizeof(page));
     memcpy(page + 213, jpeg, bytes);
-    assert(x1_uml_resolve_picture(page, sizeof(page), 205, &source));
-    assert(source.kind == X1_UML_PICTURE_SOURCE_NEARBY && source.offset == 213);
+    CHECK(x1_uml_resolve_picture(page, sizeof(page), 205, &source));
+    CHECK(source.kind == X1_UML_PICTURE_SOURCE_NEARBY && source.offset == 213);
 
     memset(page, 0, sizeof(page));
     memcpy(page + 187, jpeg, bytes);
-    assert(x1_uml_resolve_picture(page, sizeof(page), 200, &source));
-    assert(source.kind == X1_UML_PICTURE_SOURCE_NEARBY && source.offset == 187);
+    CHECK(x1_uml_resolve_picture(page, sizeof(page), 200, &source));
+    CHECK(source.kind == X1_UML_PICTURE_SOURCE_NEARBY && source.offset == 187);
 }
 
 static size_t make_rst0_jpeg(uint8_t *out, size_t capacity) {
     static const uint8_t sos[] = {0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00};
     size_t pos = 0;
     unsigned int i;
-    assert(capacity >= 128);
+    CHECK(capacity >= 128);
     out[pos++] = 0xFF; out[pos++] = 0xD8;
     out[pos++] = 0xFF; out[pos++] = 0xDD;
     out[pos++] = 0x00; out[pos++] = 0x04;
@@ -82,10 +90,10 @@ static void test_rst0_direct_stream(void) {
     size_t bytes = make_rst0_jpeg(jpeg, sizeof(jpeg));
     X1UmlPictureSource source;
     memcpy(page + 96, jpeg, bytes);
-    assert(x1_uml_resolve_picture(page, sizeof(page), 96, &source));
-    assert(source.kind == X1_UML_PICTURE_SOURCE_DIRECT);
-    assert(source.encoded_end == 96 + bytes);
-    assert(source.width == 48 && source.height == 48);
+    CHECK(x1_uml_resolve_picture(page, sizeof(page), 96, &source));
+    CHECK(source.kind == X1_UML_PICTURE_SOURCE_DIRECT);
+    CHECK(source.encoded_end == 96 + bytes);
+    CHECK(source.width == 48 && source.height == 48);
 }
 
 static void test_nested_app13(void) {
@@ -100,10 +108,10 @@ static void test_nested_app13(void) {
     pos = append_segment(page, sizeof(page), pos, 0xE0, app0, sizeof(app0));
     (void)append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
 
-    assert(x1_uml_resolve_picture(page, sizeof(page), 305, &source));
-    assert(source.kind == X1_UML_PICTURE_SOURCE_APP13);
-    assert(source.offset == 300 + 2 + 18 + 4 + 406);
-    assert(source.width == 48 && source.height == 48);
+    CHECK(x1_uml_resolve_picture(page, sizeof(page), 305, &source));
+    CHECK(source.kind == X1_UML_PICTURE_SOURCE_APP13);
+    CHECK(source.offset == 300 + 2 + 18 + 4 + 406);
+    CHECK(source.width == 48 && source.height == 48);
 }
 
 static void test_fail_closed(void) {
@@ -120,16 +128,16 @@ static void test_fail_closed(void) {
     page[pos++] = 0xFF; page[pos++] = 0xD8;
     pos = append_segment(page, sizeof(page), pos, 0xE0, app0, sizeof(app0));
     (void)append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
-    assert(!x1_uml_resolve_picture(page, sizeof(page), 300, &source));
+    CHECK(!x1_uml_resolve_picture(page, sizeof(page), 300, &source));
 
     memset(page, 0, sizeof(page));
     page[100] = 0xFF; page[101] = 0xD8;
     page[102] = 0xFF; page[103] = 0xED;
     page[104] = 0x7F; page[105] = 0xFF;
-    assert(!x1_uml_resolve_picture(page, 128, 100, &source));
+    CHECK(!x1_uml_resolve_picture(page, 128, 100, &source));
 
     memset(page, 0x42, sizeof(page));
-    assert(!x1_uml_resolve_picture(page, sizeof(page), 512, &source));
+    CHECK(!x1_uml_resolve_picture(page, sizeof(page), 512, &source));
 }
 
 int main(int argc, char **argv) {
