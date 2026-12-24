@@ -442,8 +442,8 @@ static int picture_load(TyaUmlImage *slot, const u8 *file, size_t file_size, siz
     if (!x1_uml_resolve_picture(file, file_size, data_offset, &source)) {
         *width_out = 0;
         *height_out = 0;
-        zlog_write(log_channel(), ZLOG_WARN, "a picture of %s at offset 0x%zX cannot be resolved", name_0,
-                   data_offset);
+        zlog_write(log_channel(), ZLOG_WARN, "a picture of %s at offset 0x%08X cannot be resolved", name_0,
+                   (unsigned int)data_offset);
         return -1;
     }
     data = file + source.offset;
