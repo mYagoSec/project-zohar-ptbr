@@ -114,6 +114,16 @@ static void test_nested_app13(void) {
     CHECK(source.width == 48 && source.height == 48);
 }
 
+static void test_rejects_unsupported_progressive_sof(void) {
+    uint8_t page[256] = {0}, jpeg[128];
+    size_t bytes = make_jpeg(jpeg, sizeof(jpeg), 64, 32, 1);
+    X1UmlPictureSource source;
+
+    jpeg[3] = 0xC2; /* Progressive SOF2 is not implemented by x1_xglJpegDecode(). */
+    memcpy(page + 96, jpeg, bytes);
+    CHECK(!x1_uml_resolve_picture(page, sizeof(page), 96, &source));
+}
+
 static void test_fail_closed(void) {
     uint8_t page[4096] = {0}, thumb[128], app0[14] = {0};
     uint8_t app13[406 + 2 * 784 + 40];
@@ -145,6 +155,7 @@ int main(int argc, char **argv) {
     (void)argv;
     test_direct_and_nearby();
     test_rst0_direct_stream();
+    test_rejects_unsupported_progressive_sof();
     test_nested_app13();
     test_fail_closed();
     puts("test_x1_uml_picture_resolver: PASS");
