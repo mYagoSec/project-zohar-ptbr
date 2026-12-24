@@ -3094,3 +3094,45 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 2. Quando existir esse perfil isolado, executar uma única rodada consolidada com exemplos diretos, offsets próximos positivos/negativos, os quatro grupos de hash das miniaturas APP13, os nove ícones terminados em RST0 e os slots 0–5 da página 0079.
 3. Não gerar nem instalar patch pack antes da validação manual de runtime. CI verde não substitui essa verificação.
 4. A análise upstream e CI não exigiram nova leitura/conversão da ISO. Nenhum dado de jogo, conteúdo extraído, imagem ou relatório local foi enviado. A pasta ativa %APPDATA%\\zohar\\data\\x1 permaneceu intocada.
+
+
+### 24/12/2026 — CI #125 aprovada; paridade fail-closed entre auditor UML Python e runtime C
+
+#### Correção complementar de paridade
+
+- Uma revisão após CI #124 encontrou uma diferença de comportamento: quando o offset exato do registro começa com um cabeçalho JPEG SOF0/SOS estruturalmente válido, mas o fluxo não termina em EOI nem no caso RST0 aceito pelo runtime, o C já rejeitava o registro imediatamente. O auditor Python, porém, poderia tentar resolver uma miniatura APP13 como fallback.
+- O auditor Python agora reconhece primeiro um cabeçalho SOF0 direto. Se esse cabeçalho ocupa o offset solicitado, mas não tem um terminal EOI/RST0 suportado, ele gera erro e não procura candidatos próximos/APP13.
+- Foram adicionados testes sintéticos equivalentes em C e Python: um SOF0/SOS direto incompleto seguido, dentro da janela de busca, por um wrapper APP13 que contém uma miniatura válida. Os dois lados precisam rejeitar o offset; o APP13 não pode mascarar o fluxo direto inválido.
+- Arquivos alterados no commit `608d52b1d36bba7208c48e4c1affc2844db37ca2`:
+  - `tools/translation/x1_uml_image_audit.py`
+  - `tools/translation/test_x1_uml_image_audit.py`
+  - `tests/test_x1_uml_picture_resolver.c`
+- O código C de runtime não precisou mudar nesta rodada; a alteração C foi o teste de regressão que fixa o contrato já implementado.
+
+#### CI #125
+
+- Workflow run: `51670824068`, commit `608d52b1d36bba7208c48e4c1affc2844db37ca2`, branch `work/ptbr-compat`.
+- Resultado final: **SUCCESS**. Configure, Build, testes sintéticos, geração do arquivo Windows e upload do artefato concluíram com sucesso; job de Release pública ficou skipped.
+- Suítes Python:
+  - 44 testes de mapeamento OV1/bridge;
+  - 20 testes do adaptador de importação font-aware;
+  - 3 testes de auditoria agregada;
+  - auditoria de identidade de recursos X1 passou;
+  - 11 testes de auditoria UML passaram, incluindo a regressão de cabeçalho direto inválido sem fallback APP13.
+- Os dois scripts de diagnóstico/auditoria PowerShell 5.1 passaram por seus checks.
+- CMake Configure e `cmake --build --preset release` passaram no Windows. O log não contém erro de build; o alvo do novo teste `test_x1_uml_picture_resolver.exe` foi compilado e linkado.
+- CTest selecionado: 13 testes, 0 falhas. `test_x1_uml_picture_resolver` passou explicitamente; `test_text_forms` e `test_zr_image_replace_default` foram Skipped por condições próprias do ambiente/teste, sem contar como falhas.
+- O pacote `zohar-windows-x86_64` foi carregado com sucesso no GitHub Actions:
+  - Artifact ID: `17803250982`
+  - Tamanho: `33,073,742` bytes
+  - SHA-256 do ZIP de artifact: `2c30f7617dabaa7e17d73e7dacd81d47f99e5d24dc037fb2a0c8d4b2eabf2626`
+  - Expira em `24/03/2027`.
+- O artifact é de CI; nenhuma GitHub Release pública foi criada.
+
+#### Situação após CI #125 e próximo gate
+
+1. O resolvedor UML agora é fail-closed nas prioridades: cabeçalho direto SOF0 reconhecido; JPEG standalone único próximo; miniatura 48x48 única dentro de APP13. Ambiguidades não são aceitas nem mascaradas por fallback.
+2. O auditor Python e o resolvedor C compartilham os mesmos casos de regressão para cabeçalho direto inválido, candidatos próximos ambíguos e múltiplas miniaturas/segmentos APP13.
+3. A CI confirma compilação e comportamento sintético. Ainda não confirma renderização visual dos 347 registros no jogo.
+4. O próximo teste em jogo continua condicionado a um perfil portátil isolado com packs convertidos. A instalação ativa `%APPDATA%\\zohar\\data\\x1` permanece protegida; não copiar, substituir ou criar symlink para `main.zpk`/`render.zpk` ativos.
+5. Não gerar/instalar o patch pack final antes da validação manual do perfil isolado e da rodada consolidada de páginas UML. Nenhum arquivo da ISO, pack, imagem ou recurso extraído foi enviado ao GitHub.
