@@ -2606,3 +2606,39 @@ The visual source byte-identity audit is **passed**. The UML/JPEG audit has **un
 4. Preserve the independent result `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`; the selected visual-source identity gate remains passed. The UML pointer/decoder structural gate remains **unclassified**.
 
 No game resources, ISO, converted packs, images, extracted assets, or local diagnostic reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` path remains untouched.
+
+
+### 24/12/2026 — UML header trace separated 31 nearby JPEGs from 115 unresolved pointers; pointer map prepared
+
+#### User-run header trace result
+
+- The user ran the local `zohar-x1-uml-header-trace.py` against the Episode I ISO. Its built-in self-test passed; it read **326 UML pages / 347 references** and saved only a small metadata JSON in Downloads.
+- Reference classification:
+  - **200** exact offsets reached a structurally valid JPEG header through SOS.
+  - **31** non-exact offsets had at least one nearby SOI (within ±64 bytes) whose header parsed through SOS.
+  - **115** non-exact offsets had no structurally valid SOI candidate within ±64 bytes.
+  - **1** exact-SOI offset (page `data/umn/0079.uml`, slot 0, offset `0xE60`) did not reach SOS; its trace was APP0 length 16, APP13 length 1198 and APP2 length 3160 before an invalid pre-SOS marker sequence.
+- The 31 structurally valid nearby candidates have varying displacements (including -13, -1, +1, +3, +4, +5, +6, +8 and +11). Examples show matching 48x48 icons and larger page images, but this is not a consistent fixed correction. A nearby valid JPEG is evidence for a candidate, not proof that it belongs to that table slot.
+- The 200 exact-SOI streams have 191 EOI markers and **9 with no non-stuffed marker before the UML page boundary**. No restart marker was reported in these nine. This corrects the earlier speculative possibility that the nine simply terminate at RST0: current metadata does not support that. The nine still need targeted boundary review because the game decoder decodes a known MCU grid then searches for a following marker; the script's page-bounded scan is not proof of runtime failure by itself.
+- The invalid page 0079 trace may be a marker format/segment handling discrepancy or a genuinely unusual resource. Do not count it as corrupt until a targeted parse determines the exact failing byte position and whether there is a frame/scan marker later in the page.
+- No uniform offset-base correction is supported. Do not change `tya_uml.c`, runtime JPEG parsing or audit pass criteria based on this result alone.
+
+#### Next low-footprint diagnostic prepared locally
+
+- Prepared `/mnt/data/zohar-x1-uml-pointer-map.py`; it is **local only**, not committed to GitHub.
+- It reuses the already downloaded `zohar-x1-uml-header-trace.py` in the same folder and the user's local extractor modules. Keep both scripts side by side in Downloads.
+- It maps all structurally valid SOI/SOS streams in each page and reports, for every table pointer, the nearest valid JPEG before/after (across the whole page, not only ±64), whether the offset falls inside another fully bounded JPEG, and an 8-byte metadata signature. It also records each no-marker stream's remaining bytes to the next SOI/page boundary and restart-marker count.
+- It does not run `zconv` or `zmod`, does not create packs or extraction trees, does not render/decode pixels, and does not save or print page text or image payloads. It writes only `zohar-x1-uml-pointer-map.json` to Downloads.
+- Checks passed locally in the preparation environment: Python bytecode compilation, CLI help, synthetic next-SOI boundary self-test, and synthetic UML page/table pointer self-test. These are tooling checks only, not an audit of the user's ISO.
+
+#### Next action
+
+1. Save `zohar-x1-uml-pointer-map.py` beside the existing `zohar-x1-uml-header-trace.py` in Downloads.
+2. Run from PowerShell:
+   ```powershell
+   python "$env:USERPROFILE\\Downloads\\zohar-x1-uml-pointer-map.py"
+   ```
+3. Inspect nearest valid JPEG distance buckets for the 115 unresolved pointers, any offsets found inside another JPEG stream, and the nine no-marker stream boundaries. Only then decide whether the unresolved table entries are non-JPEG data, a second layout convention, malformed resource references, or audit limitations.
+4. Do not repeat the v6 conversion or 20,778-file extraction. Preserve `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`; that independent selected visual-source identity gate remains passed.
+
+No ISO, game data, packs, images, extracted assets or diagnostic JSON was uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
