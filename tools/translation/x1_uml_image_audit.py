@@ -167,7 +167,7 @@ def _jpeg_target(data: bytes, start: int, limit: int, require_eoi: bool = False,
 
 
 def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> list[dict[str, Any]]:
-    if wrapper_start < 0 or wrapper_start + 2 > limit or data[wrapper_start:wrapper_start + 2] != b"\\xff\\xd8":
+    if wrapper_start < 0 or wrapper_start + 2 > limit or data[wrapper_start:wrapper_start + 2] != b"\xff\xd8":
         return []
     candidates: list[dict[str, Any]] = []
     pos = wrapper_start + 2
@@ -195,7 +195,7 @@ def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> li
         if marker == 0xED:
             payload_start = pos + 2
             for candidate in range(payload_start, segment_end - 1):
-                if data[candidate:candidate + 2] != b"\\xff\\xd8":
+                if data[candidate:candidate + 2] != b"\xff\xd8":
                     continue
                 target = _jpeg_target(data, candidate, segment_end, require_eoi=True, runtime_only=True)
                 if target is not None and target["width"] == 48 and target["height"] == 48:

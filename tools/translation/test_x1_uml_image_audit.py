@@ -163,7 +163,7 @@ class UmlImageAuditTests(unittest.TestCase):
     def test_ambiguous_nearby_candidates_do_not_fall_through_to_app13(self):
         thumbnail = jpeg_fixture(48, 48)
         wrapper = (
-            b"\\xff\\xd8"
+            b"\xff\xd8"
             + append_segment(0xE0, bytes(14))
             + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
         )
@@ -179,7 +179,7 @@ class UmlImageAuditTests(unittest.TestCase):
     def test_multiple_app13_segments_are_rejected_as_ambiguous(self):
         thumbnail = jpeg_fixture(48, 48)
         wrapper = (
-            b"\\xff\\xd8"
+            b"\xff\xd8"
             + append_segment(0xE0, bytes(14))
             + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
             + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
