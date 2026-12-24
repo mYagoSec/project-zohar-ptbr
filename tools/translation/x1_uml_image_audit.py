@@ -24,60 +24,244 @@ SOF_MARKERS = {
 STANDALONE_MARKERS = {0x01, 0xD8, 0xD9, *range(0xD0, 0xD8)}
 
 
-def jpeg_extent(data: bytes, offset: int = 0) -> tuple[int, int, int]:
-    """Return (end_offset, width, height) for a JPEG starting at offset."""
-    if offset < 0 or offset + 2 > len(data) or data[offset:offset + 2] != b"\xff\xd8":
-        raise ValueError("JPEG SOI marker missing at referenced offset")
+def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None) -> dict[str, int] | None:
+    """Parse one JPEG from SOI through SOS, respecting every segment length."""
+    if limit is None:
+        limit = len(data)
+    limit = min(limit, len(data))
+    if start < 0 or start + 4 > limit or data[start:start + 2] != b"\xff\xd8":
+        return None
 
-    pos = offset + 2
-    width = height = 0
-    while pos < len(data):
+    pos = start + 2
+    width = height = sampling = restart_interval = 0
+    marker_count = 0
+    while pos < limit and marker_count < 128:
         if data[pos] != 0xFF:
-            raise ValueError("invalid JPEG marker sequence before scan")
-        while pos < len(data) and data[pos] == 0xFF:
+            return None
+        while pos < limit and data[pos] == 0xFF:
             pos += 1
-        if pos >= len(data):
-            break
+        if pos >= limit:
+            return None
         marker = data[pos]
         pos += 1
+        marker_count += 1
 
         if marker == 0xD9:
-            if width <= 0 or height <= 0:
-                raise ValueError("JPEG ended before a valid size marker")
-            return pos, width, height
-        if marker in STANDALONE_MARKERS:
+            return None
+        if marker == 0xD8 or marker == 0x01 or 0xD0 <= marker <= 0xD7:
             continue
-        if pos + 2 > len(data):
-            break
-
+        if pos + 2 > limit:
+            return None
         segment_length = struct.unpack_from(">H", data, pos)[0]
-        if segment_length < 2 or pos + segment_length > len(data):
-            raise ValueError("JPEG segment length is outside the page")
-        segment_start = pos + 2
+        if segment_length < 2 or pos + segment_length > limit:
+            return None
         segment_end = pos + segment_length
 
         if marker in SOF_MARKERS:
-            if segment_length < 8:
-                raise ValueError("JPEG size segment is too short")
-            height = struct.unpack_from(">H", data, segment_start + 1)[0]
-            width = struct.unpack_from(">H", data, segment_start + 3)[0]
+            if segment_length < 10:
+                return None
+            height = struct.unpack_from(">H", data, pos + 3)[0]
+            width = struct.unpack_from(">H", data, pos + 5)[0]
+            sampling = data[pos + 9]
             if width <= 0 or height <= 0:
-                raise ValueError("JPEG dimensions are zero")
-        if marker == 0xDA:  # Start of Scan; entropy bytes follow.
-            if width <= 0 or height <= 0:
-                raise ValueError("JPEG scan starts before its size marker")
-            eoi = data.find(b"\xff\xd9", segment_end)
-            if eoi < 0:
-                raise ValueError("JPEG end marker is missing")
-            return eoi + 2, width, height
-        pos = segment_end
+                return None
+        elif marker == 0xDD:
+            if segment_length != 4:
+                return None
+            restart_interval = struct.unpack_from(">H", data, pos + 2)[0]
 
-    raise ValueError("incomplete JPEG header")
+        if marker == 0xDA:
+            if width <= 0 or height <= 0:
+                return None
+            return {
+                "width": width,
+                "height": height,
+                "sampling": sampling,
+                "restart_interval": restart_interval,
+                "scan_start": segment_end,
+            }
+        pos = segment_end
+    return None
+
+
+def _scan_jpeg_entropy(data: bytes, scan_start: int, limit: int) -> dict[str, Any]:
+    """Find the first terminal marker while recording unstuffed restart markers."""
+    restarts: list[int] = []
+    pos = scan_start
+    limit = min(limit, len(data))
+    while pos < limit:
+        if data[pos] != 0xFF:
+            pos += 1
+            continue
+        code_pos = pos + 1
+        while code_pos < limit and data[code_pos] == 0xFF:
+            code_pos += 1
+        if code_pos >= limit:
+            break
+        code = data[code_pos]
+        if code == 0x00:
+            pos = code_pos + 1
+            continue
+        if 0xD0 <= code <= 0xD7:
+            restarts.append(code)
+            pos = code_pos + 1
+            continue
+        if code == 0xD9:
+            return {"terminal": "EOI", "end": code_pos + 1, "restarts": restarts}
+        return {"terminal": f"FF{code:02X}", "end": None, "restarts": restarts}
+    return {"terminal": "no-marker-before-limit", "end": None, "restarts": restarts}
+
+
+def _rst0_runtime_compatible(header: dict[str, int], scan: dict[str, Any]) -> bool:
+    """Validate the exact RST0 stop convention used by the X1 runtime decoder."""
+    if scan["terminal"] != "no-marker-before-limit" or not scan["restarts"]:
+        return False
+    if scan["restarts"][0] != 0xD0:
+        return False
+    interval = header["restart_interval"]
+    sampling = header["sampling"]
+    if interval <= 0:
+        return False
+    if sampling == 0x11:
+        mcu_width, mcu_height = 8, 8
+    elif sampling == 0x21:
+        mcu_width, mcu_height = 16, 8
+    elif sampling == 0x22:
+        mcu_width, mcu_height = 16, 16
+    else:
+        return False
+    mcu_count = ((header["width"] + mcu_width - 1) // mcu_width) * (
+        (header["height"] + mcu_height - 1) // mcu_height
+    )
+    expected = (mcu_count - 1) // interval
+    if expected <= 0 or len(scan["restarts"]) != expected:
+        return False
+    return scan["restarts"] == [0xD0 + (i % 8) for i in range(expected)]
+
+
+def _jpeg_target(data: bytes, start: int, limit: int, require_eoi: bool = False) -> dict[str, Any] | None:
+    header = _parse_jpeg_header(data, start, limit)
+    if header is None:
+        return None
+    scan = _scan_jpeg_entropy(data, header["scan_start"], limit)
+    if scan["terminal"] == "EOI":
+        return {
+            "offset": start, "end": scan["end"], "width": header["width"], "height": header["height"],
+            "terminal": "EOI",
+        }
+    if not require_eoi and _rst0_runtime_compatible(header, scan):
+        end = header["scan_start"]
+        if scan["restarts"]:
+            # The end recorded for hashing includes the final verified restart marker.
+            last = data.find(bytes((0xFF, scan["restarts"][-1])), header["scan_start"], min(limit, len(data)))
+            if last >= 0:
+                end = last + 2
+        return {
+            "offset": start, "end": end, "width": header["width"], "height": header["height"],
+            "terminal": "RST0-runtime-compatible",
+        }
+    return None
+
+
+def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> list[dict[str, Any]]:
+    if wrapper_start < 0 or wrapper_start + 2 > limit or data[wrapper_start:wrapper_start + 2] != b"\\xff\\xd8":
+        return []
+    pos = wrapper_start + 2
+    marker_count = 0
+    while pos < limit and marker_count < 64:
+        if data[pos] != 0xFF:
+            return []
+        while pos < limit and data[pos] == 0xFF:
+            pos += 1
+        if pos >= limit:
+            return []
+        marker = data[pos]
+        pos += 1
+        marker_count += 1
+        if marker in (0xDA, 0xD9):
+            return []
+        if marker == 0xD8 or marker == 0x01 or 0xD0 <= marker <= 0xD7:
+            continue
+        if pos + 2 > limit:
+            return []
+        segment_length = struct.unpack_from(">H", data, pos)[0]
+        if segment_length < 2 or pos + segment_length > limit:
+            return []
+        segment_end = pos + segment_length
+        if marker == 0xED:
+            candidates: list[dict[str, Any]] = []
+            payload_start = pos + 2
+            for candidate in range(payload_start, segment_end - 1):
+                if data[candidate:candidate + 2] != b"\\xff\\xd8":
+                    continue
+                target = _jpeg_target(data, candidate, segment_end, require_eoi=True)
+                if target is not None and target["width"] == 48 and target["height"] == 48:
+                    candidates.append(target)
+            return candidates
+        pos = segment_end
+    return []
+
+
+def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
+    """Resolve one table entry using direct, nearby, then APP13 nested conventions."""
+    if table_offset < 0 or table_offset + 2 > len(data):
+        raise ValueError("picture offset is outside the page")
+
+    direct = _jpeg_target(data, table_offset, len(data))
+    if direct is not None:
+        direct["resolution"] = "direct"
+        return direct
+
+    first = max(0, table_offset - 16)
+    last = min(len(data) - 2, table_offset + 16)
+    nearby: list[dict[str, Any]] = []
+    for candidate in range(first, last + 1):
+        if candidate == table_offset or data[candidate:candidate + 2] != b"\\xff\\xd8":
+            continue
+        target = _jpeg_target(data, candidate, len(data), require_eoi=True)
+        if target is not None:
+            target["resolution"] = "nearby"
+            nearby.append(target)
+    if len(nearby) == 1:
+        return nearby[0]
+    if len(nearby) > 1:
+        raise ValueError("ambiguous nearby JPEG candidates")
+
+    wrapper_first = max(0, table_offset - 16)
+    wrapper_last = min(len(data) - 2, table_offset + 64)
+    nested: list[dict[str, Any]] = []
+    for wrapper_start in range(wrapper_first, wrapper_last + 1):
+        if data[wrapper_start:wrapper_start + 2] != b"\\xff\\xd8":
+            continue
+        for candidate in _wrapper_app13_candidates(data, wrapper_start, len(data)):
+            candidate["resolution"] = "APP13"
+            nested.append(candidate)
+    if len(nested) == 1:
+        return nested[0]
+    if len(nested) > 1:
+        raise ValueError("ambiguous APP13 thumbnail candidates")
+    raise ValueError("JPEG SOI marker missing at referenced offset or supported nearby/APP13 layout")
+
+
+def jpeg_extent(data: bytes, offset: int = 0) -> tuple[int, int, int]:
+    """Return (end_offset, width, height) for an EOI- or verified RST0-ended JPEG."""
+    target = _jpeg_target(data, offset, len(data))
+    if target is None:
+        raise ValueError("JPEG EOI or verified RST0 terminator is missing")
+    return target["end"], target["width"], target["height"]
 
 
 def _image_record(path: str, data: bytes, offset: int, slot: int | None = None,
-                  place: int | None = None) -> dict[str, Any]:
-    end, width, height = jpeg_extent(data, offset)
+                  place: int | None = None, target: dict[str, Any] | None = None,
+                  table_offset: int | None = None) -> dict[str, Any]:
+    if target is None:
+        end, width, height = jpeg_extent(data, offset)
+        terminal = "EOI"
+        resolution = "standalone"
+    else:
+        end, width, height = int(target["end"]), int(target["width"]), int(target["height"])
+        terminal = str(target["terminal"])
+        resolution = str(target["resolution"])
     image = data[offset:end]
     record: dict[str, Any] = {
         "file": path,
@@ -86,7 +270,11 @@ def _image_record(path: str, data: bytes, offset: int, slot: int | None = None,
         "width": width,
         "height": height,
         "sha256": hashlib.sha256(image).hexdigest(),
+        "terminal": terminal,
+        "resolution": resolution,
     }
+    if table_offset is not None:
+        record["table_offset"] = table_offset
     if slot is not None:
         record["slot"] = slot
     if place is not None:
@@ -138,7 +326,11 @@ def audit(root: Path) -> dict[str, Any]:
                 })
                 continue
             try:
-                record = _image_record(relative, data, offset, slot, place)
+                target = resolve_uml_picture(data, offset)
+                record = _image_record(
+                    relative, data, int(target["offset"]), slot, place,
+                    target=target, table_offset=offset,
+                )
             except ValueError as exc:
                 issues.append({
                     "file": relative,
