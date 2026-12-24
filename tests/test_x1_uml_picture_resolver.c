@@ -109,7 +109,9 @@ static void test_fail_closed(void) {
     assert(!x1_uml_resolve_picture(page, sizeof(page), 512, &source));
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
     test_direct_and_nearby();
     test_rst0_direct_stream();
     test_nested_app13();
