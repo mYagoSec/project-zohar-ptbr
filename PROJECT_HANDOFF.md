@@ -2341,3 +2341,31 @@ Next:
 5. If the audit is not clean, report only the final summary, error messages and discrepancy paths. Do not upload ISO files, packs, images, or extracted game resources.
 
 The visual audit is still a pending local validation gate. Passing byte identity and JPEG/UML structure checks will establish source preservation for the selected visual resources, not prove that every image is rendered correctly in-game. Full-motion movie containers remain a separate future audit.
+
+
+### 23/12/2026 — local visual audit blocked by PowerShell native stderr handling; runner hardened
+
+#### First local attempt (not a conversion verdict)
+
+- The user launched the CI #94 local audit wrapper. It correctly fell back to the immutable fork snapshot because Git was not installed/on PATH, downloaded source commit \`355ae06f3a872914cf00cb6e068cc48846addd76\`, verified the CI #94 artifact SHA-256 and all three executable hashes, and selected the Episode I ISO plus the known extractor folder.
+- The nested visual runner created a new isolated work root at \`C:\\Users\\Yago\\AppData\\Local\\Temp\\zohar-x1-visual-ci94-d8e9c397989b4a628e5846b0908b619c\` and reached the \`zconv.exe convert\` invocation.
+- Windows PowerShell 5.1 raised \`NativeCommandError\` while the runner merged native stderr into the PowerShell error pipeline under \`$ErrorActionPreference = "Stop"\`. The script stopped before saving the \`zconv\` log or reading \`$LASTEXITCODE\`. Consequently, the actual native exit code and converter diagnostic are **unknown**; this is not evidence of a bad ISO or a failed conversion.
+- No installed \`%APPDATA%\\zohar\\data\\x1\` packs were read or modified, no ZPK was installed or built, and the ISO was not changed. The temporary work root and partial output were left in place intentionally. Do not reuse that folder for another run.
+
+#### Runner correction and validation
+
+- Replaced direct PowerShell native-command invocation / \`2>&1\` capture with a \`System.Diagnostics.Process\` wrapper that quotes Windows arguments, reads stdout and stderr asynchronously and separately, preserves the true process exit code, and writes both streams to logs before handling failure.
+- Added a diagnostic formatter so a real \`zconv\`, \`zmod\`, or Python failure includes the last useful native output in the console while keeping the complete log locally.
+- Added \`-SelfTestNativeProcess\`. It launches child Windows PowerShell processes which write to both streams and exit with codes 0 and 7. The self-test verifies separate stdout/stderr capture and exact exit-code preservation.
+- The first CI attempt exposed only a mismatched static marker for the self-test parameter; that workflow assertion was corrected. The code path itself had already parsed.
+- GitHub Actions run **#99** (\`51493344179\`) for the corrected workflow commit \`a8889ab5369ca3989ee140a4e10c594fd2021732\` has passed all five Python checks and both PowerShell checks, including the new native-process self-test. Windows dependency installation passed; Configure/Build/CTest and archive generation are still pending at the time of this checkpoint.
+- No new public Release is intended. Do not ask the user to rerun the local audit until #99 completes successfully and the replacement launcher script points at this validated snapshot.
+
+#### Next action
+
+1. Finish monitoring CI #99 through Windows build, CTest and artifact steps.
+2. Provide a replacement PowerShell wrapper with UTF-8 BOM (the first wrapper displayed Portuguese diagnostic text with mojibake in Windows PowerShell 5.1). It must download immutable source commit \`a8889ab5369ca3989ee140a4e10c594fd2021732\`, verify the native-process self-test markers, and continue using the already verified CI #94 artifact without requiring Git installation.
+3. Rerun with a new work directory only. Preserve the old failed temporary folder until the new attempt provides a complete conversion log; afterward it can be removed if disk space is needed.
+4. If \`zconv\` returns a genuine nonzero exit code with the new runner, inspect its captured stderr/stdout and exact local log before changing converter logic or blaming the ISO. Keep all game data local.
+
+No game assets, ISO, packs, images, text, or extracted resources were sent to GitHub/CI. \`main\`, upstream, the installed packages, and the active game data remain untouched.
