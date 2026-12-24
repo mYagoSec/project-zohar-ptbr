@@ -2860,3 +2860,36 @@ The nine 48x48 streams at offset 0x190 remain independently classified as runtim
 5. Preserve the independent `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL` pass and the nine confirmed RST0-terminated icon classifications. No further conversion or full extraction is needed.
 
 No ISO, game data, packs, images, extracted assets or local JSON files were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — All 115 distant pointers confirmed to contain a nested JPEG inside APP13; classify remaining 32 exceptions
+
+#### User-run nested-candidate check
+
+- The user ran `zohar-x1-uml-nested-jpeg-check.py` against the existing page-layout v2 JSON. It found **115/115** distant records with a candidate 48x48 JPEG starting inside a declared APP13 (`FFED`) payload; **0 rows** lacked a containing segment.
+- In every row the nested JPEG begins exactly **406 bytes after the APP13 payload start**. The nearest raw wrapper SOI appears 1–36 bytes after the table pointer; the actual embedded JPEG start is about 431–485 bytes after the table pointer.
+- APP13 segment lengths are 1164, 1186, 1198 or 1212 bytes. At the nested JPEG start there are about 756–804 bytes left in the APP13 payload; the embedded JPEGs are 736, 757, 769 or 784 bytes, leaving a consistent 20–21-byte tail.
+- The exact candidate groups are: 106 pages share one 784-byte 48x48 SHA-256 group; 7 share one 757-byte group; 1 has a 769-byte group; 1 has a 736-byte group. Raw wrapper trace shapes repeat exactly as FFE0:16 / FFED:(1164/1186/1198/1212) / FFE2:3160.
+- This establishes a very strong repeated nested-JPEG structure in APP13 for the 115 distant records. It does **not yet prove semantic ownership** by the UML table slot; the table points near the wrapper start, while the candidate is an inner 48x48 JPEG in APP13. A runtime fallback should not be implemented until the other 31 and the direct page-0079 exception are classified and the actual game resource convention is documented.
+- No binary bytes, ISO, images or extracted assets were opened by this check; it used the existing metadata JSON only.
+
+#### New consolidated JSON-only classification helper
+
+- Prepared `/mnt/data/zohar-x1-uml-reference-classification.py`; local only, not committed to GitHub.
+- It reads only the already existing `zohar-x1-uml-pointer-map-v2.json`, `zohar-x1-uml-header-trace.json`, and `zohar-x1-uml-page-layout-audit-v2.json`. It does not open the ISO, re-extract pages, invoke zconv/zmod, write any report unless explicitly asked, or access image/pixel payloads.
+- It classifies the **31 nearby references** by valid candidate dimensions/deltas and checks whether any of their nearby invalid SOIs are APP13 wrappers containing a separate structural JPEG. It also tests whether page `0079.uml`'s exact-SOI invalid wrapper has a structurally valid candidate inside its APP13 payload.
+- It cross-checks the 115 known nested rows for APP marker name and payload offset, avoiding any fixed table-offset correction.
+- Preparation checks passed: Python bytecode compilation, CLI help and synthetic APP13-boundary self-test. This tests the JSON-only analyzer mechanics; it is not yet the user's ISO result.
+
+#### Next action
+
+1. Save `zohar-x1-uml-reference-classification.py` in Downloads with the three existing JSON reports. No header-trace helper or extractor modules are needed for this step.
+2. Run in PowerShell:
+   ```powershell
+   python "$env:USERPROFILE\\Downloads\\zohar-x1-uml-reference-classification.py"
+   ```
+3. Determine whether the 31 near references are simple offset shifts to valid JPEG headers or also have APP13 wrappers with nested images; determine whether page 0079 has a valid 48x48 or other nested candidate inside its APP13.
+4. If the 31 and page 0079 also show repeated structures, the complete 347-reference map can be reclassified without further ISO extraction: direct valid JPEGs, small near-offset direct JPEGs, and nested APP13 JPEGs. Only after that should a safe runtime resolver be designed and regression-tested on the fork.
+5. Do not modify runtime source or audit criteria yet; preserve the independently passed selected visual-source identity result and the nine proven RST0-terminated icon streams.
+
+No ISO, game resources, packs, images, extracted assets or local JSON reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
