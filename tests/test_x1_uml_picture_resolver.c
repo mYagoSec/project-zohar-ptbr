@@ -151,6 +151,26 @@ static void test_rejects_multiple_app13_segments(void) {
     CHECK(!x1_uml_resolve_picture(page, pos, 305, &source));
 }
 
+static void test_rejects_bad_direct_scan_without_app13_fallback(void) {
+    uint8_t page[2048] = {0}, direct[128], thumbnail[128], app0[14] = {0};
+    uint8_t app13[406 + 128 + 20];
+    size_t direct_size = make_jpeg(direct, sizeof(direct), 48, 48, 0);
+    size_t thumbnail_size = make_jpeg(thumbnail, sizeof(thumbnail), 48, 48, 1);
+    size_t pos = 164;
+    X1UmlPictureSource source;
+
+    /* The exact table offset has a valid baseline header/SOS but no supported terminal.
+     * A valid APP13 thumbnail exists at the edge of the wider wrapper-search window.
+     * The runtime must reject the malformed direct stream instead of falling through. */
+    memcpy(page + 100, direct, direct_size);
+    memset(app13, 0x66, sizeof(app13));
+    memcpy(app13 + 406, thumbnail, thumbnail_size);
+    page[pos++] = 0xFF; page[pos++] = 0xD8;
+    pos = append_segment(page, sizeof(page), pos, 0xE0, app0, sizeof(app0));
+    pos = append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
+    CHECK(!x1_uml_resolve_picture(page, pos, 100, &source));
+}
+
 static void test_rejects_unsupported_progressive_sof(void) {
     uint8_t page[256] = {0}, jpeg[128];
     size_t bytes = make_jpeg(jpeg, sizeof(jpeg), 64, 32, 1);
@@ -192,6 +212,7 @@ int main(int argc, char **argv) {
     (void)argv;
     test_direct_and_nearby();
     test_rst0_direct_stream();
+    test_rejects_bad_direct_scan_without_app13_fallback();
     test_rejects_unsupported_progressive_sof();
     test_rejects_ambiguous_nearby_before_app13_fallback();
     test_rejects_multiple_app13_segments();

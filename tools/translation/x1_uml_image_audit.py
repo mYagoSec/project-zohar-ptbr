@@ -210,10 +210,15 @@ def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
     if table_offset < 0 or table_offset + 2 > len(data):
         raise ValueError("picture offset is outside the page")
 
-    direct = _jpeg_target(data, table_offset, len(data), runtime_only=True)
-    if direct is not None:
-        direct["resolution"] = "direct"
-        return direct
+    direct_header = _parse_jpeg_header(data, table_offset, len(data), runtime_only=True)
+    if direct_header is not None:
+        direct = _jpeg_target(data, table_offset, len(data), runtime_only=True)
+        if direct is not None:
+            direct["resolution"] = "direct"
+            return direct
+        # A structurally valid direct SOF0 header owns the table offset. Do not hide
+        # a malformed/unsupported scan by accepting a different nearby thumbnail.
+        raise ValueError("direct JPEG header has no supported EOI/RST0 terminator")
 
     first = max(0, table_offset - 16)
     last = min(len(data) - 2, table_offset + 16)

@@ -191,6 +191,23 @@ class UmlImageAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ambiguous APP13 thumbnail candidates"):
             resolve_uml_picture(bytes(data), wrapper_start + 5)
 
+    def test_valid_direct_header_with_bad_scan_does_not_fall_back_to_app13(self):
+        direct = jpeg_fixture(48, 48)[:-2]  # Valid SOF0/SOS, but no EOI or supported RST0 end.
+        thumbnail = jpeg_fixture(48, 48)
+        wrapper = (
+            b"\xff\xd8"
+            + append_segment(0xE0, bytes(14))
+            + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
+        )
+        direct_offset = 100
+        wrapper_offset = 164
+        data = bytearray(wrapper_offset + len(wrapper))
+        data[direct_offset:direct_offset + len(direct)] = direct
+        data[wrapper_offset:wrapper_offset + len(wrapper)] = wrapper
+
+        with self.assertRaisesRegex(ValueError, "direct JPEG header has no supported EOI/RST0 terminator"):
+            resolve_uml_picture(bytes(data), direct_offset)
+
     def test_verified_rst0_sequence_is_not_reported_as_missing_eoi(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
