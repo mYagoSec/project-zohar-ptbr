@@ -111,6 +111,20 @@ function Save-ProcessLog {
         [Parameter(Mandatory = $true)]
         [string]$Path
     )
+
+    # The converter or an external cleanup process may remove the work tree
+    # while a native command is running. Recreate the complete parent path at
+    # the point of writing, rather than relying only on startup initialization.
+    $fullLogPath = [IO.Path]::GetFullPath($Path)
+    $parentDirectory = [IO.Path]::GetDirectoryName($fullLogPath)
+    if ([string]::IsNullOrWhiteSpace($parentDirectory)) {
+        throw "Não foi possível determinar a pasta-pai do log: $Path"
+    }
+    [void][IO.Directory]::CreateDirectory($parentDirectory)
+    if (-not [IO.Directory]::Exists($parentDirectory)) {
+        throw "Não foi possível criar a pasta-pai do log: $parentDirectory"
+    }
+
     $text = @(
         "EXIT_CODE: $($Result.ExitCode)"
         '--- STDOUT ---'
@@ -118,7 +132,7 @@ function Save-ProcessLog {
         '--- STDERR ---'
         [string]$Result.StandardError
     ) -join [Environment]::NewLine
-    [IO.File]::WriteAllText($Path, $text, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($fullLogPath, $text, [Text.UTF8Encoding]::new($false))
 }
 
 function Get-ProcessDiagnostic {
@@ -188,8 +202,33 @@ if ($SelfTestNativeProcess) {
         throw "O teste de expansão do array JSON não preservou os três padrões separados."
     }
 
+    $logSelfTestRoot = Join-Path ([IO.Path]::GetTempPath()) ("zohar-log-selftest-" + [guid]::NewGuid().ToString("N"))
+    $logSelfTestPath = Join-Path $logSelfTestRoot "nested\logs\probe.log"
+    try {
+        $logProbeResult = [pscustomobject]@{
+            ExitCode = 0
+            StandardOutput = "ZOHAR_LOG_STDOUT_OK"
+            StandardError = "ZOHAR_LOG_STDERR_OK"
+        }
+        Save-ProcessLog -Result $logProbeResult -Path $logSelfTestPath
+        if (-not (Test-Path -LiteralPath $logSelfTestPath -PathType Leaf)) {
+            throw "Save-ProcessLog did not create its missing nested parent directory."
+        }
+        $logProbeText = [IO.File]::ReadAllText($logSelfTestPath)
+        foreach ($logMarker in @("EXIT_CODE: 0", "ZOHAR_LOG_STDOUT_OK", "ZOHAR_LOG_STDERR_OK")) {
+            if ($logProbeText.IndexOf($logMarker, [StringComparison]::Ordinal) -lt 0) {
+                throw "Save-ProcessLog output is missing marker: $logMarker"
+            }
+        }
+    } finally {
+        if (Test-Path -LiteralPath $logSelfTestRoot) {
+            Remove-Item -LiteralPath $logSelfTestRoot -Recurse -Force -ErrorAction Stop
+        }
+    }
+
     Write-Host "NATIVE_PROCESS_SELF_TEST: PASS (stdout, stderr and exit codes captured separately)"
     Write-Host "VISUAL_PATTERN_MANIFEST_SELF_TEST: PASS (JSON array flattened into 3 distinct arguments)"
+    Write-Host "PROCESS_LOG_DIRECTORY_SELF_TEST: PASS (missing nested parent recreated before writing)"
     exit 0
 }
 
