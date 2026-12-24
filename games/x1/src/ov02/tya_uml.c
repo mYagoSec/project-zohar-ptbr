@@ -20,6 +20,7 @@
 #include "main/xgl_jpeg.h"
 #include "ov02/ov02.h"
 #include "ov02/tya_uml.h"
+#include "tya_uml_picture_resolver.h"
 #include "ov02/umn_event_text_symbol_check.h"
 #include "x1_files.h"
 #include "x1_frame.h"
@@ -420,49 +421,34 @@ static u8 *write_callback(u8 *out, FontExtCodeFunc function, unsigned int owner)
     return out + 8;
 }
 
-/* The size of a JPEG from its frame header, 0 when it has none. */
-static void jpeg_size(const u8 *data, int *width, int *height) {
-    const u8 *p = data + 2;
-    int guard;
-
-    *width = 0;
-    *height = 0;
-    if (data[0] != 0xFF || data[1] != 0xD8)
-        return;
-    for (guard = 0; guard < 64; guard++) {
-        int length;
-
-        if (p[0] != 0xFF)
-            return;
-        length = (p[2] << 8) | p[3];
-        if (p[1] >= 0xC0 && p[1] <= 0xC3) {
-            *height = (p[5] << 8) | p[6];
-            *width = (p[7] << 8) | p[8];
-            return;
-        }
-        if (p[1] == 0xD9 || p[1] == 0xDA)
-            return;
-        p += 2 + length;
-    }
-}
-
 /*
  * Decodes the picture at data into the runtime image of slot. The original decoded it into
  * 16-bit texels behind the text. The port decodes 32-bit pixels into a block of its own and
  * keeps of each channel the five bits the 16-bit texel had, with the alpha the texture
  * memory gave such a texel. Returns 0, or -1 when the picture was not taken.
  */
-static int picture_load(TyaUmlImage *slot, u8 *data, ZmemScope *scope, int *width_out, int *height_out,
-                        u8 **cached_pixels_out) {
+static int picture_load(TyaUmlImage *slot, const u8 *file, size_t file_size, size_t data_offset,
+                        ZmemScope *scope, int *width_out, int *height_out, u8 **cached_pixels_out) {
     JpegDecodeControl request;
     ZrImage *image;
     u8 *pixels;
+    const u8 *data;
+    X1UmlPictureSource source;
     int width;
     int height;
     int count;
     int i;
 
-    jpeg_size(data, &width, &height);
+    if (!x1_uml_resolve_picture(file, file_size, data_offset, &source)) {
+        *width_out = 0;
+        *height_out = 0;
+        zlog_write(log_channel(), ZLOG_WARN, "a picture of %s at offset 0x%zX cannot be resolved", name_0,
+                   data_offset);
+        return -1;
+    }
+    data = file + source.offset;
+    width = source.width;
+    height = source.height;
     *width_out = width;
     *height_out = height;
     if (width <= 0 || height <= 0 || width > TYA_UML_PICTURE_MAX || height > TYA_UML_PICTURE_MAX) {
@@ -476,7 +462,7 @@ static int picture_load(TyaUmlImage *slot, u8 *data, ZmemScope *scope, int *widt
     if (pixels == 0)
         return -1;
     memset(&request, 0, sizeof(request));
-    request.source = data;
+    request.source = (u8 *)data;
     request.destination = pixels;
     x1_xglJpegDecode(&request);
     width = request.imageLimits.width;
@@ -665,7 +651,7 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
 
             if (scope == 0)
                 scope = zmem_scope_open(ZMEM_SCREEN, "uml pictures");
-            if (picture_load(&x1_image[i], file + table[i].dataOffset, scope, &width, &height,
+            if (picture_load(&x1_image[i], file, (size_t)size, table[i].dataOffset, scope, &width, &height,
                              cache_ok ? &cache_slot->images[i].pixels : 0) != 0) {
                 cache_ok = 0;
                 continue;
@@ -715,16 +701,28 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
 }
 
 /* Decodes a UML page JPEG into a heap RGBA buffer without touching x1_image or the GPU. */
-static u8 *picture_decode_pixels(u8 *data, const char *log_path, ZmemScope *scope, int *width_out, int *height_out) {
+static u8 *picture_decode_pixels(const u8 *file, size_t file_size, size_t data_offset, const char *log_path,
+                                    ZmemScope *scope, int *width_out, int *height_out) {
     JpegDecodeControl request;
     u8 *pixels;
     u8 *copy;
+    const u8 *data;
+    X1UmlPictureSource source;
     int width;
     int height;
     int count;
     int i;
 
-    jpeg_size(data, &width, &height);
+    if (!x1_uml_resolve_picture(file, file_size, data_offset, &source)) {
+        *width_out = 0;
+        *height_out = 0;
+        zlog_write(log_channel(), ZLOG_WARN, "a picture of %s at offset 0x%zX cannot be resolved", log_path,
+                   data_offset);
+        return 0;
+    }
+    data = file + source.offset;
+    width = source.width;
+    height = source.height;
     *width_out = width;
     *height_out = height;
     if (width <= 0 || height <= 0 || width > TYA_UML_PICTURE_MAX || height > TYA_UML_PICTURE_MAX) {
@@ -738,7 +736,7 @@ static u8 *picture_decode_pixels(u8 *data, const char *log_path, ZmemScope *scop
     if (pixels == 0)
         return 0;
     memset(&request, 0, sizeof(request));
-    request.source = data;
+    request.source = (u8 *)data;
     request.destination = pixels;
     x1_xglJpegDecode(&request);
     width = request.imageLimits.width;
@@ -942,7 +940,7 @@ static void uml_cache_preload_bg(TyaUmlDispParam *parameter, int resource_id) {
 
             if (scope == 0)
                 scope = zmem_scope_open(ZMEM_SCREEN, "uml pictures");
-            pixels = picture_decode_pixels(tmp_file + table[i].dataOffset, path, scope, &width, &height);
+            pixels = picture_decode_pixels(tmp_file, (size_t)size, table[i].dataOffset, path, scope, &width, &height);
             if (pixels == 0) {
                 cache_ok = 0;
                 break;
