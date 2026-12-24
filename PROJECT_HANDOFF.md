@@ -2468,3 +2468,37 @@ The first and second local attempts both left the original ISO and active instal
 3. The next local attempt must use a new work root. Review only aggregate counts, discrepancy paths, sizes, hashes and error messages. Never upload the ISO, packs, images, raw assets, extracted game text or local audit reports.
 
 Neither the 929/929 earlier text/data/scene identity result nor any of the three incomplete visual attempts establishes visual-resource identity. A clean visual audit must still be completed, and byte identity/structural validation alone will not prove in-game rendering correctness.
+
+### 24/12/2026 — CI #103 passed; missing log-directory recovery validated; v4 local runner prepared
+
+#### Final CI #103 result
+
+- GitHub Actions run **#103** (`51521575119`) completed with **success** for code/workflow commit `f75b76ccec836b0a26673da4d7678ace43004141` on `work/ptbr-compat`.
+- All five Python audit/regression checks passed, including the X1 resource identity manifest and UML/JPEG audit.
+- Both Windows PowerShell 5.1 checks passed. The isolated visual runner self-test now also creates a nested log path whose parent directories are absent, calls `Save-ProcessLog`, verifies the saved exit-code/stdout/stderr markers, and cleans up the probe directory. The workflow requires the `PROCESS_LOG_DIRECTORY_SELF_TEST: PASS` marker, so the new scenario was executed rather than merely parsed.
+- Windows dependency setup and movie-library restore passed; CMake Configure and full Windows x86_64 Build passed.
+- CTest selected 12 tests: **10 passed, 2 skipped, 0 failed**. Skipped: `test_text_forms` and `test_zr_image_replace_default`. The synthetic disc-converter test passed.
+- Release archive generation and Actions artifact upload passed. The separate public Release job was **skipped**; no public release was created.
+- CI #103 artifact: `zohar-windows-x86_64`, ID `17741714850`, 33,070,877 bytes, SHA-256 `d17dcd20ffaaab8842bc1f2b45c730cf27019dbf10566a710da097a2445b1022`, expires 2027-03-24.
+
+#### Scope of the validated correction
+
+- The code changes after CI #101 are limited to `tools/translation/x1_visual_preservation_audit.ps1`, `.github/workflows/ci.yml`, and this handoff document. There are no application source or binary behavior changes in those commits.
+- Therefore the already inspected CI #94 Windows application package remains suitable for the local audit runner. The launcher continues to verify the #94 outer ZIP SHA-256 and all three executable hashes before using `zconv.exe` and `zmod.exe`; the newer #103 Actions artifact is recorded above but is not required as a second download.
+- The log recovery correction is now validated by an actual Windows PowerShell 5.1 execution in CI. The user's last local attempt is still classified as conversion outcome unknown because the earlier runner stopped before saving the log and checking the converter exit code.
+
+#### v4 launcher prepared
+
+- Local helper prepared as `run-zohar-x1-visual-audit-ci94-v4.ps1`; it is not a game package and is not committed to the repository.
+- It pins immutable source snapshot `28c9242b48f72d8e812f7cb59fc80e287b60b086`, which contains the exact code validated by CI #103 plus the latest handoff record. The only commit after validated source/workflow commit `f75b76ccec836b0a26673da4d7678ace43004141` changes `PROJECT_HANDOFF.md` only.
+- Before starting the local ISO audit, v4 verifies the required runner markers, verifies the handoff checkpoint and optional `.jpeg` correction, runs all three local self-tests (native process capture, independent visual manifest patterns, and missing log-directory recreation), then checks the existing CI #94 artifact and executable SHA-256 hashes.
+- v4 creates a unique work root with a `ci94-v4` prefix. It does not touch the ISO, does not use or modify `%APPDATA%\zohar\data\x1`, does not create/install a mod pack, and does not upload local game data.
+
+#### Next local action
+
+1. The code/CI validation gate is now complete. The user can download `run-zohar-x1-visual-audit-ci94-v4.ps1` and execute the exact PowerShell command provided with it from Windows PowerShell 5.1.
+2. Keep `zohar-windows-x86_64-ci94.zip` in `%USERPROFILE%\Downloads` with its existing name; do not download or rename another package for this step.
+3. The next attempt will use a fresh unique temporary folder. Preserve the three earlier incomplete attempt folders; do not rerun into them or delete them as part of this audit.
+4. Review only the console summary, log paths, aggregate resource counts, discrepancy paths, sizes and hashes. Never upload the ISO, packs, images, raw files, extracted game text or local audit reports.
+
+The selected visual-source byte-identity and UML/JPEG structural audit is still pending on the user's actual ISO. The CI result validates the runner and application build; it does not establish visual identity or correct in-game rendering.
