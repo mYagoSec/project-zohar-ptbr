@@ -260,7 +260,7 @@ jobs:
 
       - name: Test synthetic disc converters
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-        run: ctest --test-dir build/release --output-on-failure --no-tests=error -R "^(test_text_forms|test_zv_filter|test_x1_convert|test_game_convert|test_x1_gsmem|test_x1_texture_twin|test_x1_render_pack|test_x1_font_hd_shadow|test_x1_fixed_text_tables|test_zmod_tool|test_zr_image_replace_default|legal_scan_archive)$"
+        run: ctest --test-dir build/release --output-on-failure --no-tests=error -R "^(test_text_forms|test_zv_filter|test_x1_convert|test_game_convert|test_x1_gsmem|test_x1_texture_twin|test_x1_render_pack|test_x1_font_hd_shadow|test_x1_fixed_text_tables|test_x1_uml_picture_resolver|test_zmod_tool|test_zr_image_replace_default|legal_scan_archive)$"
 
       - name: Release archive
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
