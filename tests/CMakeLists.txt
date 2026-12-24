@@ -27,6 +27,8 @@ function(zohar_test name)
 endfunction()
 
 zohar_test(test_zlog test_zlog.cpp)
+zohar_test(test_x1_uml_picture_resolver test_x1_uml_picture_resolver.c)
+target_include_directories(test_x1_uml_picture_resolver PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/ov02)
 # Persistent DXIL bytecode cache store (Windows DXC proxy DLL backend).
 add_executable(test_zr_dxc_cache test_zr_dxc_cache.cpp)
 target_link_libraries(test_zr_dxc_cache PRIVATE zohar_dxc_cache_store zohar_warnings)
