@@ -2673,3 +2673,34 @@ No ISO, game data, packs, images, extracted assets or diagnostic JSON was upload
 4. No conversion, re-extraction, pack generation, install, or runtime source edit is authorized by this metadata result. Preserve the independent `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL` pass.
 
 No ISO, game assets, extracted resources, packs, images, or local report JSON was uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — Corrected UML pointer map v2 completed; 115 distant candidates and nine restart-terminated icons remain to classify
+
+#### User-run v2 output
+
+- The corrected local v2 script passed `POINTER_MAP_V2_SELF_TEST` and processed **326 UML pages / 347 table references**. It did not crash; its JSON was written locally to `%USERPROFILE%\\Downloads\\zohar-x1-uml-pointer-map-v2.json`.
+- Reference states:
+  - **200** `direct-jpeg-header-valid`: the table offset is an SOI and its JPEG header reaches SOS.
+  - **31** `nearby-unreferenced-jpeg-candidate`: the exact pointer is not SOI, but an unreferenced SOI within ±64 bytes parses through SOS.
+  - **115** `distant-unreferenced-jpeg-candidate`: no unreferenced structurally valid SOI within ±64; the nearest reported candidates are 257–512 bytes away (140 references) or 513–2048 bytes away (1 reference).
+  - **1** `direct-soi-header-invalid`: `data/umn/0079.uml`, slot 0, offset `0xE60`.
+- The 115 distant entries' first samples contain byte signatures ranging from zero padding and `FF D8` substrings to readable ASCII/text-like data; examples include `data/umn/0012.uml` slot 0 at `0x1400` and `data/umn/0030.uml` slot 0 at `0x1730`. A raw `FF D8` substring in an 8-byte signature is not enough to establish a JPEG header, and the nearest valid candidate several hundred bytes away is not automatically associated with that table entry.
+- The map reports **373 structural SOI candidates** outside the interior of direct-reference intervals, with 364 EOI terminations and 9 no-marker cases. Treat 373 as candidate parses, not 373 distinct real images: raw SOI byte pairs can also occur inside unrelated data and the current algorithm does not construct a globally proven non-overlapping asset map for every unreferenced candidate.
+- The nine no-marker candidates are all 48x48 icons at offset `0x190` in pages `0007`, `0064`, `0065`, `9026`, `9052`, `9083`, `9096`, `9144` and `9154`; each has **five restart markers**. This materially revives the possibility that a final RST0 is the marker at which the project's runtime decoder intentionally stops: `StartOfScan()` decodes the expected MCU grid and returns the next non-stuffed marker; the outer decoder explicitly stops at `RST0` or `EOI`. The map reports only per-marker counts, not their order/positions or the DRI restart interval, so this is plausible but not yet proven.
+- The one direct-SOI invalid header (page 0079 slot 0) still needs a bounded marker-trace check. It must not be treated as corrupt merely from the first parse failure.
+
+#### Important interpretation limits
+
+- The corrected v2 removed the previous false boundary caused by raw `FF D8` inside APP payloads, and its self-test specifically exercises that case. It does not yet prove that every unreferenced candidate is a distinct JPEG or that a candidate hundreds of bytes from a table offset belongs to that slot.
+- The 31 near candidates have varying signed offsets; there is no evidence for one global pointer correction. The 115 distant pointers are unresolved, not confirmed corrupt and not confirmed to be non-image data.
+- The game runtime still passes `file + dataOffset` directly into `jpeg_size()` and `x1_xglJpegDecode()`; any eventual change needs an evidence-based, per-format mapping and tests rather than a blanket nearest-SOI fallback.
+
+#### Next action
+
+1. Read only the user's existing v2 metadata JSON to emit (a) the signed nearest-candidate delta histogram and a compact sample of distant references with their candidate dimensions/terminal, and (b) each of the nine 48x48 streams' restart-marker-name counts. No ISO re-read, conversion, extraction or new binary output is needed for this first follow-up.
+2. If the restart-name counts are consistent with a final RST0, run one narrowly scoped metadata-only ISO trace for those nine icons to record DRI interval and the ordered RST sequence, verifying whether RST0 occurs exactly after the expected MCU grid. Only then classify their missing EOI as accepted by this runtime.
+3. Investigate page 0079's single invalid header and the 115 distant pointers separately; preserve raw offsets, slot, marker traces and dimensions, and do not infer ownership from nearest-distance alone.
+4. Preserve the independently passed `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`. No conversion or 20,778-file extraction rerun is needed.
+
+No ISO, game resources, converted packs, extracted assets, images or local JSON reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
