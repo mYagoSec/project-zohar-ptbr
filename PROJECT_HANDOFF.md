@@ -3018,3 +3018,31 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 - Windows CMake Configure completed successfully. The full Windows build is currently in progress; CTest, archive generation and artifact upload are pending. No final CI conclusion is available yet.
 - The older run #116 is definitively failed only at compiling the test harness because of NDEBUG-disabled assert(); run #118 was superseded/cancelled by the SOF0 refinement. Neither is a successful delivery.
 - No runtime package should be shared or installed until #122 finishes Build, selected CTest (especially test_x1_uml_picture_resolver), archive generation, and artifact upload successfully.
+
+
+### 24/12/2026 — CI #122 fully passed; isolated portable Windows test archive verified
+
+#### CI #122 final result
+
+- GitHub Actions run #122 (51648950970) completed with conclusion SUCCESS for source commit 6b4fffe21ba12b53ba89b483b103c73caa75f3d8 on work/ptbr-compat.
+- All Python checks passed, including the updated UML audit's direct/near/APP13 paths, RST0 handling, and SOF2 rejection.
+- Windows CMake Configure passed.
+- Full Windows build completed successfully (Ninja reached 2466/2466). The modified tya_uml.c, bounded picture resolver, and C regression target all compiled.
+- Selected CTest completed **13/13 passed, 0 failed** in 12.24 seconds. The log explicitly confirms test_x1_uml_picture_resolver passed. This test covers direct, positive/negative nearby, APP13 nested, DRI=6 RST0–RST4, malformed lengths, missing targets, ambiguous nested thumbnails and unsupported SOF2 rejection.
+- Release archive generation and artifact upload both passed. No public GitHub Release was published; this was a build-only CI artifact.
+
+#### Verified CI artifact and local isolated package
+
+- CI artifact: zohar-windows-x86_64, artifact ID 17794900266, 33,074,260 bytes, expires 2027-03-24, outer artifact SHA-256 02208337ecc8dabe2c67aeb928f9cd75469c15a026563251cdd590f11b162bdc.
+- The outer GitHub artifact ZIP contains one inner distribution ZIP. The inner archive was extracted and checked: zohar-0.4.2-windows-x86_64.zip, SHA-256 ef230c6d12b859b58dceedb45140c114489fbeb65ee068d8286b283f496da221.
+- Prepared a separate user test archive at /mnt/data/zohar-0.4.2-windows-x86_64-ci122-isolated-test.zip. It contains the original distribution with an empty portable.txt beside zohar.exe, forcing the program to keep settings and game data in its extracted folder instead of %APPDATA%\zohar. This is a local handoff copy, not a GitHub Release.
+- Isolated ZIP: 33,146,546 bytes; SHA-256 12f1cebbcd48bdf7939152f8f0e37b7ec5396910fd52aae6c842791795ee86ae. ZIP CRC test passed; 92 entries; one expected root folder; no nested ZIPs; portable.txt is zero bytes; no main.zpk/render.zpk/game data is included.
+- Executable SHA-256: zohar.exe d2a4b92bd7911a63eee738d16515c49279b5f79f66ba541ee532b4f13fc5a054; PE MZ signature verified. The accompanying zconv/zmod executables are also present and their hashes were recorded in the local verification.
+- The package is a clean application distribution only. It can be launched in an isolated portable folder, but actual U.M.N. image rendering still requires Episode I game packs in that portable folder. Do not point it at the active %APPDATA%\zohar\data\x1 and do not copy/mutate the active data as part of this handoff.
+
+#### Next action
+
+1. Provide the isolated ZIP to the user for a separate launcher/profile test. Instruct them to extract it to a new folder and run zohar.exe from there; the included portable marker keeps the test profile separate.
+2. For actual U.M.N. rendering verification, prepare a distinct test data\x1 profile on a drive with enough free space. Do not reuse or modify active AppData game packs. The test profile will need converted main.zpk and render.zpk; no game data is bundled in this archive.
+3. Once an isolated profile has game data, perform one consolidated manual pass over representative direct images, both positive/negative nearby offsets, each of the four APP13 icon hashes, all nine RST0-terminated icons, and page 0079's slots 0–5. Capture only runtime/log summaries, not user game assets.
+4. No ISO, extracted assets, images, text dumps, converted game packs or user data were uploaded. The active %APPDATA%\zohar\data\x1 remains untouched.
