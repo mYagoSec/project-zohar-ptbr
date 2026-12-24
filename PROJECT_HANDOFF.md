@@ -3136,3 +3136,59 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 3. A CI confirma compilação e comportamento sintético. Ainda não confirma renderização visual dos 347 registros no jogo.
 4. O próximo teste em jogo continua condicionado a um perfil portátil isolado com packs convertidos. A instalação ativa `%APPDATA%\\zohar\\data\\x1` permanece protegida; não copiar, substituir ou criar symlink para `main.zpk`/`render.zpk` ativos.
 5. Não gerar/instalar o patch pack final antes da validação manual do perfil isolado e da rodada consolidada de páginas UML. Nenhum arquivo da ISO, pack, imagem ou recurso extraído foi enviado ao GitHub.
+
+
+
+### 24/12/2026 — Revisão do decoder UML: contrato de JPEG do runtime e correção dos fixtures
+
+#### Auditoria técnica antes da mudança
+
+- A revisão foi feita nos arquivos:
+  - `games/x1/src/ov02/tya_uml_picture_resolver.h`
+  - `games/x1/src/ov02/tya_uml.c`
+  - `games/x1/src/main/xgl_jpeg.c`
+  - `tests/test_x1_uml_picture_resolver.c`
+  - `tools/translation/x1_uml_image_audit.py`
+  - `tools/translation/test_x1_uml_image_audit.py`
+- O consumidor real `StartOfFrame()` lê a quantidade de componentes do SOF0 e o primeiro fator de amostragem. O consumidor `StartOfScan()` avança exatamente 12 bytes no cabeçalho SOS e decodifica incondicionalmente os componentes Y, Cb e Cr.
+- Portanto, para o caminho de imagens U.M.N. usado pelo runtime do Episode I, aceitar apenas o marcador SOF0 não era suficiente: o resolvedor também precisava exigir o SOF0 de três componentes (comprimento 17) e o SOS de três componentes (comprimento 12). Sem esses limites, o resolvedor poderia classificar como utilizável um fluxo que o decoder legado interpretaria com deslocamento incorreto.
+- A restrição foi aplicada somente ao resolvedor U.M.N. em runtime e ao modo runtime do auditor. A leitura genérica de JPEG standalone no inventário não foi restringida.
+
+#### Commits desta etapa
+
+- `78612a70b5d1ad05f8714929bdad853769f5b4e4` — `fix: validate Episode I UML JPEG component and scan layout`
+  - O resolvedor C passou a exigir SOF0 de três componentes e SOS de três componentes com comprimento exato.
+  - O espelho Python recebeu as mesmas verificações.
+  - Os fixtures C/Python passaram de JPEG sintético de um componente para JPEG baseline de três componentes.
+  - Foram adicionados testes para rejeitar Nf=1, Ns=1 e SOS com comprimento não canônico.
+- A primeira execução de CI associada a esse commit foi a **#126**, run `51679273222`, e terminou em **failure**. A falha ocorreu em `test_ambiguous_nearby_candidates_do_not_fall_through_to_app13`: depois de aumentar corretamente os fixtures para três componentes, os dois blobs do teste passaram a se sobrepor; o primeiro JPEG deixou de ser um candidato válido. A falha apontou uma premissa incorreta do fixture, não uma falha de compilação ou do resolvedor.
+- `e6cd7ed696e7bdc4e989fc4303c45134b9f4f6f0` — `test: model overlapping UML ambiguity fixtures correctly`
+  - O cenário de ambiguidade foi reconstruído para que o JPEG externo e a miniatura interna sejam dois JPEGs completos e válidos, com início dentro da janela de ±16 bytes.
+  - Um wrapper APP13 separado também foi posicionado dentro da janela maior de descoberta, para garantir que um fallback não esconda a ambiguidade.
+  - A suíte Python da CI #127 passou: 12 testes da auditoria UML, além das suítes anteriores de mapeamento, adaptador de importação, auditoria de cenas/recursos e verificações PowerShell.
+
+#### Estado real da CI #127 no checkpoint deste registro
+
+- Workflow run: `51679467548`, execução **#127**, commit `e6cd7ed696e7bdc4e989fc4303c45134b9f4f6f0`, branch `work/ptbr-compat`.
+- Confirmados como sucesso: auditorias/testes Python, verificações PowerShell e etapa CMake `Configure`.
+- A etapa `Build` estava **in_progress** no último exame. O CTest selecionado, o upload do artifact e o resultado final da execução ainda não estavam disponíveis.
+- Não contar a CI #127 como aprovada até que o workflow reporte `completed/success` e o CTest confirme explicitamente `test_x1_uml_picture_resolver`.
+- A CI #126 permanece registrada como falha do fixture. Não apagar nem reclassificar esse resultado histórico.
+
+#### Estado do fork / upstream neste checkpoint
+
+- O repositório original `OpokXeno/project-zohar` não recebeu alterações.
+- A revisão de release/tag/commits confirmou que o fork já contém as atualizações relevantes da versão upstream **0.4.2**, tag `0.4.2`, commit `b9614546a4ea3404fe13d57d6652da23225e16a6`. Não foi encontrado commit upstream posterior pendente para portar.
+- A base da branch continua `edad942ec37448c0740d9e282a8aaea24f88583e`; a comparação com `main` permanece sem commits atrás. Nenhum merge, rebase, force-push ou alteração de base foi feito.
+
+#### Observação de revisão pendente
+
+- Uma nova leitura do fluxo de fallback identificou um caso ainda a endurecer: quando o offset exato começa por SOI e depois revela um marcador SOF incompatível ou uma estrutura SOF/SOS malformada, o parser C retorna o mesmo valor usado para “não há frame direto”. Isso pode permitir tentar nearby/APP13 depois de um frame direto inválido.
+- A próxima alteração deverá distinguir explicitamente três estados: JPEG baseline válido, wrapper SOI sem frame (incluindo o wrapper APP13 legítimo cujo próprio SOI coincide com o offset de tabela, como o caso da página 0079) e frame JPEG inválido/não suportado. O terceiro estado deve falhar fechado; o segundo deve continuar elegível para a descoberta APP13. O espelho Python e testes C/Python precisam reproduzir esse contrato.
+- A mudança acima ainda não foi implementada neste checkpoint. Não alterar a resolução da página 0079 sem manter um teste específico que prove que o wrapper APP13 cujo SOI está exatamente no offset solicitado continua funcionando.
+
+#### Próximo gate permanece visual e local
+
+- A CI sintética não substitui o teste de renderização dentro do jogo. Ainda falta validar manualmente as páginas U.M.N. no perfil portátil isolado, incluindo imagens diretas, offsets próximos positivos/negativos, os grupos de hashes APP13, os nove ícones terminados em RST0 e os slots 0–5 da página 0079.
+- Nenhum patch pack final deve ser gerado/instalado antes desse teste. Não copiar, substituir ou criar symlink para `main.zpk`/`render.zpk` da instalação ativa em `%APPDATA%\\zohar\\data\\x1`.
+- Nenhuma ISO, imagem, pack ou conteúdo extraído foi enviado ao GitHub. Nenhuma release pública foi criada; a integração RecompLauncher permanece exclusivamente local.
