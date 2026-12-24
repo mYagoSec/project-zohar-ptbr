@@ -25,17 +25,126 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-function Save-CommandOutput {
+function ConvertTo-NativeArgument {
+    param([AllowEmptyString()][string]$Argument)
+
+    $builder = New-Object System.Text.StringBuilder
+    $backslash = [string][char]92
+    $quote = [string][char]34
+    [void]$builder.Append($quote)
+    $backslashCount = 0
+
+    foreach ($character in $Argument.ToCharArray()) {
+        if ([int]$character -eq 92) {
+            $backslashCount++
+            continue
+        }
+
+        if ([int]$character -eq 34) {
+            [void]$builder.Append(($backslash * (2 * $backslashCount + 1)))
+            [void]$builder.Append($quote)
+            $backslashCount = 0
+            continue
+        }
+
+        if ($backslashCount -gt 0) {
+            [void]$builder.Append(($backslash * $backslashCount))
+            $backslashCount = 0
+        }
+        [void]$builder.Append($character)
+    }
+
+    if ($backslashCount -gt 0) {
+        [void]$builder.Append(($backslash * (2 * $backslashCount)))
+    }
+    [void]$builder.Append($quote)
+    return $builder.ToString()
+}
+
+function Invoke-NativeProcess {
     param(
         [Parameter(Mandatory = $true)]
-        [object[]]$Items,
+        [string]$FilePath,
+        [AllowEmptyCollection()]
+        [string[]]$ArgumentList = @()
+    )
+
+    $quotedArguments = @(
+        foreach ($argument in $ArgumentList) {
+            ConvertTo-NativeArgument -Argument ([string]$argument)
+        }
+    )
+
+    $startInfo = New-Object System.Diagnostics.ProcessStartInfo
+    $startInfo.FileName = $FilePath
+    $startInfo.Arguments = [string]::Join(' ', [string[]]$quotedArguments)
+    $startInfo.UseShellExecute = $false
+    $startInfo.CreateNoWindow = $true
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+
+    $process = New-Object System.Diagnostics.Process
+    try {
+        $process.StartInfo = $startInfo
+        if (-not $process.Start()) {
+            throw "Não foi possível iniciar o processo nativo: $FilePath"
+        }
+
+        # Read both streams asynchronously to avoid pipe-buffer deadlocks. Unlike
+        # PowerShell's native-command 2>&1 redirection, stderr remains plain text
+        # and cannot become a NativeCommandError under ErrorActionPreference Stop.
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+
+        return [pscustomobject]@{
+            ExitCode = $process.ExitCode
+            StandardOutput = $stdoutTask.GetAwaiter().GetResult()
+            StandardError = $stderrTask.GetAwaiter().GetResult()
+        }
+    } finally {
+        $process.Dispose()
+    }
+}
+
+function Save-ProcessLog {
+    param(
+        [Parameter(Mandatory = $true)]
+        [object]$Result,
         [Parameter(Mandatory = $true)]
         [string]$Path
     )
-    $text = [string]::Join([Environment]::NewLine, [string[]]@(
-        $Items | ForEach-Object { [string]$_ }
-    ))
+    $text = @(
+        "EXIT_CODE: $($Result.ExitCode)"
+        '--- STDOUT ---'
+        [string]$Result.StandardOutput
+        '--- STDERR ---'
+        [string]$Result.StandardError
+    ) -join [Environment]::NewLine
     [IO.File]::WriteAllText($Path, $text, [Text.UTF8Encoding]::new($false))
+}
+
+function Get-ProcessDiagnostic {
+    param([Parameter(Mandatory = $true)][object]$Result)
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace([string]$Result.StandardError)) {
+        $lines.Add('STDERR:')
+        foreach ($line in ([string]$Result.StandardError -split '\r?\n')) {
+            if (-not [string]::IsNullOrWhiteSpace($line)) { $lines.Add($line) }
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace([string]$Result.StandardOutput)) {
+        $lines.Add('STDOUT:')
+        foreach ($line in ([string]$Result.StandardOutput -split '\r?\n')) {
+            if (-not [string]::IsNullOrWhiteSpace($line)) { $lines.Add($line) }
+        }
+    }
+    if ($lines.Count -eq 0) {
+        return '(o processo não forneceu detalhes em stdout/stderr)'
+    }
+    $selected = @($lines | Select-Object -Last 40)
+    return [string]::Join([Environment]::NewLine, [string[]]$selected)
 }
 
 $resolvedIso = (Resolve-Path -LiteralPath $IsoPath -ErrorAction Stop).Path
@@ -57,9 +166,12 @@ $pythonCommand = Get-Command python -ErrorAction SilentlyContinue
 if ($null -eq $pythonCommand) {
     throw "Python 3.9 ou superior é necessário para as auditorias locais."
 }
-& $pythonCommand.Source -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)"
-if ($LASTEXITCODE -ne 0) {
-    throw "Python 3.9 ou superior é necessário para as auditorias locais."
+$pythonCheck = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+    "-c",
+    "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)"
+)
+if ($pythonCheck.ExitCode -ne 0) {
+    throw ("Python 3.9 ou superior é necessário para as auditorias locais. {0}" -f (Get-ProcessDiagnostic -Result $pythonCheck))
 }
 
 $fullWorkRoot = [IO.Path]::GetFullPath($WorkRoot)
@@ -86,11 +198,14 @@ $logsRoot = Join-Path $fullWorkRoot "logs"
 
 $conversionLog = Join-Path $logsRoot "zconv-convert.log"
 Write-Host "Convertendo a ISO para uma pasta nova e isolada..."
-$conversionOutput = @(& $resolvedZconv convert $resolvedIso $convertedRoot 2>&1)
-$conversionExit = $LASTEXITCODE
-Save-CommandOutput -Items $conversionOutput -Path $conversionLog
+$conversionResult = Invoke-NativeProcess -FilePath $resolvedZconv -ArgumentList @(
+    "convert", $resolvedIso, $convertedRoot
+)
+$conversionExit = $conversionResult.ExitCode
+Save-ProcessLog -Result $conversionResult -Path $conversionLog
 if ($conversionExit -ne 0) {
-    throw ("zconv convert falhou com código {0}. A ISO e os pacotes instalados não foram alterados. Consulte: {1}" -f $conversionExit, $conversionLog)
+    $conversionDetails = Get-ProcessDiagnostic -Result $conversionResult
+    throw ("zconv convert falhou com código {0}. A ISO e os pacotes instalados não foram alterados. Consulte: {1}{2}{3}" -f $conversionExit, $conversionLog, [Environment]::NewLine, $conversionDetails)
 }
 
 $mainPack = Join-Path $convertedRoot "main.zpk"
@@ -102,13 +217,15 @@ if (-not (Test-Path -LiteralPath $mainPack -PathType Leaf) -or
 
 $identityScript = Join-Path $PSScriptRoot "x1_resource_identity_audit.py"
 $umlScript = Join-Path $PSScriptRoot "x1_uml_image_audit.py"
-$manifestOutput = @(& $pythonCommand.Source $identityScript --list-visual-patterns 2>&1)
-$manifestExit = $LASTEXITCODE
-$manifestText = [string]::Join([Environment]::NewLine, [string[]]@(
-    $manifestOutput | ForEach-Object { [string]$_ }
-))
-if ($manifestExit -ne 0) {
-    throw "Não foi possível ler o manifesto visual do auditor Python."
+$manifestResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+    $identityScript, "--list-visual-patterns"
+)
+$manifestExit = $manifestResult.ExitCode
+$manifestLog = Join-Path $logsRoot "visual-manifest.log"
+Save-ProcessLog -Result $manifestResult -Path $manifestLog
+$manifestText = [string]$manifestResult.StandardOutput
+if ($manifestExit -ne 0 -or [string]::IsNullOrWhiteSpace($manifestText)) {
+    throw ("Não foi possível ler o manifesto visual do auditor Python. Consulte: {0}{1}{2}" -f $manifestLog, [Environment]::NewLine, (Get-ProcessDiagnostic -Result $manifestResult))
 }
 try {
     $patterns = @($manifestText | ConvertFrom-Json -ErrorAction Stop)
@@ -122,16 +239,19 @@ if ($patterns.Count -eq 0) {
 Write-Host ("Extraindo {0} grupos de recursos visuais do main.zpk isolado..." -f $patterns.Count)
 $extractArgs = @("extract", "--game", "x1", "--pack", $mainPack, "--raw", "--keep-going", "--quiet", $rawRoot) + $patterns
 $extractLog = Join-Path $logsRoot "zmod-extract.log"
-$extractOutput = @(& $resolvedZmod @extractArgs 2>&1)
-$extractExit = $LASTEXITCODE
-Save-CommandOutput -Items $extractOutput -Path $extractLog
+$extractResult = Invoke-NativeProcess -FilePath $resolvedZmod -ArgumentList $extractArgs
+$extractExit = $extractResult.ExitCode
+Save-ProcessLog -Result $extractResult -Path $extractLog
 
 Write-Host "Comparando os arquivos brutos da ISO com o main.zpk recém-convertido..."
 $auditLog = Join-Path $logsRoot "visual-identity-audit.log"
-$auditOutput = @(& $pythonCommand.Source $identityScript --iso $resolvedIso --extractor-root $resolvedExtractor --extract-root $rawRoot --visual 2>&1)
-$auditExit = $LASTEXITCODE
-$auditText = [string]::Join([Environment]::NewLine, [string[]]@($auditOutput | ForEach-Object { [string]$_ }))
-[IO.File]::WriteAllText($auditLog, $auditText, [Text.UTF8Encoding]::new($false))
+$auditProcessResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+    $identityScript, "--iso", $resolvedIso, "--extractor-root", $resolvedExtractor,
+    "--extract-root", $rawRoot, "--visual"
+)
+$auditExit = $auditProcessResult.ExitCode
+Save-ProcessLog -Result $auditProcessResult -Path $auditLog
+$auditText = [string]$auditProcessResult.StandardOutput
 $auditResult = @($auditText -split '\r?\n' | Where-Object { $_ -match "^AUDIT_RESULT:" } | Select-Object -Last 1)
 if ($auditResult.Count -eq 0) {
     $auditResult = @("AUDIT_RESULT: NOT_REPORTED")
@@ -140,10 +260,12 @@ if ($auditResult.Count -eq 0) {
 Write-Host "Verificando a estrutura das imagens JPEG incorporadas nas páginas UML e das imagens JPEG isoladas..."
 $umlLog = Join-Path $logsRoot "uml-image-audit.stderr.txt"
 $umlReportPath = Join-Path $logsRoot "uml-image-ledger.json"
-$umlOutput = @(& $pythonCommand.Source $umlScript --root $rawRoot 2>&1)
-$umlExit = $LASTEXITCODE
-$umlText = [string]::Join([Environment]::NewLine, [string[]]@($umlOutput | ForEach-Object { [string]$_ }))
-[IO.File]::WriteAllText($umlLog, $umlText, [Text.UTF8Encoding]::new($false))
+$umlProcessResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+    $umlScript, "--root", $rawRoot
+)
+$umlExit = $umlProcessResult.ExitCode
+Save-ProcessLog -Result $umlProcessResult -Path $umlLog
+$umlText = [string]$umlProcessResult.StandardOutput
 $umlReport = $null
 if ($umlExit -eq 0) {
     try {
@@ -174,6 +296,18 @@ Write-Host ("  Extração bruta temporária: {0}" -f $rawRoot)
 $identityPassed = ($auditExit -eq 0) -and ($auditResult[0] -eq "AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL")
 $umlPassed = ($umlExit -eq 0) -and ($null -ne $umlReport) -and (@($umlReport.issues).Count -eq 0)
 if ($extractExit -ne 0 -or -not $identityPassed -or -not $umlPassed) {
+    if ($extractExit -ne 0) {
+        Write-Host "Detalhes da extração zmod:"
+        Write-Host (Get-ProcessDiagnostic -Result $extractResult)
+    }
+    if ($auditExit -ne 0) {
+        Write-Host "Detalhes da auditoria de identidade:"
+        Write-Host (Get-ProcessDiagnostic -Result $auditProcessResult)
+    }
+    if ($umlExit -ne 0) {
+        Write-Host "Detalhes da auditoria UML/JPEG:"
+        Write-Host (Get-ProcessDiagnostic -Result $umlProcessResult)
+    }
     Write-Host "A auditoria não está limpa. Os relatórios e arquivos locais foram preservados; não gere nem instale um mod pack com base neste resultado."
     exit 1
 }
