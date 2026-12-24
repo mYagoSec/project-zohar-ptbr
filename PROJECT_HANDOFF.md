@@ -2369,3 +2369,37 @@ The visual audit is still a pending local validation gate. Passing byte identity
 4. If \`zconv\` returns a genuine nonzero exit code with the new runner, inspect its captured stderr/stdout and exact local log before changing converter logic or blaming the ISO. Keep all game data local.
 
 No game assets, ISO, packs, images, text, or extracted resources were sent to GitHub/CI. \`main\`, upstream, the installed packages, and the active game data remain untouched.
+
+
+### 24/12/2026 — CI #99 passed; PowerShell native-process fix validated; v2 local launcher ready
+
+#### Final CI #99 result
+
+- GitHub Actions run #99 (`51493344179`) completed with **success** for source/workflow commit `a8889ab5369ca3989ee140a4e10c594fd2021732` on `work/ptbr-compat`.
+- All five Python audit/regression checks passed.
+- Both Windows PowerShell 5.1 checks passed. The visual runner's new `-SelfTestNativeProcess` was executed, not merely parsed: child PowerShell processes wrote distinct markers to stdout and stderr while returning exit codes 0 and 7; both streams and exact exit codes were captured correctly.
+- Windows dependency setup, CMake Configure, full Build, selected CTest suite, release-archive generation and artifact upload all passed.
+- CTest selected 12 tests: **10 passed, 2 skipped, 0 failed**. Skipped: `test_text_forms`, `test_zr_image_replace_default`. `test_zmod_tool` passed.
+- Separate public Release job was **skipped**; no public Release was created.
+- CI #99 Actions artifact: `zohar-windows-x86_64`, ID `17730577938`, 33,071,006 bytes, SHA-256 `1876288af71d5ad4434554e1a52f890d29d87273f040e2d1e6db971ecbe4568e`, expiration 2027-03-24.
+
+#### What is now validated and what remains local
+
+- The fix for native stdout/stderr capture and exit-code handling is validated in Windows PowerShell 5.1. The original local run stopped at the shell's native-command error pipeline before revealing the converter's real exit code; the ISO has not been diagnosed as bad.
+- The v2 local launcher uses source snapshot commit `a8889ab5369ca3989ee140a4e10c594fd2021732` and the previously inspected CI #94 Windows package, verifies the package SHA-256 and each executable's hash, then runs the isolated visual audit with the corrected runner.
+- CI #94 executable artifacts remain the intended package input for this launcher: the later CI #99 changes are limited to PowerShell audit orchestration and CI checks; the Windows x64 application sources/package payload were not changed by this fix. The #94 package hashes remain pinned in the launcher.
+- The old temporary directory from the first attempt (`C:\Users\Yago\AppData\Local\Temp\zohar-x1-visual-ci94-d8e9c397989b4a628e5846b0908b619c`) is incomplete and must not be reused. Preserve it until the next run produces a complete conversion log; it can be removed later if disk space is needed.
+- The next v2 attempt creates a new unique work directory, downloads only source/documentation from the fork if local Git cannot be safely used, and keeps ISO, generated packs, raw extraction and audit logs local. It does not use or change `%APPDATA%\zohar\data\x1` and does not create/install a mod pack.
+- The user's already-downloaded artifact should remain named `zohar-windows-x86_64-ci94.zip` in `%USERPROFILE%\Downloads`; the v2 wrapper expects that exact default path. The wrapper itself should be saved as `run-zohar-x1-visual-audit-ci94-v2.ps1`.
+
+#### Next local action
+
+Run from Windows PowerShell 5.1 after saving the v2 wrapper and confirming the CI #94 artifact ZIP is still in Downloads:
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\Downloads\run-zohar-x1-visual-audit-ci94-v2.ps1"
+
+The wrapper extracts both ZIP layers automatically, verifies all pinned hashes, obtains the exact v2 source snapshot, and runs the audit in a fresh temporary work root with the runner's default 16 GB free-space guard. No administrator elevation is required. Do not manually extract or rename the artifact; do not rerun the old `fixed.ps1` wrapper.
+
+If the corrected `zconv` returns a genuine nonzero code, the console and `logs\zconv-convert.log` will now include stdout/stderr and its actual exit code. Send only the final console summary/error and log paths, not ISO files, packs, images, or extracted game resources.
+
+No game assets, ISO, packs, images, text or extracted resources were uploaded or committed. `main`, upstream, installed packages and active game data remain untouched.
