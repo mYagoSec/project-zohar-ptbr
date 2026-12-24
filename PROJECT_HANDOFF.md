@@ -2430,3 +2430,41 @@ No game assets, ISO, packs, images, text or extracted resources were uploaded or
 3. The next attempt must use another new work directory. On success, review only aggregate resource counts, differences, path names, sizes and hashes. No ISO, packs, images, raw assets or extracted game text may be uploaded.
 
 The first and second local attempts both left the original ISO and active installed packs untouched. Neither attempt produced a visual identity result. The local `929/929` result remains restricted to the earlier text/data/scene manifest and does not validate visual resources.
+
+### 24/12/2026 — third local visual audit attempt stopped while saving the conversion log; recovery guard added
+
+#### CI #101 final result (supersedes its earlier pending note)
+
+- GitHub Actions run #101 (`51510102885`) for commit `94bb4655f28b6eab94e36c13220b330e20cc5908`: **success**.
+- All five Python audit/regression checks and both PowerShell 5.1 checks passed, including native stdout/stderr/exit-code capture and expansion of the 15 visual manifest patterns.
+- Windows dependency setup, CMake Configure, full Build, and the selected CTest suite passed. CTest: **10 passed, 2 skipped, 0 failed**; skipped `test_text_forms` and `test_zr_image_replace_default`.
+- Archive generation and artifact upload passed. Artifact `zohar-windows-x86_64`, ID `17736753278`, 33,071,094 bytes, SHA-256 `7d644f7d7daefaed7f6e9b19adfc3c2b264844fbf2c2b77b7a591b28ae7df7d3`. Public Release job was skipped.
+
+#### Third user-side attempt: exact result
+
+- The user ran `run-zohar-x1-visual-audit-ci94-v3.ps1`. It downloaded immutable source commit `94bb4655f28b6eab94e36c13220b330e20cc5908`, verified the #94 package and executable hashes, and passed both local self-tests: native process capture and 15-pattern JSON expansion.
+- The runner created a new work root: `C:\Users\Yago\AppData\Local\Temp\zohar-x1-visual-ci94-a93b8b962a2b439d98ee42ceb558af74`, then invoked `zconv convert`.
+- `Save-ProcessLog` failed with `DirectoryNotFoundException` while attempting to write `logs\zconv-convert.log`, because the log parent directory was no longer present at write time. The runner aborted before recording/handling the converter exit code or checking the expected output packs. Therefore the actual conversion result is **unknown**: this is neither a confirmed conversion failure nor a successful conversion/audit, and it is not evidence that the ISO is invalid.
+- The exact reason the previously initialized `logs` directory was absent at write time remains undetermined. Preserve this temporary work root for diagnostics; do not reuse it.
+- The user's ISO and installed `%APPDATA%\zohar\data\x1\main.zpk` / `render.zpk` were not modified. No mod pack was created or installed. No game assets, ISO, packs, images, extracted resources or reports were uploaded.
+
+#### Recovery implemented in the fork
+
+- Commit `28047497e42036b488a6ef5fce5cb199b05e12fd`: `Save-ProcessLog` now normalizes the complete log path, recreates its parent directory immediately before writing, verifies the directory exists, and only then calls `WriteAllText`.
+- The runner's `-SelfTestNativeProcess` now creates a synthetic nested log path whose parent directories do not exist, calls `Save-ProcessLog`, verifies the file and all stdout/stderr/exit-code markers, and removes the synthetic test directory afterward.
+- Commit `f75b76ccec836b0a26673da4d7678ace43004141` updates CI to require the new `PROCESS_LOG_DIRECTORY_SELF_TEST: PASS` marker in Windows PowerShell 5.1.
+- CI #102 (`51521560774`) was cancelled by the subsequent push; do not count it as validation.
+- CI #103 (`51521575119`) is validating commit `f75b76ccec836b0a26673da4d7678ace43004141`. At this handoff update, all five Python checks, both PowerShell checks (including the new missing-directory test), Windows dependency setup and movie-library restore have passed; CMake Configure is still in progress. Do not request another local run until #103 completes Configure, Build, CTest and artifact generation successfully.
+
+#### Branch and data safety
+
+- `main...work/ptbr-compat` remains **292 commits ahead, 0 behind**, merge base `edad942ec37448c0740d9e282a8aaea24f88583e`. No merge, rebase, force-push, main-branch write, upstream write or public Release was performed.
+- All previous failed/incomplete visual audit folders remain separate from the installed game. Keep all ISO conversion, ZPK files, raw extraction and detailed reports local. Do not point any tool at `%APPDATA%\zohar\data\x1`.
+
+#### Next action
+
+1. Finish CI #103 and verify its full Windows build, CTest and artifact steps. Do not treat the passing PowerShell step alone as full CI completion.
+2. After #103 succeeds, update the local launcher to a v4 wrapper pinned to the final validated source snapshot. Continue using the already verified CI #94 Windows package (the intervening changes affect only local audit orchestration and CI checks); verify all executable hashes and the new log-directory self-test before starting the ISO audit.
+3. The next local attempt must use a new work root. Review only aggregate counts, discrepancy paths, sizes, hashes and error messages. Never upload the ISO, packs, images, raw assets, extracted game text or local audit reports.
+
+Neither the 929/929 earlier text/data/scene identity result nor any of the three incomplete visual attempts establishes visual-resource identity. A clean visual audit must still be completed, and byte identity/structural validation alone will not prove in-game rendering correctness.
