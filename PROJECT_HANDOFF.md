@@ -2552,3 +2552,28 @@ The selected visual-source byte-identity and UML/JPEG structural audit remains p
 4. If the issue set is a parser false positive, fix and regression-test the metadata audit without rebuilding/re-extracting the game. If the findings are real, document exactly which paths/slots are affected and investigate only those resources in a targeted, local, disk-conscious step. Preserve the passing byte-identity result as an independent success.
 
 The selected visual-source byte-identity gate is **passed**. The UML/JPEG structural gate is **not yet passed or classified**. Full-motion movie containers remain outside this audit scope.
+
+### 24/12/2026 — UML/JPEG report triage: runtime marker semantics reviewed; direct-ISO offset diagnostic prepared
+
+#### Findings from the user's metadata report
+
+- The user confirmed the large v6 directories were removed: both `converted` and `visual-raw` are absent. The retained metadata ledger reports 326/326 valid UML page headers, 347 nonzero picture-table references, 191 references parsed as JPEGs, and 156 findings: 146 `JPEG SOI marker missing at referenced offset`, 9 `JPEG end marker is missing`, and 1 `invalid JPEG marker sequence before scan`. Thirteen standalone JPEGs were found and none generated standalone-image errors.
+- The current UML implementation defines the table at byte offset 32 with eight 8-byte entries (`u32 dataOffset`, `u16 originX`, `u16 originY`) in a 96-byte header. The game port passes `file + table[i].dataOffset` directly to `jpeg_size()` and `x1_xglJpegDecode()`. `jpeg_size()` requires the JPEG SOI marker (`FF D8`) at precisely that location. Therefore the 146 missing-SOI findings are not yet cleared as parser false positives: the exact pointer interpretation used by the current port itself would reject those entries unless a systematic alternative offset/layout is established.
+- The runtime JPEG decoder's `StartOfScan()` scans entropy data and returns the next non-stuffed marker after decoding the expected MCU grid. The outer decoder stops when that returned marker is either `EOI` or `RST0`. The metadata audit currently requires `FF D9`, so its 9 `JPEG end marker is missing` findings may be false positives for game-accepted `RST0` termination; they must be checked against their final marker after scan, not blanket-accepted.
+- This repository's upstream `OpokXeno/project-zohar` currently contains the same UML table and JPEG decoder implementation; no upstream changes were made. The investigation is limited to read-only source inspection.
+
+#### New low-footprint local diagnostic
+
+- Prepared `/mnt/data/zohar-x1-uml-offset-diagnostic.py` as a user-run helper with defaults for the already-known Episode I ISO and `C:\Users\Yago\Xenosaga1PythonExtractor` path.
+- The script reads only `data/umn/*.uml` entries directly from the local ISO via the existing extractor modules, using the same TOC filler recognition and ARX unpacking rules as `x1_resource_identity_audit.py`. It does not run `zconv`, `zmod`, create a raw extraction, save any resource bytes, render/decode pixels, or print page text.
+- Its metadata-only report counts SOI signatures exactly at offsets, tests candidate fixed displacements around each pointer, reports nearest SOI deltas and 4-byte signature classes for the 146 suspicious cases, and records JPEG scan terminator/restart-marker information for entries that do start with SOI. The small JSON report is written to Downloads by default.
+- The script passed Python syntax checks, synthetic EOI/RST0 marker checks, and an end-to-end mock ISO/extractor test where a JPEG was placed at a known +16 byte displacement. This proves the diagnostic's basic plumbing, not the format of the user's ISO.
+
+#### Next action
+
+1. Do not run another v6/v5 conversion or visual extraction. Run the new offset diagnostic only; it reads the 326 UML source files directly from the ISO in memory and writes only a small metadata JSON to Downloads.
+2. Inspect aggregate SOI candidate-delta counts. A strong common displacement would point to a table/pointer-base assumption that needs careful validation against runtime code; scattered/no offsets would mean those table entries may not be JPEG streams or have another per-entry representation.
+3. For the 9 images without EOI, inspect `terminal_marker`, `last_restart_marker`, `restart_markers`, and `bytes_after_last_restart_to_limit`; only count a finding as acceptable for the port when the actual post-scan marker is consistent with the decoder's EOI/RST0 termination behavior.
+4. Preserve the independent success `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`. Do not downgrade or repeat it while investigating UML metadata. No mod pack may be built/installed until the UML format and visual runtime interpretation are understood.
+
+The visual source byte-identity audit is **passed**. The UML/JPEG audit has **unclassified findings**, not a confirmed list of 156 broken images. The next step is a metadata-only read of ISO UML pages, with no large temporary extraction.
