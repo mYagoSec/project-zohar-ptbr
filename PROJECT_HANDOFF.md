@@ -2798,3 +2798,33 @@ No ISO, game resources, packs, images, extracted assets, or local report JSON we
 5. Preserve the already passed selected visual-source identity result AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL. No repeat conversion or 20,778-file extraction is needed.
 
 No ISO, game data, packs, images, extracted assets, or local JSON reports were uploaded. The active installed %APPDATA%\\zohar\\data\\x1 remains untouched.
+
+
+### 24/12/2026 — Page-layout audit v1 stopped on a Python NameError; corrected v2 prepared and self-tested
+
+#### User-side v1 failure
+
+- The user ran `zohar-x1-uml-page-layout-audit.py`. Its synthetic `PAGE_LAYOUT_SELF_TEST: PASS` completed, but actual processing stopped at the record-list comprehension with `NameError: name 'path' is not defined`.
+- The failure occurred after the helper loaded the selected 115 UML pages from the ISO into memory, but before it analyzed records or wrote the report. No converted packs, extracted trees, images, or local binary resources were created. The script did not alter the ISO or installed application data.
+- The issue was in my script: the loop referenced `path` instead of deriving each page path from `ref["file"]`. The v1 result is incomplete and must not be used.
+
+#### Corrected v2 prepared locally
+
+- Prepared `/mnt/data/zohar-x1-uml-page-layout-audit-v2.py`; it is local only and has not been committed to GitHub.
+- The record loop now derives `page_path = str(ref["file"])`, verifies that the selected page was loaded, and passes the exact `pages[page_path]` bytes and reference to `analyze_page()`.
+- The synthetic self-test now also calls `analyze_page()` with a miniature UML header/table and a synthetic 48x48 JPEG, validating the table slot metadata, candidate location, dimensions, and actual page-path mapping. This specifically exercises the data handoff that failed in v1.
+- The corrected script uses the existing helper's `read_source_entry()` for the selected ISO entries, preserving the same local ARX decode/filler handling path as the prior metadata diagnostics.
+- The default output is now `zohar-x1-uml-page-layout-audit-v2.json`, and the embedded report schema/output label is version 2.
+- Verified locally: Python bytecode compilation, CLI help, dynamic loading of the existing header-trace helper, full synthetic `analyze_page()` self-test, and CLI self-test all passed. These are script mechanics tests, not results about the user's ISO.
+
+#### Next action
+
+1. Download `zohar-x1-uml-page-layout-audit-v2.py` and save it in Downloads beside `zohar-x1-uml-header-trace.py` and the existing `zohar-x1-uml-pointer-map-v2.json`.
+2. Run in PowerShell:
+   ```powershell
+   python "$env:USERPROFILE\\Downloads\\zohar-x1-uml-page-layout-audit-v2.py"
+   ```
+3. The v2 run will read only the 115 selected UML pages and write only the small metadata report `zohar-x1-uml-page-layout-audit-v2.json`. It does not rerun the full 326-page sweep, run zconv/zmod, extract image bytes, or build/install a pack.
+4. Review the text-terminator/candidate relationships, distinct candidate hashes, and SOI/header candidates in pointer-to-candidate gaps. Do not apply a global offset correction or change runtime source until the relationship is demonstrated.
+
+The nine 48x48 streams at offset 0x190 remain independently classified as runtime-compatible: DRI=6, 6x6 MCU grid, exactly ordered RST0–RST4, with RST0 as the first post-scan marker. Preserve the selected visual-source identity pass. No ISO, game data, packs, images, extracted assets or local reports were uploaded; the active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
