@@ -2955,3 +2955,29 @@ No ISO, game data, resources, packs, images or local JSON files were uploaded. T
 4. No ISO conversion, 20,778-file extraction, patch pack generation or installation was performed as part of this implementation step. Preserve the independent selected visual-source byte-identity result.
 
 No ISO, game assets, extracted resources, images, packs or local diagnostics were uploaded. The active installed %APPDATA%\zohar\data\x1 remains untouched.
+
+
+### 24/12/2026 — CI #116 compiled the runtime resolver; C regression harness fixed for Release/NDEBUG
+
+#### CI #116 diagnosis
+
+- Windows CMake Configure passed.
+- The build compiled games/x1/src/ov02/tya_uml.c successfully at Ninja step 905/2466. This confirms the new resolver header and both runtime integration call sites compile under the project's Windows Clang toolchain.
+- The full build then stopped when compiling tests/test_x1_uml_picture_resolver.c: Release defines NDEBUG, which removes standard assert() expressions. The variables used only inside asserts then became unused and failed the project's -Werror policy. The error was confined to the new test harness, not the game source.
+- The run #116 selected CTest and archive steps were skipped as a consequence; do not count CI #116 as green.
+
+#### Test harness correction
+
+- Replaced standard assert() in the new C regression harness with a local CHECK() macro that remains active regardless of NDEBUG, prints file/line/expression on failure, and exits nonzero.
+- Fixed the failure-line newline formatting.
+- The correction is in commit 5527868c8cf24f5c7059f4ce59219cb343262cc8. A fresh Windows CI run #118 (51648524792) has been triggered and is pending at the time of this handoff update.
+- No game runtime source was changed for this particular CI fix.
+
+#### Next gate
+
+1. Inspect CI #118. Confirm test_x1_uml_picture_resolver.c compiles with Release/NDEBUG, the full build completes, the selected CTest run executes the new test successfully, and the archive is produced/uploaded.
+2. If a later failure appears, read its exact Windows job log and correct the concrete issue; do not skip or weaken the new test.
+3. Only after CI #118 passes, create an isolated Windows test package and plan one manual U.M.N. validation spanning direct images, near-offset images (both signs), APP13 icons across four hashes, nine verified restart-terminated icons, and page 0079.
+4. Important audit limitation to keep explicit: the nine RST0 streams have verified dimensions, DRI interval, exact count, and ordered RST0–RST4 marker sequence, which matches the runtime's termination rule. The metadata checker does not decode JPEG entropy to independently prove each marker's exact bitstream/MCU byte position; avoid claiming that stronger proof until runtime rendering is observed.
+
+No ISO, game data, assets, packs, images or local diagnostic reports were uploaded. The active installed %APPDATA%\zohar\data\x1 remains untouched.
