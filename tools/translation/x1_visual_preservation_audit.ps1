@@ -144,6 +144,20 @@ function Get-ProcessDiagnostic {
     return [string]::Join([Environment]::NewLine, [string[]]$selected)
 }
 
+function Read-VisualPatternManifest {
+    param([Parameter(Mandatory = $true)][string]$JsonText)
+
+    $decoded = ConvertFrom-Json -InputObject $JsonText -ErrorAction Stop
+    $items = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($entry in $decoded) {
+        if ($entry -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$entry)) {
+            throw "O manifesto visual deve conter apenas padrões de caminho não vazios."
+        }
+        $items.Add([string]$entry)
+    }
+    return $items.ToArray()
+}
+
 if ($SelfTestNativeProcess) {
     $powershellPath = Join-Path $PSHOME "powershell.exe"
     $warningProbeCode = "[Console]::Out.WriteLine('ZOHAR_STDOUT_OK'); [Console]::Error.WriteLine('ZOHAR_STDERR_WARNING'); exit 0"
@@ -166,7 +180,16 @@ if ($SelfTestNativeProcess) {
         throw ("Teste de captura do código de saída nativo (exit 7) falhou: {0}" -f (Get-ProcessDiagnostic -Result $failureProbe))
     }
 
+    $manifestProbePatterns = Read-VisualPatternManifest -JsonText '["pattern-one","pattern-two","pattern-three"]'
+    if ($manifestProbePatterns.Count -ne 3 -or
+        $manifestProbePatterns[0] -ne "pattern-one" -or
+        $manifestProbePatterns[1] -ne "pattern-two" -or
+        $manifestProbePatterns[2] -ne "pattern-three") {
+        throw "O teste de expansão do array JSON não preservou os três padrões separados."
+    }
+
     Write-Host "NATIVE_PROCESS_SELF_TEST: PASS (stdout, stderr and exit codes captured separately)"
+    Write-Host "VISUAL_PATTERN_MANIFEST_SELF_TEST: PASS (JSON array flattened into 3 distinct arguments)"
     exit 0
 }
 
@@ -262,20 +285,35 @@ if ($manifestExit -ne 0 -or [string]::IsNullOrWhiteSpace($manifestText)) {
     throw ("Não foi possível ler o manifesto visual do auditor Python. Consulte: {0}{1}{2}" -f $manifestLog, [Environment]::NewLine, (Get-ProcessDiagnostic -Result $manifestResult))
 }
 try {
-    $patterns = @($manifestText | ConvertFrom-Json -ErrorAction Stop)
+    $patterns = Read-VisualPatternManifest -JsonText $manifestText
 } catch {
-    throw "O manifesto visual retornou JSON inválido: $($_.Exception.Message)"
+    throw "O manifesto visual retornou JSON inválido ou malformado: $($_.Exception.Message)"
 }
-if ($patterns.Count -eq 0) {
-    throw "O manifesto visual está vazio; a extração foi cancelada."
+if ($patterns.Count -ne 15) {
+    throw ("O manifesto visual deveria conter 15 padrões independentes, mas foram carregados {0}. A extração foi cancelada para evitar um falso sucesso." -f $patterns.Count)
 }
+$manifestListPath = Join-Path $logsRoot "visual-patterns.txt"
+[IO.File]::WriteAllLines($manifestListPath, [string[]]$patterns, [Text.UTF8Encoding]::new($false))
 
-Write-Host ("Extraindo {0} grupos de recursos visuais do main.zpk isolado..." -f $patterns.Count)
-$extractArgs = @("extract", "--game", "x1", "--pack", $mainPack, "--raw", "--keep-going", "--quiet", $rawRoot) + $patterns
+Write-Host ("Extraindo {0} padrões visuais independentes do main.zpk isolado..." -f $patterns.Count)
+$extractArgs = @("extract", "--game", "x1", "--pack", $mainPack, "--raw", "--keep-going", "--quiet", $rawRoot) + @($patterns)
 $extractLog = Join-Path $logsRoot "zmod-extract.log"
 $extractResult = Invoke-NativeProcess -FilePath $resolvedZmod -ArgumentList $extractArgs
 $extractExit = $extractResult.ExitCode
 Save-ProcessLog -Result $extractResult -Path $extractLog
+if ($extractExit -ne 0) {
+    throw ("zmod extract falhou com código {0}. Consulte {1}{2}{3}" -f $extractExit, $extractLog, [Environment]::NewLine, (Get-ProcessDiagnostic -Result $extractResult))
+}
+
+$rawFilesRoot = Join-Path $rawRoot "files"
+if (-not (Test-Path -LiteralPath $rawFilesRoot -PathType Container)) {
+    throw ("zmod retornou exit 0, mas não criou a pasta raw esperada. Padrões enviados: {0}. Consulte a lista {1} e o log {2}." -f $patterns.Count, $manifestListPath, $extractLog)
+}
+$rawFileCount = @(Get-ChildItem -LiteralPath $rawFilesRoot -File -Recurse -ErrorAction Stop).Count
+if ($rawFileCount -eq 0) {
+    throw ("zmod retornou exit 0, mas nenhum arquivo bruto foi extraído. Consulte a lista {0} e o log {1}." -f $manifestListPath, $extractLog)
+}
+Write-Host ("Arquivos brutos visuais extraídos: {0}" -f $rawFileCount)
 
 Write-Host "Comparando os arquivos brutos da ISO com o main.zpk recém-convertido..."
 $auditLog = Join-Path $logsRoot "visual-identity-audit.log"
