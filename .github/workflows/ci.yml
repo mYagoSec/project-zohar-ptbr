@@ -128,7 +128,7 @@ jobs:
             exit 1
           }
           $visualAuditSource = [IO.File]::ReadAllText($visualAuditPath)
-          foreach ($marker in @("--keep-going", "--pack", "--list-visual-patterns", "main.zpk", "render.zpk", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "Get-ProcessDiagnostic")) {
+          foreach ($marker in @("--keep-going", "--pack", "--list-visual-patterns", "main.zpk", "render.zpk", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "Get-ProcessDiagnostic", "-SelfTestNativeProcess", "NATIVE_PROCESS_SELF_TEST")) {
             if ($visualAuditSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
               throw "The isolated visual audit script is missing required marker: $marker"
             }
@@ -139,7 +139,12 @@ jobs:
           if ($visualAuditSource.Contains('$LASTEXITCODE')) {
             throw "The isolated visual audit script must read exit codes from Invoke-NativeProcess results."
           }
-          Write-Host "PowerShell 5.1 isolated visual audit syntax, native stream handling and safety markers OK"
+          $powerShellExe = (Get-Command powershell.exe -ErrorAction Stop).Source
+          & $powerShellExe -NoProfile -ExecutionPolicy Bypass -File $visualAuditPath -SelfTestNativeProcess
+          if ($LASTEXITCODE -ne 0) {
+            throw "The PowerShell 5.1 native process stdout/stderr/exit-code self-test failed."
+          }
+          Write-Host "PowerShell 5.1 isolated visual audit syntax, native process self-test and safety markers OK"
 
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
