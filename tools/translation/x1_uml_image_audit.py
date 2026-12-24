@@ -167,13 +167,14 @@ def _jpeg_target(data: bytes, start: int, limit: int, require_eoi: bool = False,
 
 
 def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> list[dict[str, Any]]:
-    if wrapper_start < 0 or wrapper_start + 2 > limit or data[wrapper_start:wrapper_start + 2] != b"\xff\xd8":
+    if wrapper_start < 0 or wrapper_start + 2 > limit or data[wrapper_start:wrapper_start + 2] != b"\\xff\\xd8":
         return []
+    candidates: list[dict[str, Any]] = []
     pos = wrapper_start + 2
     marker_count = 0
     while pos < limit and marker_count < 64:
         if data[pos] != 0xFF:
-            return []
+            break
         while pos < limit and data[pos] == 0xFF:
             pos += 1
         if pos >= limit:
@@ -192,18 +193,17 @@ def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> li
             return []
         segment_end = pos + segment_length
         if marker == 0xED:
-            candidates: list[dict[str, Any]] = []
             payload_start = pos + 2
             for candidate in range(payload_start, segment_end - 1):
-                if data[candidate:candidate + 2] != b"\xff\xd8":
+                if data[candidate:candidate + 2] != b"\\xff\\xd8":
                     continue
                 target = _jpeg_target(data, candidate, segment_end, require_eoi=True, runtime_only=True)
                 if target is not None and target["width"] == 48 and target["height"] == 48:
                     candidates.append(target)
-            return candidates
         pos = segment_end
-    return []
-
+    if marker_count >= 64 and pos < limit and data[pos] == 0xFF:
+        return []
+    return candidates
 
 def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
     """Resolve one table entry using direct, nearby, then APP13 nested conventions."""

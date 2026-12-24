@@ -114,6 +114,43 @@ static void test_nested_app13(void) {
     CHECK(source.width == 48 && source.height == 48);
 }
 
+static void test_rejects_ambiguous_nearby_before_app13_fallback(void) {
+    uint8_t page[2048] = {0}, jpeg[128], app0[14] = {0};
+    uint8_t app13[406 + 128 + 20];
+    size_t jpeg_size = make_jpeg(jpeg, sizeof(jpeg), 48, 48, 1);
+    size_t pos = 560;
+    X1UmlPictureSource source;
+
+    /* Both complete JPEGs are inside the ±16-byte nearby window. */
+    memcpy(page + 484, jpeg, jpeg_size);
+    memcpy(page + 516, jpeg, jpeg_size);
+
+    /* A valid APP13 wrapper also exists in the wider wrapper-search window. It must not
+     * hide the ambiguity between the two nearer standalone images. */
+    memset(app13, 0x44, sizeof(app13));
+    memcpy(app13 + 406, jpeg, jpeg_size);
+    page[pos++] = 0xFF; page[pos++] = 0xD8;
+    pos = append_segment(page, sizeof(page), pos, 0xE0, app0, sizeof(app0));
+    pos = append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
+    CHECK(!x1_uml_resolve_picture(page, pos, 500, &source));
+}
+
+static void test_rejects_multiple_app13_segments(void) {
+    uint8_t page[2048] = {0}, jpeg[128], app0[14] = {0};
+    uint8_t app13[406 + 128 + 20];
+    size_t jpeg_size = make_jpeg(jpeg, sizeof(jpeg), 48, 48, 1);
+    size_t pos = 300;
+    X1UmlPictureSource source;
+
+    memset(app13, 0x55, sizeof(app13));
+    memcpy(app13 + 406, jpeg, jpeg_size);
+    page[pos++] = 0xFF; page[pos++] = 0xD8;
+    pos = append_segment(page, sizeof(page), pos, 0xE0, app0, sizeof(app0));
+    pos = append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
+    pos = append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
+    CHECK(!x1_uml_resolve_picture(page, pos, 305, &source));
+}
+
 static void test_rejects_unsupported_progressive_sof(void) {
     uint8_t page[256] = {0}, jpeg[128];
     size_t bytes = make_jpeg(jpeg, sizeof(jpeg), 64, 32, 1);
@@ -156,6 +193,8 @@ int main(int argc, char **argv) {
     test_direct_and_nearby();
     test_rst0_direct_stream();
     test_rejects_unsupported_progressive_sof();
+    test_rejects_ambiguous_nearby_before_app13_fallback();
+    test_rejects_multiple_app13_segments();
     test_nested_app13();
     test_fail_closed();
     puts("test_x1_uml_picture_resolver: PASS");

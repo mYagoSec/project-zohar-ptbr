@@ -118,6 +118,7 @@ static inline int x1_uml_jpeg_find_eoi(const uint8_t *data, size_t start, size_t
     return 0;
 }
 
+/* Return 1 for one candidate, 0 for none, and -1 for ambiguity. */
 static inline int x1_uml_try_nearby_jpeg(const uint8_t *data, size_t file_size, size_t table_offset,
                                          X1UmlPictureSource *out) {
     size_t first, last, start;
@@ -138,7 +139,7 @@ static inline int x1_uml_try_nearby_jpeg(const uint8_t *data, size_t file_size, 
             !x1_uml_jpeg_find_eoi(data, scan_start, file_size, &end))
             continue;
         if (++found > 1)
-            return 0;
+            return -1;
         found_offset = start;
         found_end = end;
         found_width = width;
@@ -219,10 +220,12 @@ static inline int x1_uml_jpeg_rst0_compatible(const uint8_t *data, size_t scan_s
 }
 
 /* Find exactly one 48x48 JPEG wholly inside an APP13 segment payload. */
+/* Return 1 for one candidate across all APP13 segments, 0 for none, and -1 for ambiguity. */
 static inline int x1_uml_app13_thumbnail(const uint8_t *data, size_t file_size, size_t wrapper_start,
                                          X1UmlPictureSource *out) {
     size_t pos;
-    unsigned int marker_count = 0;
+    unsigned int marker_count = 0, found = 0;
+    X1UmlPictureSource selected = {0};
 
     if (wrapper_start > file_size || file_size - wrapper_start < 4 ||
         data[wrapper_start] != 0xFF || data[wrapper_start + 1] != 0xD8)
@@ -233,7 +236,7 @@ static inline int x1_uml_app13_thumbnail(const uint8_t *data, size_t file_size, 
         uint16_t length;
         size_t segment_end;
         if (data[pos] != 0xFF)
-            return 0;
+            break; /* The wrapper's contiguous marker sequence has ended. */
         while (pos < file_size && data[pos] == 0xFF)
             pos++;
         if (pos >= file_size)
@@ -251,9 +254,7 @@ static inline int x1_uml_app13_thumbnail(const uint8_t *data, size_t file_size, 
             return 0;
         segment_end = pos + length;
         if (marker == 0xED) {
-            size_t candidate, payload_start = pos + 2, found_end = 0;
-            unsigned int found = 0;
-            X1UmlPictureSource selected = {0};
+            size_t candidate, payload_start = pos + 2;
             for (candidate = payload_start; candidate + 1 < segment_end; candidate++) {
                 uint16_t width = 0, height = 0;
                 size_t scan_start = 0, encoded_end = 0;
@@ -264,25 +265,25 @@ static inline int x1_uml_app13_thumbnail(const uint8_t *data, size_t file_size, 
                     !x1_uml_jpeg_find_eoi(data, scan_start, segment_end, &encoded_end))
                     continue;
                 if (++found > 1)
-                    return 0;
+                    return -1;
                 selected.offset = candidate;
                 selected.encoded_end = encoded_end;
                 selected.width = width;
                 selected.height = height;
                 selected.kind = X1_UML_PICTURE_SOURCE_APP13;
-                found_end = encoded_end;
-            }
-            if (found == 1) {
-                selected.encoded_end = found_end;
-                *out = selected;
-                return 1;
             }
         }
         pos = segment_end;
     }
-    return 0;
+    if (marker_count >= 64 && pos < file_size && data[pos] == 0xFF)
+        return 0;
+    if (found != 1)
+        return 0;
+    *out = selected;
+    return 1;
 }
 
+/* Return 1 for one matching wrapper, 0 for none, and -1 for ambiguity. */
 static inline int x1_uml_try_app13_wrapper(const uint8_t *data, size_t file_size, size_t table_offset,
                                            X1UmlPictureSource *out) {
     size_t first, last, start;
@@ -295,12 +296,16 @@ static inline int x1_uml_try_app13_wrapper(const uint8_t *data, size_t file_size
     last = file_size - 2 - table_offset < 64 ? file_size - 2 : table_offset + 64;
     for (start = first; start <= last; start++) {
         X1UmlPictureSource candidate;
+        int status;
         if (data[start] != 0xFF || data[start + 1] != 0xD8)
             continue;
-        if (!x1_uml_app13_thumbnail(data, file_size, start, &candidate))
+        status = x1_uml_app13_thumbnail(data, file_size, start, &candidate);
+        if (status < 0)
+            return -1;
+        if (status == 0)
             continue;
         if (++found > 1)
-            return 0;
+            return -1;
         selected = candidate;
     }
     if (found != 1)
@@ -331,9 +336,14 @@ static inline int x1_uml_resolve_picture(const uint8_t *data, size_t file_size, 
         out->kind = X1_UML_PICTURE_SOURCE_DIRECT;
         return 1;
     }
-    if (x1_uml_try_nearby_jpeg(data, file_size, table_offset, out))
-        return 1;
-    return x1_uml_try_app13_wrapper(data, file_size, table_offset, out);
+    {
+        int nearby_status = x1_uml_try_nearby_jpeg(data, file_size, table_offset, out);
+        if (nearby_status < 0)
+            return 0;
+        if (nearby_status > 0)
+            return 1;
+    }
+    return x1_uml_try_app13_wrapper(data, file_size, table_offset, out) == 1;
 }
 
 #endif

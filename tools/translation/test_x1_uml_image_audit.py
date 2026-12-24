@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from x1_uml_image_audit import audit
+from x1_uml_image_audit import audit, resolve_uml_picture
 
 
 def jpeg_fixture(width: int = 64, height: int = 32) -> bytes:
@@ -159,6 +159,37 @@ class UmlImageAuditTests(unittest.TestCase):
             self.assertEqual(result["images"][0]["resolution"], "APP13")
             self.assertEqual(result["images"][0]["offset"], wrapper_start + 2 + 18 + 4 + 406)
             self.assertEqual((result["images"][0]["width"], result["images"][0]["height"]), (48, 48))
+
+    def test_ambiguous_nearby_candidates_do_not_fall_through_to_app13(self):
+        thumbnail = jpeg_fixture(48, 48)
+        wrapper = (
+            b"\\xff\\xd8"
+            + append_segment(0xE0, bytes(14))
+            + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
+        )
+        wrapper_start = 560
+        data = bytearray(wrapper_start + len(wrapper))
+        data[484:484 + len(thumbnail)] = thumbnail
+        data[516:516 + len(thumbnail)] = thumbnail
+        data[wrapper_start:wrapper_start + len(wrapper)] = wrapper
+
+        with self.assertRaisesRegex(ValueError, "ambiguous nearby JPEG candidates"):
+            resolve_uml_picture(bytes(data), 500)
+
+    def test_multiple_app13_segments_are_rejected_as_ambiguous(self):
+        thumbnail = jpeg_fixture(48, 48)
+        wrapper = (
+            b"\\xff\\xd8"
+            + append_segment(0xE0, bytes(14))
+            + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
+            + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
+        )
+        wrapper_start = 300
+        data = bytearray(wrapper_start + len(wrapper))
+        data[wrapper_start:wrapper_start + len(wrapper)] = wrapper
+
+        with self.assertRaisesRegex(ValueError, "ambiguous APP13 thumbnail candidates"):
+            resolve_uml_picture(bytes(data), wrapper_start + 5)
 
     def test_verified_rst0_sequence_is_not_reported_as_missing_eoi(self):
         with tempfile.TemporaryDirectory() as temp:
