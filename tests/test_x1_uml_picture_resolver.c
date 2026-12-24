@@ -54,14 +54,37 @@ static void test_direct_and_nearby(void) {
     assert(source.kind == X1_UML_PICTURE_SOURCE_NEARBY && source.offset == 187);
 }
 
+static size_t make_rst0_jpeg(uint8_t *out, size_t capacity) {
+    static const uint8_t sos[] = {0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00};
+    size_t pos = 0;
+    unsigned int i;
+    assert(capacity >= 128);
+    out[pos++] = 0xFF; out[pos++] = 0xD8;
+    out[pos++] = 0xFF; out[pos++] = 0xDD;
+    out[pos++] = 0x00; out[pos++] = 0x04;
+    out[pos++] = 0x00; out[pos++] = 0x06; /* DRI = 6 MCUs */
+    out[pos++] = 0xFF; out[pos++] = 0xC0;
+    out[pos++] = 0x00; out[pos++] = 0x0B;
+    out[pos++] = 0x08; out[pos++] = 0x00; out[pos++] = 0x30;
+    out[pos++] = 0x00; out[pos++] = 0x30;
+    out[pos++] = 0x01; out[pos++] = 0x01; out[pos++] = 0x11; out[pos++] = 0x00;
+    memcpy(out + pos, sos, sizeof(sos)); pos += sizeof(sos);
+    for (i = 0; i < 5; i++) {
+        out[pos++] = 0x11;
+        out[pos++] = 0xFF;
+        out[pos++] = (uint8_t)(0xD0 + i);
+    }
+    return pos;
+}
+
 static void test_rst0_direct_stream(void) {
     uint8_t page[256] = {0}, jpeg[128];
-    size_t bytes = make_jpeg(jpeg, sizeof(jpeg), 48, 48, 0);
+    size_t bytes = make_rst0_jpeg(jpeg, sizeof(jpeg));
     X1UmlPictureSource source;
     memcpy(page + 96, jpeg, bytes);
-    page[96 + bytes] = 0xFF; page[96 + bytes + 1] = 0xD0;
     assert(x1_uml_resolve_picture(page, sizeof(page), 96, &source));
     assert(source.kind == X1_UML_PICTURE_SOURCE_DIRECT);
+    assert(source.encoded_end == 96 + bytes);
     assert(source.width == 48 && source.height == 48);
 }
 
