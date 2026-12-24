@@ -19,8 +19,8 @@ typedef struct X1UmlPictureSource {
 } X1UmlPictureSource;
 
 static inline int x1_uml_is_sof_marker(uint8_t marker) {
-    return (marker >= 0xC0 && marker <= 0xC3) || (marker >= 0xC5 && marker <= 0xC7) ||
-           (marker >= 0xC9 && marker <= 0xCB) || (marker >= 0xCD && marker <= 0xCF);
+    /* The retail X1 decoder implements baseline sequential SOF0 only. */
+    return marker == 0xC0;
 }
 
 /* Parse bounded JPEG marker segments from SOI through SOS. */
