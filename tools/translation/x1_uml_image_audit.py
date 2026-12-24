@@ -164,7 +164,7 @@ def _jpeg_target(data: bytes, start: int, limit: int, require_eoi: bool = False)
 
 
 def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> list[dict[str, Any]]:
-    if wrapper_start < 0 or wrapper_start + 2 > limit or data[wrapper_start:wrapper_start + 2] != b"\\xff\\xd8":
+    if wrapper_start < 0 or wrapper_start + 2 > limit or data[wrapper_start:wrapper_start + 2] != b"\xff\xd8":
         return []
     pos = wrapper_start + 2
     marker_count = 0
@@ -192,7 +192,7 @@ def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> li
             candidates: list[dict[str, Any]] = []
             payload_start = pos + 2
             for candidate in range(payload_start, segment_end - 1):
-                if data[candidate:candidate + 2] != b"\\xff\\xd8":
+                if data[candidate:candidate + 2] != b"\xff\xd8":
                     continue
                 target = _jpeg_target(data, candidate, segment_end, require_eoi=True)
                 if target is not None and target["width"] == 48 and target["height"] == 48:
@@ -216,7 +216,7 @@ def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
     last = min(len(data) - 2, table_offset + 16)
     nearby: list[dict[str, Any]] = []
     for candidate in range(first, last + 1):
-        if candidate == table_offset or data[candidate:candidate + 2] != b"\\xff\\xd8":
+        if candidate == table_offset or data[candidate:candidate + 2] != b"\xff\xd8":
             continue
         target = _jpeg_target(data, candidate, len(data), require_eoi=True)
         if target is not None:
@@ -231,7 +231,7 @@ def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
     wrapper_last = min(len(data) - 2, table_offset + 64)
     nested: list[dict[str, Any]] = []
     for wrapper_start in range(wrapper_first, wrapper_last + 1):
-        if data[wrapper_start:wrapper_start + 2] != b"\\xff\\xd8":
+        if data[wrapper_start:wrapper_start + 2] != b"\xff\xd8":
             continue
         for candidate in _wrapper_app13_candidates(data, wrapper_start, len(data)):
             candidate["resolution"] = "APP13"
