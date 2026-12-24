@@ -9,14 +9,11 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
     [string]$IsoPath,
-    [Parameter(Mandatory = $true)]
     [string]$ZconvExe,
-    [Parameter(Mandatory = $true)]
     [string]$ZmodExe,
-    [Parameter(Mandatory = $true)]
     [string]$ExtractorRoot,
+    [switch]$SelfTestNativeProcess,
     [string]$WorkRoot = (Join-Path ([IO.Path]::GetTempPath()) ("zohar-x1-visual-" + [guid]::NewGuid().ToString("N"))),
     [ValidateRange(0, 1000)]
     [int]$MinimumFreeSpaceGB = 16
@@ -145,6 +142,43 @@ function Get-ProcessDiagnostic {
     }
     $selected = @($lines | Select-Object -Last 40)
     return [string]::Join([Environment]::NewLine, [string[]]$selected)
+}
+
+if ($SelfTestNativeProcess) {
+    $powershellPath = Join-Path $PSHOME "powershell.exe"
+    $warningProbeCode = "[Console]::Out.WriteLine('ZOHAR_STDOUT_OK'); [Console]::Error.WriteLine('ZOHAR_STDERR_WARNING'); exit 0"
+    $warningProbe = Invoke-NativeProcess -FilePath $powershellPath -ArgumentList @(
+        "-NoProfile", "-NoLogo", "-NonInteractive", "-Command", $warningProbeCode
+    )
+    if ($warningProbe.ExitCode -ne 0 -or
+        $warningProbe.StandardOutput.IndexOf("ZOHAR_STDOUT_OK", [StringComparison]::Ordinal) -lt 0 -or
+        $warningProbe.StandardError.IndexOf("ZOHAR_STDERR_WARNING", [StringComparison]::Ordinal) -lt 0) {
+        throw ("Teste de captura stdout/stderr (exit 0) falhou: {0}" -f (Get-ProcessDiagnostic -Result $warningProbe))
+    }
+
+    $failureProbeCode = "[Console]::Out.WriteLine('ZOHAR_EXIT_CODE_OK'); [Console]::Error.WriteLine('ZOHAR_STDERR_FAILURE'); exit 7"
+    $failureProbe = Invoke-NativeProcess -FilePath $powershellPath -ArgumentList @(
+        "-NoProfile", "-NoLogo", "-NonInteractive", "-Command", $failureProbeCode
+    )
+    if ($failureProbe.ExitCode -ne 7 -or
+        $failureProbe.StandardOutput.IndexOf("ZOHAR_EXIT_CODE_OK", [StringComparison]::Ordinal) -lt 0 -or
+        $failureProbe.StandardError.IndexOf("ZOHAR_STDERR_FAILURE", [StringComparison]::Ordinal) -lt 0) {
+        throw ("Teste de captura do código de saída nativo (exit 7) falhou: {0}" -f (Get-ProcessDiagnostic -Result $failureProbe))
+    }
+
+    Write-Host "NATIVE_PROCESS_SELF_TEST: PASS (stdout, stderr and exit codes captured separately)"
+    exit 0
+}
+
+foreach ($requiredParameter in @(
+    @{ Name = "IsoPath"; Value = $IsoPath },
+    @{ Name = "ZconvExe"; Value = $ZconvExe },
+    @{ Name = "ZmodExe"; Value = $ZmodExe },
+    @{ Name = "ExtractorRoot"; Value = $ExtractorRoot }
+)) {
+    if ([string]::IsNullOrWhiteSpace([string]$requiredParameter.Value)) {
+        throw ("Parâmetro obrigatório ausente: -{0}" -f $requiredParameter.Name)
+    }
 }
 
 $resolvedIso = (Resolve-Path -LiteralPath $IsoPath -ErrorAction Stop).Path
