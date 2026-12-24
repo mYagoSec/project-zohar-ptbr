@@ -2761,3 +2761,40 @@ No game files, ISO, resources, packs, images or local JSON reports were uploaded
 5. Keep page 0079 and the 115 distant references unresolved until an explicit per-slot format rule is established. No application/runtime source changes, conversion, or re-extraction yet.
 
 No ISO, game resources, packs, images, extracted assets, or local report JSON were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — Nine no-EOI UML icons confirmed runtime-compatible; 115 distant slot-0 pointers isolated for layout analysis
+
+#### Targeted restart/MCU verification from the user
+
+- The user ran zohar-x1-uml-targeted-followup.py; its self-test passed and its readout of the existing v2 JSON plus nine selected source UML pages completed without extracting assets or changing files.
+- The 115 distant references are uniformly **slot 0**, **origin (0,0)**, and their nearest structurally valid candidates are all **48x48**. The 24 samples displayed have candidate deltas from +431 through +466 (the complete distribution from the previous metadata output spans roughly +431 to +485). Candidate starts are about 0x1B0–0x1F0 after the table pointer in these samples. Every displayed candidate ends with EOI.
+- The v2 report contains **171** structural candidates genuinely absent from the set of direct-SOI table starts. The 115 distant table rows have matching nearest candidate records; they remain unresolved because distance does not prove ownership.
+- The nine icon traces were fully reconciled:
+  - SOF0, 48x48, component sampling 0x11/0x11/0x11 (4:4:4), MCU grid 6x6 = 36.
+  - DRI interval 6, hence five restart markers expected between the six MCU groups.
+  - Exactly five markers were present, ordered RST0, RST1, RST2, RST3, RST4.
+  - First non-stuffed marker found by the project's StartOfScan() post-decode scan is RST0, and the outer x1_xglJpegDecode() loop explicitly terminates on RST0 or EOI.
+- Therefore all nine no-marker-before-page-end cases are **runtime-compatible** with the currently inspected decoder: the scan ends at an accepted RST0 after the expected MCU grid. They must no longer count as broken JPEGs merely because the UML page has no EOI. The earlier speculation about RST0 was confirmed by DRI/MCU/order evidence.
+- This classification applies only to those nine exact 48x48 stream instances, not to every JPEG missing EOI.
+
+#### New targeted page-layout helper prepared locally
+
+- Prepared /mnt/data/zohar-x1-uml-page-layout-audit.py; this helper is **local only**, not committed to GitHub.
+- It reads the existing zohar-x1-uml-pointer-map-v2.json, then loads only the 115 page paths named by its distant-unreferenced-jpeg-candidate rows directly from the local ISO. It does not rerun the 326-page sweep, zconv/zmod, full extraction, pack generation, pixel decoding or runtime rendering.
+- It reports metadata only: the first text NUL terminator after the 96-byte UML header, whether the table pointer is before/after it, distance from the text terminator to the candidate JPEG, all nonzero table slots and origins, candidate JPEG dimensions/length/SHA-256, and raw/structurally valid SOI signatures between table pointer and candidate. It never prints or writes page text or image bytes.
+- This is designed to test whether the 115 pointers point into/near the text area while the associated-looking 48x48 image begins after a common text/data boundary, and whether the 115 icon candidates are duplicates or distinct.
+- Preparation checks passed: Python bytecode compilation, CLI help, dynamic import of the existing header-trace helper, and a synthetic page/JPEG layout self-test. These validate helper mechanics, not the actual ISO analysis.
+
+#### Next action
+
+1. Save zohar-x1-uml-page-layout-audit.py in Downloads beside zohar-x1-uml-header-trace.py and the existing zohar-x1-uml-pointer-map-v2.json.
+2. Run in PowerShell:
+   ```powershell
+   python "$env:USERPROFILE\\Downloads\\zohar-x1-uml-page-layout-audit.py"
+   ```
+3. Review whether table offsets fall before the text terminator, whether the candidate JPEGs begin just after the first NUL/alignment, the candidate SHA-256 grouping, and whether SOIs occur in the pointer-to-candidate gap. These relationships may reveal a repeated per-page layout or an unrelated nearby icon.
+4. Do not apply a +432 correction or change runtime source. Keep all 115 distant references and page 0079's exceptional header unclassified until a repeatable format rule is demonstrated.
+5. Preserve the already passed selected visual-source identity result AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL. No repeat conversion or 20,778-file extraction is needed.
+
+No ISO, game data, packs, images, extracted assets, or local JSON reports were uploaded. The active installed %APPDATA%\\zohar\\data\\x1 remains untouched.
