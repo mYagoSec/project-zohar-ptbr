@@ -12,20 +12,24 @@ from x1_uml_image_audit import audit, resolve_uml_picture
 
 
 def jpeg_fixture(width: int = 64, height: int = 32) -> bytes:
-    # SOI + one-component SOF0 + SOS + entropy bytes + EOI.
+    # SOI + three-component baseline SOF0 + three-component SOS + entropy + EOI.
     sof = (
-        b"\xff\xc0\x00\x0b\x08"
+        b"\xff\xc0\x00\x11\x08"
         + struct.pack(">HH", height, width)
-        + b"\x01\x01\x11\x00"
+        + b"\x03\x01\x11\x00\x02\x11\x00\x03\x11\x00"
     )
-    sos = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
+    sos = b"\xff\xda\x00\x0c\x03\x01\x00\x02\x00\x03\x00\x00\x3f\x00"
     return b"\xff\xd8" + sof + sos + b"\x11\xff\x00\xd9\x22" + b"\xff\xd9"
 
 
 def rst0_jpeg_fixture() -> bytes:
     dri = b"\xff\xdd\x00\x04\x00\x06"
-    sof = b"\xff\xc0\x00\x0b\x08" + struct.pack(">HH", 48, 48) + b"\x01\x01\x11\x00"
-    sos = b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00"
+    sof = (
+        b"\xff\xc0\x00\x11\x08"
+        + struct.pack(">HH", 48, 48)
+        + b"\x03\x01\x11\x00\x02\x11\x00\x03\x11\x00"
+    )
+    sos = b"\xff\xda\x00\x0c\x03\x01\x00\x02\x00\x03\x00\x00\x3f\x00"
     restarts = b"".join(b"\x11\xff" + bytes((0xD0 + i,)) for i in range(5))
     return b"\xff\xd8" + dri + sof + sos + restarts
 
@@ -91,6 +95,28 @@ class UmlImageAuditTests(unittest.TestCase):
             self.assertEqual(result["picture_references_valid"], 0)
             self.assertEqual(len(result["issues"]), 1)
             self.assertIn("supported nearby/APP13 layout", result["issues"][0]["problem"])
+
+    def test_rejects_uml_component_counts_and_scan_lengths_not_supported_by_runtime(self):
+        valid = bytearray(jpeg_fixture(48, 48))
+        scan = valid.index(b"\xff\xda")
+
+        invalid_cases = []
+        one_frame_component = bytearray(valid)
+        one_frame_component[11] = 1  # SOF0 Nf must be three.
+        invalid_cases.append(("SOF0 component count", one_frame_component))
+
+        one_scan_component = bytearray(valid)
+        one_scan_component[scan + 4] = 1  # SOS Ns must be three.
+        invalid_cases.append(("SOS component count", one_scan_component))
+
+        oversized_scan = bytearray(valid)
+        struct.pack_into(">H", oversized_scan, scan + 2, 13)  # Runtime skips exactly 12 bytes.
+        invalid_cases.append(("SOS segment length", oversized_scan))
+
+        for description, payload in invalid_cases:
+            with self.subTest(description=description):
+                with self.assertRaisesRegex(ValueError, "supported nearby/APP13 layout"):
+                    resolve_uml_picture(bytes(payload), 0)
 
     def test_invalid_offsets_and_non_jpeg_references_are_reported(self):
         with tempfile.TemporaryDirectory() as temp:

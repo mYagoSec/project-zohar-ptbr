@@ -58,7 +58,7 @@ def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None, runtim
         segment_end = pos + segment_length
 
         if marker in SOF_MARKERS:
-            if runtime_only and marker != 0xC0:
+            if runtime_only and (marker != 0xC0 or segment_length != 17 or data[pos + 7] != 3):
                 return None
             if segment_length < 10:
                 return None
@@ -74,6 +74,8 @@ def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None, runtim
 
         if marker == 0xDA:
             if width <= 0 or height <= 0:
+                return None
+            if runtime_only and (segment_length != 12 or data[pos + 2] != 3):
                 return None
             return {
                 "width": width,

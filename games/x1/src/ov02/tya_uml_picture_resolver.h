@@ -60,7 +60,8 @@ static inline int x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t s
             return 0;
         segment_end = pos + length;
         if (x1_uml_is_sof_marker(marker)) {
-            if (length < 10)
+            /* The Episode I decoder assumes a three-component baseline SOF0 frame. */
+            if (length != 17 || data[pos + 7] != 3)
                 return 0;
             height = (uint16_t)(((uint16_t)data[pos + 3] << 8) | data[pos + 4]);
             width = (uint16_t)(((uint16_t)data[pos + 5] << 8) | data[pos + 6]);
@@ -73,7 +74,8 @@ static inline int x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t s
             restart_interval = (uint16_t)(((uint16_t)data[pos + 2] << 8) | data[pos + 3]);
         }
         if (marker == 0xDA) {
-            if (width == 0 || height == 0)
+            /* StartOfScan() advances exactly 12 bytes and decodes Y, Cb and Cr. */
+            if (width == 0 || height == 0 || length != 12 || data[pos + 2] != 3)
                 return 0;
             if (width_out != NULL) *width_out = width;
             if (height_out != NULL) *height_out = height;

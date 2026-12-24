@@ -14,13 +14,17 @@
     } while (0)
 
 static size_t make_jpeg(uint8_t *out, size_t capacity, uint16_t width, uint16_t height, int eoi) {
-    static const uint8_t sof_tail[] = {0x01, 0x01, 0x11, 0x00};
-    static const uint8_t sos[] = {0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00};
+    static const uint8_t sof_tail[] = {
+        0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00
+    };
+    static const uint8_t sos[] = {
+        0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x00, 0x3F, 0x00
+    };
     size_t pos = 0;
     CHECK(capacity >= 64);
     out[pos++] = 0xFF; out[pos++] = 0xD8;
     out[pos++] = 0xFF; out[pos++] = 0xC0;
-    out[pos++] = 0x00; out[pos++] = 0x0B;
+    out[pos++] = 0x00; out[pos++] = 0x11;
     out[pos++] = 0x08;
     out[pos++] = (uint8_t)(height >> 8); out[pos++] = (uint8_t)height;
     out[pos++] = (uint8_t)(width >> 8); out[pos++] = (uint8_t)width;
@@ -63,7 +67,9 @@ static void test_direct_and_nearby(void) {
 }
 
 static size_t make_rst0_jpeg(uint8_t *out, size_t capacity) {
-    static const uint8_t sos[] = {0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00};
+    static const uint8_t sos[] = {
+        0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x00, 0x3F, 0x00
+    };
     size_t pos = 0;
     unsigned int i;
     CHECK(capacity >= 128);
@@ -72,10 +78,13 @@ static size_t make_rst0_jpeg(uint8_t *out, size_t capacity) {
     out[pos++] = 0x00; out[pos++] = 0x04;
     out[pos++] = 0x00; out[pos++] = 0x06; /* DRI = 6 MCUs */
     out[pos++] = 0xFF; out[pos++] = 0xC0;
-    out[pos++] = 0x00; out[pos++] = 0x0B;
+    out[pos++] = 0x00; out[pos++] = 0x11;
     out[pos++] = 0x08; out[pos++] = 0x00; out[pos++] = 0x30;
     out[pos++] = 0x00; out[pos++] = 0x30;
-    out[pos++] = 0x01; out[pos++] = 0x01; out[pos++] = 0x11; out[pos++] = 0x00;
+    out[pos++] = 0x03;
+    out[pos++] = 0x01; out[pos++] = 0x11; out[pos++] = 0x00;
+    out[pos++] = 0x02; out[pos++] = 0x11; out[pos++] = 0x00;
+    out[pos++] = 0x03; out[pos++] = 0x11; out[pos++] = 0x00;
     memcpy(out + pos, sos, sizeof(sos)); pos += sizeof(sos);
     for (i = 0; i < 5; i++) {
         out[pos++] = 0x11;
@@ -171,6 +180,32 @@ static void test_rejects_bad_direct_scan_without_app13_fallback(void) {
     CHECK(!x1_uml_resolve_picture(page, pos, 100, &source));
 }
 
+static void test_rejects_non_three_component_uml_jpegs(void) {
+    uint8_t page[512] = {0}, jpeg[128];
+    size_t bytes;
+    X1UmlPictureSource source;
+
+    /* The runtime's SOF0 handler consumes exactly three component descriptors. */
+    bytes = make_jpeg(jpeg, sizeof(jpeg), 48, 48, 1);
+    jpeg[11] = 1; /* SOF0 component count (Nf). */
+    memcpy(page + 96, jpeg, bytes);
+    CHECK(!x1_uml_resolve_picture(page, sizeof(page), 96, &source));
+
+    /* StartOfScan() skips 12 bytes and unconditionally decodes Y, Cb and Cr. */
+    memset(page, 0, sizeof(page));
+    bytes = make_jpeg(jpeg, sizeof(jpeg), 48, 48, 1);
+    jpeg[25] = 1; /* SOS component count (Ns). */
+    memcpy(page + 96, jpeg, bytes);
+    CHECK(!x1_uml_resolve_picture(page, sizeof(page), 96, &source));
+
+    /* Even with three components, a noncanonical SOS length would misalign the decoder. */
+    memset(page, 0, sizeof(page));
+    bytes = make_jpeg(jpeg, sizeof(jpeg), 48, 48, 1);
+    jpeg[24] = 13; /* SOS length: require exactly 12 bytes. */
+    memcpy(page + 96, jpeg, bytes);
+    CHECK(!x1_uml_resolve_picture(page, sizeof(page), 96, &source));
+}
+
 static void test_rejects_unsupported_progressive_sof(void) {
     uint8_t page[256] = {0}, jpeg[128];
     size_t bytes = make_jpeg(jpeg, sizeof(jpeg), 64, 32, 1);
@@ -213,6 +248,7 @@ int main(int argc, char **argv) {
     test_direct_and_nearby();
     test_rst0_direct_stream();
     test_rejects_bad_direct_scan_without_app13_fallback();
+    test_rejects_non_three_component_uml_jpegs();
     test_rejects_unsupported_progressive_sof();
     test_rejects_ambiguous_nearby_before_app13_fallback();
     test_rejects_multiple_app13_segments();
