@@ -3046,3 +3046,51 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 2. For actual U.M.N. rendering verification, prepare a distinct test data\x1 profile on a drive with enough free space. Do not reuse or modify active AppData game packs. The test profile will need converted main.zpk and render.zpk; no game data is bundled in this archive.
 3. Once an isolated profile has game data, perform one consolidated manual pass over representative direct images, both positive/negative nearby offsets, each of the four APP13 icon hashes, all nine RST0-terminated icons, and page 0079's slots 0–5. Capture only runtime/log summaries, not user game assets.
 4. No ISO, extracted assets, images, text dumps, converted game packs or user data were uploaded. The active %APPDATA%\zohar\data\x1 remains untouched.
+
+
+### 24/12/2026 — CI #124 aprovada; resolvedor UML endurecido contra ambiguidades; revisão do upstream 0.4.2
+
+#### Reforço do resolvedor UML
+
+- Após a implementação inicial e CI #122, uma revisão de segurança lógica encontrou dois casos-limite:
+  1. O resolvedor C tratava múltiplos JPEGs próximos como "nenhum candidato" e podia então tentar o fallback APP13. Agora o resultado é tri-state: único, ausente ou ambíguo. Ambiguidade próxima é rejeitada imediatamente e nunca cai para outro formato.
+  2. O helper APP13 examinava apenas o primeiro segmento APP13. Agora percorre todos os segmentos APP13 consecutivos do wrapper e conta os candidatos válidos em todos eles; múltiplas miniaturas ou múltiplos wrappers são rejeitados.
+- O espelho Python usa a mesma regra e também relata explicitamente ambiguidades próximas e APP13.
+- Novos testes sintéticos C e Python cobrem: duas imagens JPEG próximas mesmo quando há um wrapper APP13 válido; dois segmentos APP13 no mesmo wrapper contendo cada um uma miniatura candidata; rejeição por ambiguidade.
+- Alterações restritas a:
+  - games/x1/src/ov02/tya_uml_picture_resolver.h
+  - tests/test_x1_uml_picture_resolver.c
+  - tools/translation/x1_uml_image_audit.py
+  - tools/translation/test_x1_uml_image_audit.py
+- Nenhuma imagem real, conteúdo ISO, texto de página, pack do jogo ou recurso extraído foi incluído nos testes ou enviado ao GitHub.
+
+#### CI #123 e correção dos fixtures
+
+- A primeira execução após a alteração lógica, CI #123 (run ID 51668234203), falhou apenas na etapa Python do auditor UML: os dois novos fixtures e a busca por marcadores JPEG usavam barras duplicadas, produzindo bytes de texto escapado em vez dos marcadores binários FF D8.
+- Corrigida a representação dos bytes em tools/translation/x1_uml_image_audit.py e tools/translation/test_x1_uml_image_audit.py. A lógica C não precisou de alteração por causa dessa falha de fixture.
+- A execução subsequente CI #124 (run ID 51668502637), no commit 29936a367d219131bc20848f6af0a90818d942c2, terminou com conclusão SUCCESS:
+  - Suíte Python: 44 testes de mapeamento, 20 do adaptador de importação, 3 de auditoria de cena/dados e 10 do auditor UML passaram; o teste de identidade de recursos X1 também passou.
+  - Os dois scripts de diagnóstico/auditoria PowerShell 5.1 passaram pelas verificações de sintaxe e self-tests.
+  - Configure CMake do Windows passou.
+  - Build Windows completo passou.
+  - CTest selecionado: 13/13 passaram, 0 falharam. test_x1_uml_picture_resolver passou explicitamente. test_text_forms e test_zr_image_replace_default ficaram como Skipped por suas condições/recursos de teste; não contam como falhas.
+  - A geração de zohar-0.4.2-windows-x86_64.zip e o upload do artefato também passaram. Nenhuma GitHub Release pública foi criada.
+- Artefato CI #124: zohar-windows-x86_64, ID 17801134059, 33.073.731 bytes, SHA-256 02eb979144809f618205899141af6978a9455ed9845653f058ea6fc1e087307b, expira em 24/03/2027.
+- CI #124 valida compilação, testes automatizados e criação do pacote; não valida a renderização das imagens UML dentro do jogo.
+
+#### Revisão de upstream 0.4.2
+
+- O upstream OpokXeno/project-zohar publicou 0.4.2 (commit b9614546a4ea3404fe13d57d6652da23225e16a6; release publicada em 22/12/2026), sete commits à frente da base 0.4.1 registrada anteriormente no handoff.
+- Comparei os arquivos relevantes com os commits upstream. As alterações verificadas diretamente relevantes ao Episode I já estavam presentes no fork com blobs idênticos:
+  - correção da ordem das sombras da fonte HD no Episode I (#132): games/x1/src/main/xgl_font.c;
+  - otimização do pipeline de conversão de vídeo HD e correção da matriz de cores FCC (#136): base/services/video/zv_convert.cpp, base/services/video/zv_convert.h, docs/base/video.md e tests/test_zv_filter.cpp;
+  - bump de versão para 0.4.2: CMakeLists.txt.
+- A mudança do overlay F1 para navegação por controle/HiDPI (#131) continua divergente no fork; foi deixada de fora desta etapa por não ser necessária ao trabalho atual de tradução/UML do Episode I. Nenhuma sincronização ampla, merge ou rebase do upstream foi feita.
+- O usuário confirmou que o launcher do pacote portátil isolado da CI #122 abre normalmente no Windows. Isso valida a inicialização do aplicativo, não a entrada no U.M.N. nem a renderização das imagens.
+
+#### Próximo gate de runtime
+
+1. Fazer o teste U.M.N. apenas em perfil portátil separado com main.zpk e render.zpk convertidos para esse perfil. A instalação ativa em %APPDATA%\\zohar\\data\\x1 permanece protegida: não copiar, substituir ou criar symlink para os packs ativos.
+2. Quando existir esse perfil isolado, executar uma única rodada consolidada com exemplos diretos, offsets próximos positivos/negativos, os quatro grupos de hash das miniaturas APP13, os nove ícones terminados em RST0 e os slots 0–5 da página 0079.
+3. Não gerar nem instalar patch pack antes da validação manual de runtime. CI verde não substitui essa verificação.
+4. A análise upstream e CI não exigiram nova leitura/conversão da ISO. Nenhum dado de jogo, conteúdo extraído, imagem ou relatório local foi enviado. A pasta ativa %APPDATA%\\zohar\\data\\x1 permaneceu intocada.
