@@ -2527,3 +2527,28 @@ The selected visual-source byte-identity and UML/JPEG structural audit is still 
 4. Review only console summary, logs, aggregate counts, discrepancy paths, sizes and hashes. Never upload ISO, packs, images, raw assets, extracted game text or local audit reports.
 
 The selected visual-source byte-identity and UML/JPEG structural audit remains pending on the actual local ISO. The fourth attempt establishes only that all runner/package integrity checks pass and that C: currently has insufficient space for the safety policy.
+
+### 24/12/2026 — v6 local visual audit completed byte-identity comparison; UML/JPEG diagnostics require triage
+
+#### Fourth local audit execution (v6 runner)
+
+- The user launched `run-zohar-x1-visual-audit-ci94-v6.ps1` successfully. The pinned source snapshot `3fab3df0ebae7c95766883b27777fc92667cd863` downloaded; all three local PowerShell 5.1 self-tests passed; CI #94 package and executable SHA-256 checks passed.
+- `zconv convert` returned exit 0 and produced the isolated `main.zpk` and `render.zpk`. `zmod extract` received all 15 independent manifest patterns, returned exit 0 and extracted **20,778 raw visual files**.
+- The Python visual source identity comparison returned `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`. This is a positive result for every resource selected by the 15-pattern visual manifest: the ISO source files and files extracted from the newly converted Zohar main pack were byte-identical. It does not cover excluded resource classes, notably full-motion movie content, and does not by itself prove runtime rendering.
+- The metadata-only UML/JPEG audit returned exit 0 but reported: **326/326 UML pages valid**, **191/347 nonzero picture references parsed as valid JPEGs**, and **156 issues**. The runner therefore correctly returned overall exit 1. The issue breakdown has not yet been inspected; do not conclude the 156 findings are confirmed broken images or damage in the ISO. Potential parser/model false positives must be ruled out against the issue types and a few paths/offsets.
+
+#### Automatic cleanup and retained diagnostics
+
+- v6 removed the large `converted` directory, the `visual-raw` tree (including all 20,778 extracted files), and its source/package staging folder. The user's console confirmed each cleanup action. No 7.4 GB extraction or pack tree should remain under this attempt.
+- The small metadata report and logs remain at `C:\Users\Yago\AppData\Local\Temp\zohar-x1-visual-ci94-v6-9bdb238bca17449b9dd4ab280178714c\logs`.
+- Key local report: `uml-image-ledger.json`; process logs include `zconv-convert.log`, `visual-manifest.log`, `zmod-extract.log`, `visual-identity-audit.log`, and `uml-image-audit.stderr.txt`. Only the JSON ledger and log summaries are needed for the next step; do not upload or share images, packs or raw game files.
+- The ISO and installed `%APPDATA%\zohar\data\x1\main.zpk` / `render.zpk` were not modified. No mod pack was generated or installed. No game data was uploaded.
+
+#### Next action — metadata-only triage, no new conversion
+
+1. Do not rerun v6, v5, or any conversion. Do not repeat the 20,778-file extraction. The valuable byte-identity result is already established for selected visual source files.
+2. Read only the retained `uml-image-ledger.json` locally and send back a compact summary: problem counts grouped by exact `problem` text, plus the first 20 issue records (`file`, `slot`, `offset`, `problem`) and any standalone JPEG errors. These fields contain metadata, not page text or pixel bytes.
+3. Determine whether the 156 findings are due to a wrong UML slot/offset interpretation, JPEG parser limitations, genuinely malformed embedded JPEGs, or standalone JPEG failures. Compare findings to the original UML data layout and known resource conventions before changing the audit's pass criteria.
+4. If the issue set is a parser false positive, fix and regression-test the metadata audit without rebuilding/re-extracting the game. If the findings are real, document exactly which paths/slots are affected and investigate only those resources in a targeted, local, disk-conscious step. Preserve the passing byte-identity result as an independent success.
+
+The selected visual-source byte-identity gate is **passed**. The UML/JPEG structural gate is **not yet passed or classified**. Full-motion movie containers remain outside this audit scope.
