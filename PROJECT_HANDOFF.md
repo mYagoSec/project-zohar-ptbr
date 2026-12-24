@@ -2704,3 +2704,27 @@ No ISO, game assets, extracted resources, packs, images, or local report JSON wa
 4. Preserve the independently passed `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`. No conversion or 20,778-file extraction rerun is needed.
 
 No ISO, game resources, converted packs, extracted assets, images or local JSON reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — Runtime JPEG termination semantics clarified; v2 report requires compact local readout
+
+#### Additional source-code review
+
+- A closer read of `games/x1/src/main/xgl_jpeg.c` corrects an earlier oversimplification: `StartOfScan()` decodes the MCU grid using the restart interval, then scans its local entropy pointer from the **start of scan data** for the first non-stuffed marker. It returns the pointer to that marker. The outer `x1_xglJpegDecode()` loop terminates on `RST0` or `EOI` (not on every RSTn).
+- Therefore, a UML JPEG with no EOI can still be accepted by this exact runtime path if the first non-stuffed marker encountered by the post-scan search is `RST0`. The nine 48x48 images with five restart markers may follow this convention. The v2 report stores a frequency map of marker names, but not their order; no definitive classification is made until we confirm the first marker is RST0.
+- The runtime's restart handling inside the MCU loop consumes restart markers at the configured DRI interval, without validating their sequence number. The outer marker search is a separate pass. Do not infer validity from restart count alone.
+
+#### v2 metadata interpretation correction
+
+- The console label `Candidatos JPEG estruturais fora de imagens diretamente referenciadas: 373` describes the total list of structural parses retained after excluding candidates strictly inside a direct-reference interval. It includes the direct-reference SOI entries themselves because the interval test is strict at its start boundary. The JSON field `unreferenced_structural_candidates` carries the actual count of starts not present in the table's direct SOI set; read that field before describing the number of unreferenced candidates.
+- These are structural candidate parses, not a proven unique asset inventory: the v2 code can still find raw SOI signatures within unreferenced data and test them independently. Do not use 373 as a count of real unique images.
+
+#### Next action — inspect the two existing small JSON reports, without another ISO pass
+
+- Use the already generated `zohar-x1-uml-pointer-map-v2.json` and `zohar-x1-uml-header-trace.json` from Downloads.
+- Emit the signed nearest-candidate delta histogram and a compact set of distant pointer rows (table offset, signature, nearest candidate delta/dimensions/terminal); list the nine no-marker images with the per-marker restart-name counts; and print the marker trace/failure offset for page `0079.uml` plus nearby raw SOI candidates that failed header parsing.
+- This is a local metadata-only read of JSON created by previous runs. It does not reopen the ISO, call `zconv`/`zmod`, extract anything, create new files, or upload reports.
+- If the nine images' marker counts include RST0, run one targeted metadata-only ordered-marker/DRI trace for those nine known page/offset pairs. Only call the missing-EOI finding acceptable for this runtime when the ordered scan proves the first non-stuffed marker is RST0.
+- Keep the 115 distant references unresolved until a candidate association is demonstrated; candidate distance alone is not a pointer correction.
+
+No game files, ISO, resources, packs, images or local JSON reports were uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
