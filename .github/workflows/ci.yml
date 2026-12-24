@@ -128,12 +128,18 @@ jobs:
             exit 1
           }
           $visualAuditSource = [IO.File]::ReadAllText($visualAuditPath)
-          foreach ($marker in @("--keep-going", "--pack", "--list-visual-patterns", "main.zpk", "render.zpk")) {
+          foreach ($marker in @("--keep-going", "--pack", "--list-visual-patterns", "main.zpk", "render.zpk", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "Get-ProcessDiagnostic")) {
             if ($visualAuditSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
               throw "The isolated visual audit script is missing required marker: $marker"
             }
           }
-          Write-Host "PowerShell 5.1 isolated visual audit syntax and safety markers OK"
+          if ($visualAuditSource -match '(?m)^\s*&\s+\$resolved(?:Zconv|Zmod).*2>&1') {
+            throw "The isolated visual audit script must not merge native stderr into PowerShell's error pipeline."
+          }
+          if ($visualAuditSource.Contains('$LASTEXITCODE')) {
+            throw "The isolated visual audit script must read exit codes from Invoke-NativeProcess results."
+          }
+          Write-Host "PowerShell 5.1 isolated visual audit syntax, native stream handling and safety markers OK"
 
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
