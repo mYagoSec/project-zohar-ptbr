@@ -25,9 +25,11 @@ static inline int x1_uml_is_sof_marker(uint8_t marker) {
 
 /* Parse bounded JPEG marker segments from SOI through SOS. */
 static inline int x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t start, uint16_t *width_out,
-                                    uint16_t *height_out, size_t *scan_start_out) {
+                                    uint16_t *height_out, size_t *scan_start_out, uint8_t *sampling_out,
+                                    uint16_t *restart_interval_out) {
     size_t pos;
-    uint16_t width = 0, height = 0;
+    uint16_t width = 0, height = 0, restart_interval = 0;
+    uint8_t sampling = 0;
     unsigned int marker_count = 0;
 
     if (data == NULL || start > limit || limit - start < 4 ||
@@ -58,12 +60,17 @@ static inline int x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t s
             return 0;
         segment_end = pos + length;
         if (x1_uml_is_sof_marker(marker)) {
-            if (length < 8)
+            if (length < 10)
                 return 0;
             height = (uint16_t)(((uint16_t)data[pos + 3] << 8) | data[pos + 4]);
             width = (uint16_t)(((uint16_t)data[pos + 5] << 8) | data[pos + 6]);
+            sampling = data[pos + 9];
             if (width == 0 || height == 0)
                 return 0;
+        } else if (marker == 0xDD) {
+            if (length != 4)
+                return 0;
+            restart_interval = (uint16_t)(((uint16_t)data[pos + 2] << 8) | data[pos + 3]);
         }
         if (marker == 0xDA) {
             if (width == 0 || height == 0)
@@ -71,6 +78,8 @@ static inline int x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t s
             if (width_out != NULL) *width_out = width;
             if (height_out != NULL) *height_out = height;
             if (scan_start_out != NULL) *scan_start_out = segment_end;
+            if (sampling_out != NULL) *sampling_out = sampling;
+            if (restart_interval_out != NULL) *restart_interval_out = restart_interval;
             return 1;
         }
         pos = segment_end;
@@ -125,7 +134,7 @@ static inline int x1_uml_try_nearby_jpeg(const uint8_t *data, size_t file_size, 
         size_t scan_start = 0, end = 0;
         if (start == table_offset || data[start] != 0xFF || data[start + 1] != 0xD8)
             continue;
-        if (!x1_uml_jpeg_header(data, file_size, start, &width, &height, &scan_start) ||
+        if (!x1_uml_jpeg_header(data, file_size, start, &width, &height, &scan_start, NULL, NULL) ||
             !x1_uml_jpeg_find_eoi(data, scan_start, file_size, &end))
             continue;
         if (++found > 1)
@@ -142,6 +151,70 @@ static inline int x1_uml_try_nearby_jpeg(const uint8_t *data, size_t file_size, 
     out->width = found_width;
     out->height = found_height;
     out->kind = X1_UML_PICTURE_SOURCE_NEARBY;
+    return 1;
+}
+
+/* Verify the runtime's no-EOI convention: the complete MCU grid consumes an ordered
+ * RST0.. sequence, and the first post-scan marker (RST0) is its accepted stop marker. */
+static inline int x1_uml_jpeg_rst0_compatible(const uint8_t *data, size_t scan_start, size_t limit,
+                                              uint16_t width, uint16_t height, uint8_t sampling,
+                                              uint16_t restart_interval, size_t *end_out) {
+    size_t pos = scan_start;
+    size_t last_end = 0;
+    unsigned int count = 0;
+    unsigned int mcu_width;
+    unsigned int mcu_height;
+    unsigned int mcu_count;
+    unsigned int expected;
+
+    if (restart_interval == 0)
+        return 0;
+    if (sampling == 0x11) {
+        mcu_width = 8;
+        mcu_height = 8;
+    } else if (sampling == 0x21) {
+        mcu_width = 16;
+        mcu_height = 8;
+    } else if (sampling == 0x22) {
+        mcu_width = 16;
+        mcu_height = 16;
+    } else {
+        return 0;
+    }
+    while (pos < limit) {
+        size_t code_pos;
+        uint8_t code;
+        if (data[pos] != 0xFF) {
+            pos++;
+            continue;
+        }
+        code_pos = pos + 1;
+        while (code_pos < limit && data[code_pos] == 0xFF)
+            code_pos++;
+        if (code_pos >= limit)
+            return 0;
+        code = data[code_pos];
+        if (code == 0x00) {
+            pos = code_pos + 1;
+            continue;
+        }
+        if (code >= 0xD0 && code <= 0xD7) {
+            if (code != (uint8_t)(0xD0 + (count % 8)))
+                return 0;
+            count++;
+            last_end = code_pos + 1;
+            pos = code_pos + 1;
+            continue;
+        }
+        return 0;
+    }
+    mcu_count = ((unsigned int)width + mcu_width - 1) / mcu_width;
+    mcu_count *= ((unsigned int)height + mcu_height - 1) / mcu_height;
+    expected = (mcu_count - 1) / restart_interval;
+    if (expected == 0 || count != expected || last_end == 0)
+        return 0;
+    if (end_out != NULL)
+        *end_out = last_end;
     return 1;
 }
 
@@ -186,7 +259,7 @@ static inline int x1_uml_app13_thumbnail(const uint8_t *data, size_t file_size, 
                 size_t scan_start = 0, encoded_end = 0;
                 if (data[candidate] != 0xFF || data[candidate + 1] != 0xD8)
                     continue;
-                if (!x1_uml_jpeg_header(data, segment_end, candidate, &width, &height, &scan_start) ||
+                if (!x1_uml_jpeg_header(data, segment_end, candidate, &width, &height, &scan_start, NULL, NULL) ||
                     width != 48 || height != 48 ||
                     !x1_uml_jpeg_find_eoi(data, scan_start, segment_end, &encoded_end))
                     continue;
@@ -239,14 +312,20 @@ static inline int x1_uml_try_app13_wrapper(const uint8_t *data, size_t file_size
 /* Exact direct -> unique nearby standalone -> unique nested APP13 thumbnail. */
 static inline int x1_uml_resolve_picture(const uint8_t *data, size_t file_size, size_t table_offset,
                                          X1UmlPictureSource *out) {
-    uint16_t width = 0, height = 0;
-    size_t scan_start = 0;
+    uint16_t width = 0, height = 0, restart_interval = 0;
+    uint8_t sampling = 0;
+    size_t scan_start = 0, encoded_end = 0;
 
     if (data == NULL || out == NULL || file_size < 2 || table_offset > file_size - 2)
         return 0;
-    if (x1_uml_jpeg_header(data, file_size, table_offset, &width, &height, &scan_start)) {
+    if (x1_uml_jpeg_header(data, file_size, table_offset, &width, &height, &scan_start, &sampling,
+                           &restart_interval)) {
+        if (!x1_uml_jpeg_find_eoi(data, scan_start, file_size, &encoded_end) &&
+            !x1_uml_jpeg_rst0_compatible(data, scan_start, file_size, width, height, sampling,
+                                         restart_interval, &encoded_end))
+            return 0;
         out->offset = table_offset;
-        out->encoded_end = 0; /* Direct streams may terminate at a verified RST0. */
+        out->encoded_end = encoded_end;
         out->width = width;
         out->height = height;
         out->kind = X1_UML_PICTURE_SOURCE_DIRECT;
