@@ -78,6 +78,20 @@ class UmlImageAuditTests(unittest.TestCase):
             self.assertNotIn("PRIVATE PAGE TEXT", serialized)
             self.assertNotIn(first.hex(), serialized)
 
+    def test_rejects_jpeg_modes_not_supported_by_x1_runtime(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            page = root / "files/data/umn/0006.uml"
+            progressive = bytearray(jpeg_fixture(48, 48))
+            progressive[3] = 0xC2  # SOF2; the X1 decoder handles SOF0 only.
+            make_page(page, b"MAIL TEXT", [(0, 0, bytes(progressive))])
+
+            result = audit(root)
+            self.assertEqual(result["picture_slots_referenced"], 1)
+            self.assertEqual(result["picture_references_valid"], 0)
+            self.assertEqual(len(result["issues"]), 1)
+            self.assertIn("supported nearby/APP13 layout", result["issues"][0]["problem"])
+
     def test_invalid_offsets_and_non_jpeg_references_are_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
