@@ -2642,3 +2642,34 @@ No game resources, ISO, converted packs, images, extracted assets, or local diag
 4. Do not repeat the v6 conversion or 20,778-file extraction. Preserve `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL`; that independent selected visual-source identity gate remains passed.
 
 No ISO, game data, packs, images, extracted assets or diagnostic JSON was uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
+
+
+### 24/12/2026 — Pointer-map v1 invalidated; JPEG segment-boundary bug fixed in local v2
+
+#### User result and diagnosis
+
+- The user ran local `zohar-x1-uml-pointer-map.py`. Its self-test passed and it read 326 pages / 347 table references, but the script crashed during its final console detail list with `NameError: name 'no_near' is not defined`. The JSON had already been written before this print-time exception.
+- More importantly, the printed structural counts from v1 are **not valid for classification**. The v1 helper treated the next raw byte sequence `FF D8` as a JPEG boundary *before parsing the previous JPEG header*. JPEG APP/other segment payloads may contain those bytes as ordinary payload. The parser must use each segment's declared length to skip payload; an arbitrary raw SOI occurrence cannot truncate the header.
+- This incorrect boundary rule explains why v1 downgraded 191 direct references from the prior, page-bounded trace's 200 valid SOS headers to `segment-exceeds-page`, and why its 332 raw candidate SOIs / 347 EOI conclusions cannot be treated as true image counts. V1 also scanned entropy to the next raw SOI, which could produce false stream boundaries or borrow a later EOI. Its output is superseded; do not make code or audit decisions from those counts.
+- The `NameError` itself is a separate console reporting bug. It happened after the report was written and after all aggregate output. It is fixed in the replacement helper.
+
+#### Corrected local helper v2
+
+- Prepared `/mnt/data/zohar-x1-uml-pointer-map-v2.py`; it is **local only**, not committed to GitHub.
+- Header parsing now always uses the UML page boundary and the JPEG parser's own segment-length walking. A raw `FF D8` inside APP payload no longer truncates a preceding header.
+- For entropy scanning, the next exact table-referenced SOI is used as a stronger boundary (or page end if there is no later table-referenced start), preventing a candidate image from borrowing a later table image's EOI.
+- Raw SOI candidates that fall within a directly table-referenced JPEG interval are excluded from the unreferenced-candidate list. Unresolved table pointers are compared against unreferenced structural candidates, not against already assigned table images.
+- Replaced the undefined `no_near` print variable with a local list built from the report states. Console output is generated only after the JSON report is saved.
+- The new helper passed Python bytecode compilation, CLI help, module import and synthetic self-tests. The self-test places a raw `FF D8` pair inside an APP payload, verifies the real JPEG header still reaches SOS, verifies a pointer into that known stream is identified as such, and confirms the embedded marker is not counted as a separate valid candidate. These are script tests only, not findings about the user's ISO.
+
+#### Next action
+
+1. Download `zohar-x1-uml-pointer-map-v2.py` and save it beside the already downloaded `zohar-x1-uml-header-trace.py` in Downloads.
+2. Run in PowerShell:
+   ```powershell
+   python "$env:USERPROFILE\\Downloads\\zohar-x1-uml-pointer-map-v2.py"
+   ```
+3. Review the new page-bounded header states, direct-reference intervals, nearby and distant *unreferenced* candidates, and candidate terminal markers. Do not compare its counts to the v1 totals as if they were measuring the same thing; v1's SOI-boundary assumption was invalid.
+4. No conversion, re-extraction, pack generation, install, or runtime source edit is authorized by this metadata result. Preserve the independent `AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL` pass.
+
+No ISO, game assets, extracted resources, packs, images, or local report JSON was uploaded. The active installed `%APPDATA%\\zohar\\data\\x1` remains untouched.
