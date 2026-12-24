@@ -24,7 +24,7 @@ SOF_MARKERS = {
 STANDALONE_MARKERS = {0x01, 0xD8, 0xD9, *range(0xD0, 0xD8)}
 
 
-def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None) -> dict[str, int] | None:
+def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None, runtime_only: bool = False) -> dict[str, int] | None:
     """Parse one JPEG from SOI through SOS, respecting every segment length."""
     if limit is None:
         limit = len(data)
@@ -58,6 +58,8 @@ def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None) -> dic
         segment_end = pos + segment_length
 
         if marker in SOF_MARKERS:
+            if runtime_only and marker != 0xC0:
+                return None
             if segment_length < 10:
                 return None
             height = struct.unpack_from(">H", data, pos + 3)[0]
@@ -139,8 +141,9 @@ def _rst0_runtime_compatible(header: dict[str, int], scan: dict[str, Any]) -> bo
     return scan["restarts"] == [0xD0 + (i % 8) for i in range(expected)]
 
 
-def _jpeg_target(data: bytes, start: int, limit: int, require_eoi: bool = False) -> dict[str, Any] | None:
-    header = _parse_jpeg_header(data, start, limit)
+def _jpeg_target(data: bytes, start: int, limit: int, require_eoi: bool = False,
+                 runtime_only: bool = False) -> dict[str, Any] | None:
+    header = _parse_jpeg_header(data, start, limit, runtime_only=runtime_only)
     if header is None:
         return None
     scan = _scan_jpeg_entropy(data, header["scan_start"], limit)
@@ -194,7 +197,7 @@ def _wrapper_app13_candidates(data: bytes, wrapper_start: int, limit: int) -> li
             for candidate in range(payload_start, segment_end - 1):
                 if data[candidate:candidate + 2] != b"\xff\xd8":
                     continue
-                target = _jpeg_target(data, candidate, segment_end, require_eoi=True)
+                target = _jpeg_target(data, candidate, segment_end, require_eoi=True, runtime_only=True)
                 if target is not None and target["width"] == 48 and target["height"] == 48:
                     candidates.append(target)
             return candidates
@@ -207,7 +210,7 @@ def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
     if table_offset < 0 or table_offset + 2 > len(data):
         raise ValueError("picture offset is outside the page")
 
-    direct = _jpeg_target(data, table_offset, len(data))
+    direct = _jpeg_target(data, table_offset, len(data), runtime_only=True)
     if direct is not None:
         direct["resolution"] = "direct"
         return direct
@@ -218,7 +221,7 @@ def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
     for candidate in range(first, last + 1):
         if candidate == table_offset or data[candidate:candidate + 2] != b"\xff\xd8":
             continue
-        target = _jpeg_target(data, candidate, len(data), require_eoi=True)
+        target = _jpeg_target(data, candidate, len(data), require_eoi=True, runtime_only=True)
         if target is not None:
             target["resolution"] = "nearby"
             nearby.append(target)
