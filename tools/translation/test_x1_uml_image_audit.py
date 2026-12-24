@@ -193,12 +193,17 @@ class UmlImageAuditTests(unittest.TestCase):
             + append_segment(0xE0, bytes(14))
             + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
         )
-        wrapper_start = 560
-        data = bytearray(wrapper_start + len(wrapper))
-        data[484:484 + len(thumbnail)] = thumbnail
-        data[516:516 + len(thumbnail)] = thumbnail
-        data[wrapper_start:wrapper_start + len(wrapper)] = wrapper
+        app_payload = bytes(26) + thumbnail + bytes(2) + wrapper
+        outer = (
+            b"\xff\xd8"
+            + append_segment(0xE0, app_payload)
+            + jpeg_fixture(64, 32)[2:]
+        )
+        data = bytearray(484 + len(outer))
+        data[484:484 + len(outer)] = outer
 
+        # Both valid JPEGs begin inside the ±16-byte search window. The APP13
+        # wrapper is separately discoverable, but ambiguity must win first.
         with self.assertRaisesRegex(ValueError, "ambiguous nearby JPEG candidates"):
             resolve_uml_picture(bytes(data), 500)
 
