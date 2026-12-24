@@ -2403,3 +2403,30 @@ The wrapper extracts both ZIP layers automatically, verifies all pinned hashes, 
 If the corrected `zconv` returns a genuine nonzero code, the console and `logs\zconv-convert.log` will now include stdout/stderr and its actual exit code. Send only the final console summary/error and log paths, not ISO files, packs, images, or extracted game resources.
 
 No game assets, ISO, packs, images, text or extracted resources were uploaded or committed. `main`, upstream, installed packages and active game data remain untouched.
+
+### 24/12/2026 — source conversion passed; JSON visual manifest flattening fixed (CI pending)
+
+#### Second user-side attempt: precise result
+
+- The v2 wrapper correctly fell back to immutable source snapshot `a8889ab5369ca3989ee140a4e10c594fd2021732`, verified the CI #94 artifact and all pinned executable hashes, and started a new isolated work root: `C:\Users\Yago\AppData\Local\Temp\zohar-x1-visual-ci94-e68cd3e0e5d9478f8717f2d30505d049`.
+- `zconv convert` completed with exit code 0 and produced the expected isolated `main.zpk` / `render.zpk`.
+- `zmod extract` returned exit 0 but created no `visual-raw\files`; the identity audit therefore reported `AUDIT_ERROR: Expected zmod --raw output folder not found`. UML reported 0/0 because no raw files existed. This is a failed/incomplete audit, not a resource identity result and not evidence of an ISO problem.
+- The console showed `Extracting 1 groups` even though `VISUAL_RESOURCE_PATTERNS` contains 15 independent entries. Root cause: the PowerShell 5.1 `ConvertFrom-Json` pipeline wrapped the top-level JSON array as one pipeline object; the `@(...)` capture kept one nested object, so the native `zmod` invocation received one aggregate argument instead of 15 separate glob arguments. It matched no source paths and returned success for an empty selection.
+- The ISO was not altered. No installed `%APPDATA%\zohar\data\x1` packs were read or changed, and no mod pack was created or installed. Preserve the failed work root until a later successful audit; do not rerun into it.
+
+#### Correction in the fork
+
+- Added `Read-VisualPatternManifest`, which parses the JSON and explicitly iterates each array entry into a `List[string]` before returning a string array.
+- The runner now refuses to continue unless exactly 15 independent visual patterns are loaded, saves the exact patterns locally to `logs\visual-patterns.txt`, and passes the flattened arguments separately to `zmod`.
+- After extraction, the runner now requires `visual-raw\files` to exist and to contain at least one file. An empty selection can no longer be mistaken for a successful extraction/audit even when `zmod` itself returns exit 0.
+- The PowerShell 5.1 self-test now parses a synthetic JSON array with three distinct patterns and verifies order and count, in addition to the existing stdout/stderr and exit-code tests. CI asserts the marker for this new test.
+- Runner fix commit: `91a0304cd0c9b7f02d9b99e42e64a55d3435db5b`. Workflow/self-test commit: `94bb4655f28b6eab94e36c13220b330e20cc5908`.
+- GitHub Actions run **#101** (`51510102885`) is validating this change on Windows. Python tests have started/passed through the initial setup; PowerShell manifest self-test, Windows build, CTest and artifact steps are pending at this checkpoint.
+
+#### Next action
+
+1. Finish CI #101; do not ask the user to rerun until the PowerShell 5.1 JSON-array self-test and the full Windows build/CTest pass.
+2. Prepare a v3 wrapper pinning immutable source commit `94bb4655f28b6eab94e36c13220b330e20cc5908`, retaining the existing verified CI #94 package and adding checks for `Read-VisualPatternManifest`, `VISUAL_PATTERN_MANIFEST_SELF_TEST`, the exact 15-pattern guard and non-empty raw extraction guard.
+3. The next attempt must use another new work directory. On success, review only aggregate resource counts, differences, path names, sizes and hashes. No ISO, packs, images, raw assets or extracted game text may be uploaded.
+
+The first and second local attempts both left the original ISO and active installed packs untouched. Neither attempt produced a visual identity result. The local `929/929` result remains restricted to the earlier text/data/scene manifest and does not validate visual resources.
