@@ -2502,3 +2502,28 @@ Neither the 929/929 earlier text/data/scene identity result nor any of the three
 4. Review only the console summary, log paths, aggregate resource counts, discrepancy paths, sizes and hashes. Never upload the ISO, packs, images, raw files, extracted game text or local audit reports.
 
 The selected visual-source byte-identity and UML/JPEG structural audit is still pending on the user's actual ISO. The CI result validates the runner and application build; it does not establish visual identity or correct in-game rendering.
+
+### 24/12/2026 — v4 local launcher passed all checks but was blocked by the 16 GB free-space guard
+
+#### Fourth user-side attempt: exact result
+
+- The user ran `run-zohar-x1-visual-audit-ci94-v4.ps1`. The immutable source snapshot `3fab3df0ebae7c95766883b27777fc92667cd863` downloaded successfully; all three Windows PowerShell 5.1 self-tests passed (native process capture, 15-pattern JSON expansion, and missing log-directory recreation). The CI #94 artifact and all three executable hashes also verified successfully.
+- The audit runner's preflight then reported only **15.8 GB available on C:** against its default **16 GB minimum**. The check occurs before it creates the audit work root and before `zconv convert`; therefore conversion did not start, and there is no new conversion result, extraction result or visual identity result from this attempt.
+- The wrapper printed a prospective work-root path (`C:\Users\Yago\AppData\Local\Temp\zohar-x1-visual-ci94-v4-24eafd510a49494db6257a04932744cf`) and its generic outer error mentioned preserved partial output. However, the runner performs the space check before creating that directory, so this path is nominal and should not be treated as a folder containing audit output. Source snapshot and package staging folders were created separately under `%TEMP%`.
+- The ISO and installed `%APPDATA%\zohar\data\x1\main.zpk` / `render.zpk` remain untouched. No mod pack was created or installed, and no game content was uploaded.
+
+#### v5 local launcher prepared
+
+- Local helper prepared as `run-zohar-x1-visual-audit-ci94-v5.ps1`; it is not a game package and is not committed to the repository.
+- It keeps the already validated immutable source snapshot `3fab3df0ebae7c95766883b27777fc92667cd863`, the verified CI #94 artifact and its pinned executable hashes. CI #103 (`51521575119`) validated the runner implementation and full Windows build; later repository changes remain documentation-only.
+- v5 accepts `-WorkRootParent` to place all temporary source/package staging and the audit output on a selected volume. It checks that volume's capacity **before** downloading or extracting anything. It requires the runner's configured free-space minimum plus a 1 GB staging reserve (17 GB by default), so the nested runner still sees at least 16 GB after staging. It forwards `-MinimumFreeSpaceGB` to the validated runner.
+- The wrapper now reports accurately whether the audit work directory was created. It no longer claims that output was preserved when the space guard stopped execution before creating the work root. On a fully successful audit, disposable source/package staging is removed; the actual audit output remains in the work root. Failed staging is retained for diagnosis.
+
+#### Next local action
+
+1. Do not run v4 again. The user can either free at least **2 GB** on C: and run v5 with its default `%TEMP%` destination, or choose another available volume with at least **17 GB free** by passing an appropriate `-WorkRootParent` path (for example `D:\Temp`, only if that drive/path exists and has sufficient free space).
+2. Keep `zohar-windows-x86_64-ci94.zip` in `%USERPROFILE%\Downloads` under the same name. No fresh program artifact download is needed.
+3. The v5 run must be performed only after its early capacity check passes. Preserve the three earlier incomplete audit attempts; the v4 nominal work-root path did not reach conversion and should not be mistaken for another partial conversion.
+4. Review only console summary, logs, aggregate counts, discrepancy paths, sizes and hashes. Never upload ISO, packs, images, raw assets, extracted game text or local audit reports.
+
+The selected visual-source byte-identity and UML/JPEG structural audit remains pending on the actual local ISO. The fourth attempt establishes only that all runner/package integrity checks pass and that C: currently has insufficient space for the safety policy.
