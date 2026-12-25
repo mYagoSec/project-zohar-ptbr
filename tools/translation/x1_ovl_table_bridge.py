@@ -743,6 +743,7 @@ def load_ov10_address_map(
         address = str(raw_address).lower()
         evidence = data_evidence[raw_address]
         variable = evidence.get("cell_variable")
+        symbol = evidence.get("symbol")
         cell_key = evidence.get("cell_text_key")
         cell_source_file = evidence.get("cell_source_file")
         source_file = evidence.get("source_file")
@@ -751,6 +752,8 @@ def load_ov10_address_map(
         if (
             not isinstance(variable, str)
             or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", variable)
+            or not isinstance(symbol, str)
+            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", symbol)
             or cell_key != key
             or not isinstance(cell_source_file, str)
             or not cell_source_file.startswith("games/x1/src/ov10/")
@@ -769,7 +772,7 @@ def load_ov10_address_map(
             or not isinstance(evidence.get("usage_audit"), str)
             or "no direct assignment or common write-API destination reference" not in evidence["usage_audit"]
             or evidence.get("declaration_shape") != (
-                f"char {variable}[{source_size}] = <initialized literal>"
+                f"char {symbol}[{source_size}] = <initialized literal>"
             )
         ):
             raise ValueError(f"OV10 .data address {address} has incomplete static-array proof")
