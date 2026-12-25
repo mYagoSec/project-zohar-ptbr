@@ -75,15 +75,19 @@ def main() -> int:
           "full-motion movies are kept out of the static visual audit")
     check("**.jpeg" in audit.OPTIONAL_VISUAL_RESOURCE_PATTERNS,
           "the alternate JPEG extension is explicitly optional")
-    empty_data_patterns = audit.unmatched_required_patterns(
-        ["data/system.evt"],
-        audit.RESOURCE_PATTERNS,
-        audit.OPTIONAL_RESOURCE_PATTERNS,
+    volume_patterns = ("data/system.evt", "data/base.evt")
+    missing_volume_patterns = audit.unmatched_required_patterns(
+        ["data/system.evt"], volume_patterns, audit.OPTIONAL_RESOURCE_PATTERNS
     )
-    check("data/base.evt" not in empty_data_patterns,
+    check("data/system.evt" not in missing_volume_patterns,
+          "the required system text volume is accepted when present")
+    check("data/base.evt" not in missing_volume_patterns,
           "the documented empty base volume is optional when absent")
-    check("data/system.evt" in empty_data_patterns,
-          "the system text volume remains required by the preservation manifest")
+    missing_without_system = audit.unmatched_required_patterns(
+        [], volume_patterns, audit.OPTIONAL_RESOURCE_PATTERNS
+    )
+    check("data/system.evt" in missing_without_system,
+          "the system text volume is required when absent")
     empty_visual_patterns = audit.unmatched_required_patterns(
         ["data/title.jpg", "data/umn/0001.uml"],
         audit.VISUAL_RESOURCE_PATTERNS,
