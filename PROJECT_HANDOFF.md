@@ -3496,3 +3496,10 @@ Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi en
 - CI #147 (run 51821488089) foi cancelada pela regra de concorrência após novo push, antes das verificações relevantes. CI #148 (run 51821498700) testa o HEAD `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`; estado observado: `in_progress`, Windows job ainda em CMake Configure. Python, diagnóstico PowerShell, auditoria visual PowerShell, instalação das ferramentas e restore da biblioteca passaram. Não declarar a #148 aprovada até Build, CTest e artifact concluírem.
 - Ao baixar a cópia local do PS1 para o Windows PowerShell 5.1, salvar/reescrever como UTF-8 com BOM antes de executar para evitar caracteres acentuados corrompidos na saída do console. Isso só afeta a exibição dos textos, não o processamento/bytes.
 - Após CI #148 verde, a próxima execução local deve baixar PS1 e Python do commit imutável `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`, validar que o Python contém `"**.ipu"` e que o PS1 contém `Packs existentes (somente leitura):`, reexecutar `-MediaOnly -ExistingMainPack` com novo WorkRoot, sem converter novamente. O novo manifesto deve extrair os PSS e todos os IPU físicos e deixar CAP opcional.
+
+
+#### Verificação complementar do curinga de extração `**.ipu`
+
+- Revisado `tools/zmod/zmod_tool.cpp` no commit `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`, função `glob()` / `chosen()` (comentários e implementação próximos às linhas 199–235).
+- O próprio `zmod` documenta `**` como curinga que atravessa componentes/pastas, enquanto `*` fica restrito a um componente. A função `glob()` trata `**` com busca através dos caracteres de caminho; `chosen()` aplica o padrão a caminhos e ancestrais de diretório.
+- Portanto, `**.ipu` é suportado pelo extrator C++ e cobre tanto `data/movie/small/*.ipu` quanto `data/namco.ipu` / `data/logo_msi.ipu`. A confirmação é de código-fonte; a contagem exata desses arquivos ainda precisa vir da próxima execução local, sem presumir antecipadamente quantos existem no pack convertido.
