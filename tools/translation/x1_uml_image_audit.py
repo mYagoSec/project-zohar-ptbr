@@ -24,8 +24,80 @@ SOF_MARKERS = {
 STANDALONE_MARKERS = {0x01, 0xD8, 0xD9, *range(0xD0, 0xD8)}
 
 
+def _probe_runtime_jpeg_header(
+    data: bytes, start: int, limit: int | None = None
+) -> tuple[str, dict[str, int] | None]:
+    """Return valid, no-frame-wrapper, or invalid for the retail Episode I JPEG path."""
+    if limit is None:
+        limit = len(data)
+    limit = min(limit, len(data))
+    if start < 0 or start + 2 > limit or data[start:start + 2] != b"\xff\xd8":
+        return "no-frame", None
+    if start + 4 > limit:
+        return "invalid", None
+
+    pos = start + 2
+    width = height = sampling = restart_interval = 0
+    marker_count = 0
+    frame_seen = False
+    while pos < limit and marker_count < 128:
+        if data[pos] != 0xFF:
+            return ("invalid" if frame_seen else "no-frame"), None
+        while pos < limit and data[pos] == 0xFF:
+            pos += 1
+        if pos >= limit:
+            return "invalid", None
+
+        marker = data[pos]
+        pos += 1
+        marker_count += 1
+        if marker == 0xD9:
+            return ("invalid" if frame_seen else "no-frame"), None
+        if marker in STANDALONE_MARKERS - {0xD9}:
+            continue
+        if pos + 2 > limit:
+            return "invalid", None
+        segment_length = struct.unpack_from(">H", data, pos)[0]
+        if segment_length < 2 or pos + segment_length > limit:
+            return "invalid", None
+        segment_end = pos + segment_length
+
+        if marker in SOF_MARKERS:
+            if frame_seen or marker != 0xC0 or segment_length != 17 or data[pos + 7] != 3:
+                return "invalid", None
+            height = struct.unpack_from(">H", data, pos + 3)[0]
+            width = struct.unpack_from(">H", data, pos + 5)[0]
+            sampling = data[pos + 9]
+            if width <= 0 or height <= 0:
+                return "invalid", None
+            frame_seen = True
+        elif marker == 0xDD:
+            if segment_length != 4:
+                return "invalid", None
+            restart_interval = struct.unpack_from(">H", data, pos + 2)[0]
+
+        if marker == 0xDA:
+            if not frame_seen or segment_length != 12 or data[pos + 2] != 3:
+                return "invalid", None
+            return "valid", {
+                "width": width,
+                "height": height,
+                "sampling": sampling,
+                "restart_interval": restart_interval,
+                "scan_start": segment_end,
+            }
+        pos = segment_end
+
+    if frame_seen or (marker_count >= 128 and pos < limit):
+        return "invalid", None
+    return "no-frame", None
+
+
 def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None, runtime_only: bool = False) -> dict[str, int] | None:
     """Parse one JPEG from SOI through SOS, respecting every segment length."""
+    if runtime_only:
+        status, header = _probe_runtime_jpeg_header(data, start, limit)
+        return header if status == "valid" else None
     if limit is None:
         limit = len(data)
     limit = min(limit, len(data))
@@ -58,8 +130,6 @@ def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None, runtim
         segment_end = pos + segment_length
 
         if marker in SOF_MARKERS:
-            if runtime_only and (marker != 0xC0 or segment_length != 17 or data[pos + 7] != 3):
-                return None
             if segment_length < 10:
                 return None
             height = struct.unpack_from(">H", data, pos + 3)[0]
@@ -74,8 +144,6 @@ def _parse_jpeg_header(data: bytes, start: int, limit: int | None = None, runtim
 
         if marker == 0xDA:
             if width <= 0 or height <= 0:
-                return None
-            if runtime_only and (segment_length != 12 or data[pos + 2] != 3):
                 return None
             return {
                 "width": width,
@@ -212,8 +280,12 @@ def resolve_uml_picture(data: bytes, table_offset: int) -> dict[str, Any]:
     if table_offset < 0 or table_offset + 2 > len(data):
         raise ValueError("picture offset is outside the page")
 
-    direct_header = _parse_jpeg_header(data, table_offset, len(data), runtime_only=True)
-    if direct_header is not None:
+    direct_status, direct_header = _probe_runtime_jpeg_header(data, table_offset, len(data))
+    if direct_status == "invalid":
+        # A SOI followed by an unsupported or malformed frame owns this table offset.
+        # Do not hide the bad source by accepting a nearby JPEG or APP13 thumbnail.
+        raise ValueError("direct JPEG frame is malformed or unsupported")
+    if direct_status == "valid" and direct_header is not None:
         direct = _jpeg_target(data, table_offset, len(data), runtime_only=True)
         if direct is not None:
             direct["resolution"] = "direct"

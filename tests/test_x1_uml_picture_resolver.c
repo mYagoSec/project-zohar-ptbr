@@ -194,6 +194,62 @@ static void test_rejects_bad_direct_scan_without_app13_fallback(void) {
     CHECK(!x1_uml_resolve_picture(page, pos, 100, &source));
 }
 
+static void test_invalid_direct_frame_does_not_fall_back_to_app13(void) {
+    uint8_t page[2048] = {0}, valid[128], direct[128], thumbnail[128], app0[14] = {0};
+    uint8_t app13[406 + 128 + 20];
+    size_t direct_size = make_jpeg(valid, sizeof(valid), 48, 48, 1);
+    size_t thumbnail_size = make_jpeg(thumbnail, sizeof(thumbnail), 48, 48, 1);
+    const size_t scan_offset = 21;
+    X1UmlPictureSource source;
+    int variant;
+
+    memset(app13, 0x66, sizeof(app13));
+    memcpy(app13 + 406, thumbnail, thumbnail_size);
+
+    for (variant = 0; variant < 4; variant++) {
+        size_t pos = 164;
+        memcpy(direct, valid, direct_size);
+        if (variant == 0)
+            direct[3] = 0xC2; /* Unsupported progressive SOF2. */
+        else if (variant == 1)
+            direct[11] = 1; /* Malformed SOF0 component count. */
+        else if (variant == 2)
+            direct[scan_offset + 4] = 1; /* Malformed SOS component count. */
+        else
+            direct[scan_offset + 3] = 13; /* Noncanonical SOS segment length. */
+
+        memset(page, 0, sizeof(page));
+        memcpy(page + 100, direct, direct_size);
+        page[pos++] = 0xFF; page[pos++] = 0xD8;
+        pos = append_segment(page, sizeof(page), pos, 0xE0, app0, sizeof(app0));
+        pos = append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
+
+        /* A valid APP13 fallback sits at the edge of the wrapper search window. */
+        CHECK(!x1_uml_resolve_picture(page, pos, 100, &source));
+    }
+}
+
+static void test_app13_wrapper_at_exact_table_offset_remains_eligible(void) {
+    uint8_t page[2048] = {0}, thumbnail[128], app0[14] = {0};
+    uint8_t app13[406 + 128 + 20];
+    size_t thumbnail_size = make_jpeg(thumbnail, sizeof(thumbnail), 48, 48, 1);
+    size_t pos = 300;
+    X1UmlPictureSource source;
+
+    memset(app13, 0x55, sizeof(app13));
+    memcpy(app13 + 406, thumbnail, thumbnail_size);
+    page[pos++] = 0xFF; page[pos++] = 0xD8;
+    pos = append_segment(page, sizeof(page), pos, 0xE0, app0, sizeof(app0));
+    pos = append_segment(page, sizeof(page), pos, 0xED, app13, sizeof(app13));
+    pos = append_segment(page, sizeof(page), pos, 0xE2, app0, sizeof(app0));
+
+    /* This reproduces page 0079: the table offset is the wrapper's own SOI. */
+    CHECK(x1_uml_resolve_picture(page, pos, 300, &source));
+    CHECK(source.kind == X1_UML_PICTURE_SOURCE_APP13);
+    CHECK(source.offset == 300 + 2 + 18 + 4 + 406);
+    CHECK(source.width == 48 && source.height == 48);
+}
+
 static void test_rejects_non_three_component_uml_jpegs(void) {
     uint8_t page[512] = {0}, jpeg[128];
     size_t bytes;
@@ -262,6 +318,8 @@ int main(int argc, char **argv) {
     test_direct_and_nearby();
     test_rst0_direct_stream();
     test_rejects_bad_direct_scan_without_app13_fallback();
+    test_invalid_direct_frame_does_not_fall_back_to_app13();
+    test_app13_wrapper_at_exact_table_offset_remains_eligible();
     test_rejects_non_three_component_uml_jpegs();
     test_rejects_unsupported_progressive_sof();
     test_rejects_ambiguous_nearby_before_app13_fallback();

@@ -94,7 +94,7 @@ class UmlImageAuditTests(unittest.TestCase):
             self.assertEqual(result["picture_slots_referenced"], 1)
             self.assertEqual(result["picture_references_valid"], 0)
             self.assertEqual(len(result["issues"]), 1)
-            self.assertIn("supported nearby/APP13 layout", result["issues"][0]["problem"])
+            self.assertIn("direct JPEG frame is malformed or unsupported", result["issues"][0]["problem"])
 
     def test_rejects_uml_component_counts_and_scan_lengths_not_supported_by_runtime(self):
         valid = bytearray(jpeg_fixture(48, 48))
@@ -115,8 +115,64 @@ class UmlImageAuditTests(unittest.TestCase):
 
         for description, payload in invalid_cases:
             with self.subTest(description=description):
-                with self.assertRaisesRegex(ValueError, "supported nearby/APP13 layout"):
+                with self.assertRaisesRegex(ValueError, "direct JPEG frame is malformed or unsupported"):
                     resolve_uml_picture(bytes(payload), 0)
+
+    def test_invalid_direct_frame_does_not_fall_back_to_app13(self):
+        valid = jpeg_fixture(48, 48)
+        scan = valid.index(b"\xff\xda")
+        invalid_frames = []
+
+        progressive = bytearray(valid)
+        progressive[3] = 0xC2  # Unsupported SOF2.
+        invalid_frames.append(("unsupported SOF", progressive))
+
+        bad_sof = bytearray(valid)
+        bad_sof[11] = 1  # SOF0 with one component instead of three.
+        invalid_frames.append(("malformed SOF0", bad_sof))
+
+        bad_sos_count = bytearray(valid)
+        bad_sos_count[scan + 4] = 1  # SOS with one component.
+        invalid_frames.append(("malformed SOS component count", bad_sos_count))
+
+        bad_sos_length = bytearray(valid)
+        struct.pack_into(">H", bad_sos_length, scan + 2, 13)
+        invalid_frames.append(("malformed SOS length", bad_sos_length))
+
+        thumbnail = jpeg_fixture(48, 48)
+        wrapper = (
+            b"\xff\xd8"
+            + append_segment(0xE0, bytes(14))
+            + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
+        )
+        direct_offset = 100
+        wrapper_offset = direct_offset + 64
+
+        for description, direct in invalid_frames:
+            with self.subTest(description=description):
+                data = bytearray(wrapper_offset + len(wrapper))
+                data[direct_offset:direct_offset + len(direct)] = direct
+                data[wrapper_offset:wrapper_offset + len(wrapper)] = wrapper
+                with self.assertRaisesRegex(ValueError, "direct JPEG frame is malformed or unsupported"):
+                    resolve_uml_picture(bytes(data), direct_offset)
+
+    def test_app13_wrapper_at_exact_table_offset_remains_eligible(self):
+        thumbnail = jpeg_fixture(48, 48)
+        wrapper = (
+            b"\xff\xd8"
+            + append_segment(0xE0, bytes(14))
+            + append_segment(0xED, bytes(406) + thumbnail + bytes(20))
+            + append_segment(0xE2, bytes(40))
+        )
+        wrapper_start = 300
+        data = bytearray(wrapper_start + len(wrapper))
+        data[wrapper_start:wrapper_start + len(wrapper)] = wrapper
+
+        # This reproduces the page-0079 boundary: the table points at the wrapper SOI.
+        result = resolve_uml_picture(bytes(data), wrapper_start)
+        self.assertEqual(result["resolution"], "APP13")
+        self.assertEqual(result["offset"], wrapper_start + 2 + 18 + 4 + 406)
+        self.assertEqual((result["width"], result["height"]), (48, 48))
 
     def test_invalid_offsets_and_non_jpeg_references_are_reported(self):
         with tempfile.TemporaryDirectory() as temp:
