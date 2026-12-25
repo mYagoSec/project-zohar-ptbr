@@ -3399,7 +3399,7 @@ Nenhuma ISO, imagem, texto de jogo, pack, extração ou relatório contendo stri
 #### Procedimento local aprovado para a próxima etapa — somente auditoria MediaOnly
 
 - Script validado na CI: `tools/translation/x1_visual_preservation_audit.ps1`, blob `f26da6ce2cc91bdcc8b4691eb0ee955ac20177ac`, branch `work/ptbr-compat`. Interface confirmada: `-IsoPath`, `-ZconvExe`, `-ZmodExe`, `-ExtractorRoot`, `-MediaOnly`, `-ExistingMainPack`; limite padrão `MinimumFreeSpaceGB = 16`.
-- Depois de atualizar o checkout local para o commit `09c64249c4c562e187071fc52500b5297c103b18), extrair o ZIP interno em `C:\Users\Yago\Desktop\Zohar-MediaAudit\` (a pasta resultante deve ser `C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.2-windows-x86_64\`) e executar em Windows PowerShell 5.1:
+- Depois de atualizar o checkout local para o commit `09c64249c4c562e187071fc52500b5297c103b18`, extrair o ZIP interno em `C:\Users\Yago\Desktop\Zohar-MediaAudit\` (a pasta resultante deve ser `C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.2-windows-x86_64\`) e executar em Windows PowerShell 5.1:
 ```powershell
 $ZoharRoot = 'C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.2-windows-x86_64'
 & 'C:\Users\Yago\project-zohar-ptbr\tools\translation\x1_visual_preservation_audit.ps1' `
