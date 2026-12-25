@@ -32,9 +32,9 @@ def main() -> int:
           "terminal guide text files are selected")
     check(audit.is_selected_resource(r"data\scene\ST0210.evt"),
           "scene event containers are selected")
-    check(audit.is_selected_resource(r"data\\system.evt"),
+    check(audit.is_selected_resource(r"data\system.evt"),
           "the system library text volume is selected for byte identity")
-    check(audit.is_selected_resource(r"data\\base.evt"),
+    check(audit.is_selected_resource(r"data\base.evt"),
           "the base library volume is included when present")
     check(audit.matches_path_pattern(r"data\umn\0001.uml", "data/umn/*.uml"),
           "single-segment UML paths match")
