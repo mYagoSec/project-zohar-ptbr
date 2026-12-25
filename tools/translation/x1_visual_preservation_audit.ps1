@@ -171,6 +171,20 @@ function Get-ProcessDiagnostic {
     return [string]::Join([Environment]::NewLine, [string[]]$selected)
 }
 
+function Get-AuditResultLabel {
+    param([AllowEmptyString()][string]$StandardOutput)
+
+    $resultLines = @(
+        $StandardOutput -split '\r?\n' |
+            Where-Object { $_ -match '^\s*AUDIT_RESULT:' } |
+            Select-Object -Last 1
+    )
+    if ($resultLines.Count -eq 0) {
+        return "AUDIT_RESULT: NOT_REPORTED"
+    }
+    return ([string]$resultLines[0]).Trim()
+}
+
 function Read-VisualPatternManifest {
     param([Parameter(Mandatory = $true)][string]$JsonText)
 
@@ -223,6 +237,20 @@ if ($SelfTestNativeProcess) {
         throw "The media pattern manifest self-test did not preserve all three separate patterns."
     }
 
+    $crlfAuditProbe = "diagnostic header`r`nAUDIT_RESULT: REVIEW_REQUIRED`r`nAUDIT_RESULT: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL`r`n"
+    $crlfAuditLabel = Get-AuditResultLabel -StandardOutput $crlfAuditProbe
+    if ($crlfAuditLabel -cne "AUDIT_RESULT: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL") {
+        throw "The CRLF audit-result parser did not select the final AUDIT_RESULT marker."
+    }
+    $lfAuditProbe = "diagnostic header`nAUDIT_RESULT: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL`n"
+    $lfAuditLabel = Get-AuditResultLabel -StandardOutput $lfAuditProbe
+    if ($lfAuditLabel -cne "AUDIT_RESULT: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL") {
+        throw "The LF audit-result parser did not select the AUDIT_RESULT marker."
+    }
+    if ((Get-AuditResultLabel -StandardOutput "diagnostic output without a result") -cne "AUDIT_RESULT: NOT_REPORTED") {
+        throw "The audit-result parser did not fail closed when the marker is missing."
+    }
+
     $logSelfTestRoot = Join-Path ([IO.Path]::GetTempPath()) ("zohar-log-selftest-" + [guid]::NewGuid().ToString("N"))
     $logSelfTestPath = Join-Path $logSelfTestRoot "nested\logs\probe.log"
     try {
@@ -250,6 +278,7 @@ if ($SelfTestNativeProcess) {
     Write-Host "NATIVE_PROCESS_SELF_TEST: PASS (stdout, stderr and exit codes captured separately)"
     Write-Host "VISUAL_PATTERN_MANIFEST_SELF_TEST: PASS (JSON array flattened into 3 distinct arguments)"
     Write-Host "MEDIA_PATTERN_MANIFEST_SELF_TEST: PASS (IPU/PSS/CAP manifest flattened into 3 distinct arguments)"
+    Write-Host "AUDIT_RESULT_PARSER_SELF_TEST: PASS (CRLF/LF and last-marker selection)"
     Write-Host "PROCESS_LOG_DIRECTORY_SELF_TEST: PASS (missing nested parent recreated before writing)"
     exit 0
 }
@@ -388,9 +417,7 @@ if ($MediaOnly) {
         )
         $mediaAuditExit = $mediaAuditResult.ExitCode
         Save-ProcessLog -Result $mediaAuditResult -Path (Join-Path $logsRoot "media-identity-audit.log")
-        $mediaIdentityLines = @(([string]$mediaAuditResult.StandardOutput -split '\\r?\\n') |
-            Where-Object { $_ -match "^AUDIT_RESULT:" } | Select-Object -Last 1)
-        if ($mediaIdentityLines.Count -gt 0) { $mediaIdentityLabel = [string]$mediaIdentityLines[0] }
+        $mediaIdentityLabel = Get-AuditResultLabel -StandardOutput ([string]$mediaAuditResult.StandardOutput)
     }
     Write-Host ""
     Write-Host "Resumo da auditoria isolada de filmes/legendas:"
@@ -501,10 +528,7 @@ if ($mediaExtractExit -eq 0 -and $mediaFileCount -gt 0) {
     )
     $mediaAuditExit = $mediaAuditResult.ExitCode
     Save-ProcessLog -Result $mediaAuditResult -Path (Join-Path $logsRoot "media-identity-audit.log")
-    $mediaIdentityLines = @(([string]$mediaAuditResult.StandardOutput -split '\r?\n') | Where-Object { $_ -match "^AUDIT_RESULT:" } | Select-Object -Last 1)
-    if ($mediaIdentityLines.Count -gt 0) {
-        $mediaIdentityLabel = [string]$mediaIdentityLines[0]
-    }
+    $mediaIdentityLabel = Get-AuditResultLabel -StandardOutput ([string]$mediaAuditResult.StandardOutput)
 }
 Write-Host ("Arquivos brutos de filmes/legendas extraídos: {0}" -f $mediaFileCount)
 Write-Host ("Comparação de filmes/legendas: exit {0}; {1}" -f $mediaAuditExit, $mediaIdentityLabel)
@@ -517,11 +541,7 @@ $auditProcessResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -Argu
 )
 $auditExit = $auditProcessResult.ExitCode
 Save-ProcessLog -Result $auditProcessResult -Path $auditLog
-$auditText = [string]$auditProcessResult.StandardOutput
-$auditResult = @($auditText -split '\r?\n' | Where-Object { $_ -match "^AUDIT_RESULT:" } | Select-Object -Last 1)
-if ($auditResult.Count -eq 0) {
-    $auditResult = @("AUDIT_RESULT: NOT_REPORTED")
-}
+$auditResult = @(Get-AuditResultLabel -StandardOutput ([string]$auditProcessResult.StandardOutput))
 
 Write-Host "Verificando a estrutura das imagens JPEG incorporadas nas páginas UML e das imagens JPEG isoladas..."
 $umlLog = Join-Path $logsRoot "uml-image-audit.stderr.txt"
