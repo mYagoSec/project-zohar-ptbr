@@ -16,8 +16,18 @@ from pathlib import Path
 
 # Only columns that contain player-visible text are scanned. Reference labels such as
 # "[subject]" and numeric item references are deliberately excluded.
+EXPECTED_PROGRAM_TEXT_TABLES = (
+    "scripts/system.csv",
+    "menus.csv",
+    "battle.csv",
+    "title-and-terminal.csv",
+    "card-game.csv",
+    "casino.csv",
+    "agws-game.csv",
+    "sound.csv",
+)
+
 HUMAN_TEXT_TABLES = {
-    "text/scripts/system.csv": ("text",),
     "tables/terminal/pages.csv": ("text",),
     "tables/terminal/mails.csv": ("subject", "sender"),
     "tables/terminal/keywords.csv": ("title",),
@@ -97,6 +107,7 @@ def _text_table_audit(root: Path, pattern: re.Pattern):
             continue
 
         table_rows = 0
+        row_ids = []
         field_stats = {
             field: {"nonempty": 0, "signals": 0}
             for field in fields
@@ -108,6 +119,7 @@ def _text_table_audit(root: Path, pattern: re.Pattern):
             row_id = (row.get("id") or "").strip()
             if not row_id:
                 raise ValueError(f"{path}: empty id at CSV row {row_number}")
+            row_ids.append(row_id)
             for field in fields:
                 value = row.get(field) or ""
                 if value.strip():
@@ -127,6 +139,7 @@ def _text_table_audit(root: Path, pattern: re.Pattern):
         ledger_tables.append({
             "table": relative,
             "rows": table_rows,
+            "row_ids": row_ids,
             "fields": {
                 field: {
                     "nonempty": field_stats[field]["nonempty"],
@@ -137,6 +150,73 @@ def _text_table_audit(root: Path, pattern: re.Pattern):
             },
         })
 
+    return summary, ledger_tables
+
+
+def _program_text_catalog_audit(root: Path, pattern: re.Pattern):
+    """Map every non-scene text-table CSV by row ID, never copying its text."""
+    text_root = Path(root) / "text"
+    if not text_root.is_dir():
+        raise ValueError(f"Program text catalog folder not found: {text_root}")
+
+    expected = {name.casefold() for name in EXPECTED_PROGRAM_TEXT_TABLES}
+    found_names = set()
+    summary = {
+        "expected_tables": len(EXPECTED_PROGRAM_TEXT_TABLES),
+        "files": 0,
+        "missing_expected": [],
+        "extra_tables": [],
+        "rows": 0,
+        "nonempty_cells": 0,
+        "signals": 0,
+        "by_table": {},
+    }
+    ledger_tables = []
+
+    for path in sorted(text_root.rglob("*.csv")):
+        relative = path.relative_to(text_root).as_posix()
+        if relative.casefold().startswith("scenes/"):
+            continue
+
+        table_rows = 0
+        nonempty = 0
+        signals = 0
+        row_ids = []
+        signal_ids = []
+        for row_number, row in _rows(path, ("id", "text")):
+            table_rows += 1
+            row_id = (row.get("id") or "").strip()
+            if not row_id:
+                raise ValueError(f"{path}: empty id at CSV row {row_number}")
+            row_ids.append(row_id)
+            value = row.get("text") or ""
+            if value.strip():
+                nonempty += 1
+                if pattern.search(value):
+                    signals += 1
+                    signal_ids.append(row_id)
+
+        key = relative.casefold()
+        found_names.add(key)
+        summary["files"] += 1
+        summary["rows"] += table_rows
+        summary["nonempty_cells"] += nonempty
+        summary["signals"] += signals
+        summary["by_table"][relative] = {
+            "rows": table_rows,
+            "nonempty": nonempty,
+            "signals": signals,
+        }
+        ledger_tables.append({
+            "table": relative,
+            "rows": table_rows,
+            "row_ids": row_ids,
+            "signals": signals,
+            "signal_ids": signal_ids,
+        })
+
+    summary["missing_expected"] = sorted(expected - found_names)
+    summary["extra_tables"] = sorted(found_names - expected)
     return summary, ledger_tables
 
 
@@ -162,15 +242,17 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
         kind = _scene_kind(path.name)
         rows = 0
         signals = 0
+        row_ids = []
         signal_ids = []
         for row_number, row in _rows(path, ("id", "text")):
             rows += 1
+            row_id = (row.get("id") or "").strip()
+            if not row_id:
+                raise ValueError(f"{path}: empty id at CSV row {row_number}")
+            row_ids.append(row_id)
             value = row.get("text") or ""
             if pattern.search(value):
                 signals += 1
-                row_id = (row.get("id") or "").strip()
-                if not row_id:
-                    raise ValueError(f"{path}: empty id at CSV row {row_number}")
                 signal_ids.append(row_id)
         totals = family_totals[kind]
         totals["files"] += 1
@@ -190,6 +272,7 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
             "kind": kind,
             "rows": rows,
             "signals": signals,
+            "row_ids": row_ids,
             "signal_ids": signal_ids,
         })
 
@@ -228,6 +311,7 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
         value = _integer(row.get("id"), event_items_path, row_number, "id")
         max_event_item_id = value if max_event_item_id is None else max(max_event_item_id, value)
 
+    program_text_summary, program_text_ledger = _program_text_catalog_audit(root, pattern)
     human_summary, human_ledger = _text_table_audit(root, pattern)
     return {
         "scene": {
@@ -237,6 +321,7 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
             "by_kind": family_totals,
             "top_files": scene_stats[:max(0, top_limit)],
         },
+        "program_text_catalog": program_text_summary,
         "human_text_tables": human_summary,
         "item_boxes": {
             "rows": item_box_count,
@@ -248,8 +333,9 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
             "max_id": max_event_item_id,
         },
         "coverage_ledger": {
-            "schema": "x1-local-text-coverage-ledger-v2",
+            "schema": "x1-local-text-coverage-ledger-v3",
             "scenes": scene_ledger,
+            "program_text_tables": program_text_ledger,
             "human_text_tables": human_ledger,
         },
     }
@@ -287,6 +373,7 @@ def main(argv=None) -> int:
             result["coverage_ledger"] = {
                 "path": str(ledger_path),
                 "scene_files": len(ledger["scenes"]),
+                "program_text_tables": len(ledger["program_text_tables"]),
                 "human_text_tables": len(ledger["human_text_tables"]),
                 "includes_text_values": False,
             }
@@ -294,6 +381,7 @@ def main(argv=None) -> int:
             result["coverage_ledger"] = {
                 "written": False,
                 "scene_files": len(ledger["scenes"]),
+                "program_text_tables": len(ledger["program_text_tables"]),
                 "human_text_tables": len(ledger["human_text_tables"]),
                 "hint": "pass --ledger-out to write the ID-only ledger outside --root",
             }

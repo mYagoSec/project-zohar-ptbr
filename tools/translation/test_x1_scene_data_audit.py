@@ -72,6 +72,11 @@ class SceneDataAuditTests(unittest.TestCase):
                 ],
             )
             self.assertEqual(result["event_items"], {"rows": 2, "max_id": 72})
+            self.assertEqual(result["program_text_catalog"]["files"], 0)
+            self.assertEqual(
+                result["program_text_catalog"]["missing_expected"],
+                sorted(name.casefold() for name in audit.EXPECTED_PROGRAM_TEXT_TABLES),
+            )
 
             serialized = json.dumps(result, ensure_ascii=False)
             self.assertNotIn("PRIVATE SOURCE NAME", serialized)
@@ -146,8 +151,12 @@ class SceneDataAuditTests(unittest.TestCase):
             result = audit(root, PATTERN, top_limit=5)
             ledger = result["coverage_ledger"]
 
-            self.assertEqual(ledger["schema"], "x1-local-text-coverage-ledger-v2")
+            self.assertEqual(ledger["schema"], "x1-local-text-coverage-ledger-v3")
             self.assertEqual(ledger["scenes"][0]["signal_ids"], ["10"])
+            self.assertEqual(ledger["scenes"][0]["row_ids"], ["10", "20"])
+            program_tables = {entry["table"]: entry for entry in ledger["program_text_tables"]}
+            self.assertEqual(program_tables["scripts/system.csv"]["row_ids"], ["1", "2"])
+            self.assertEqual(program_tables["scripts/system.csv"]["signal_ids"], ["1"])
             by_table = {entry["table"]: entry for entry in ledger["human_text_tables"]}
             self.assertEqual(
                 by_table["tables/terminal/pages.csv"]["fields"]["text"]["signal_ids"],
@@ -177,8 +186,8 @@ class SceneDataAuditTests(unittest.TestCase):
                 by_table["tables/menus/save-places.csv"]["fields"]["place"]["signal_ids"],
                 [],
             )
-            self.assertEqual(result["human_text_tables"]["expected_tables"], 11)
-            self.assertEqual(result["human_text_tables"]["available_tables"], 11)
+            self.assertEqual(result["human_text_tables"]["expected_tables"], 10)
+            self.assertEqual(result["human_text_tables"]["available_tables"], 10)
             self.assertEqual(result["human_text_tables"]["missing_tables"], [])
 
             serialized = json.dumps(ledger, ensure_ascii=False)
@@ -190,11 +199,54 @@ class SceneDataAuditTests(unittest.TestCase):
                 "PRIVATE SENDER",
                 "PRIVATE KEYWORD",
                 "Não toque nisso",
+                "Não é possível continuar",
                 "Espada de luz",
                 "Você recebeu um prêmio especial",
                 "Não perca a oferta especial",
             ):
                 self.assertNotIn(private_value, serialized)
+
+
+    def test_program_text_catalog_ledgers_every_expected_row_id(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            expected_ids = ["translated-id", "original-id"]
+            for table in audit.EXPECTED_PROGRAM_TEXT_TABLES:
+                write_csv(root / "text" / table, ["id", "text"], [
+                    (expected_ids[0], "Você chegou ao destino."),
+                    (expected_ids[1], "Welcome to the destination."),
+                ])
+            write_csv(root / "text/scenes/ST0001.csv", ["id", "text"], [
+                ("scene-id", "Não avance ainda."),
+            ])
+            write_csv(root / "tables/field/item-boxes.csv",
+                      ["id", "kind", "item", "count", "chance", "money"], [])
+            write_csv(root / "tables/field/event-items.csv",
+                      ["id", "name", "description"], [])
+
+            result = audit(root, PATTERN)
+            summary = result["program_text_catalog"]
+            ledger = result["coverage_ledger"]
+            indexed = {entry["table"]: entry for entry in ledger["program_text_tables"]}
+
+            self.assertEqual(summary["expected_tables"], 8)
+            self.assertEqual(summary["files"], 8)
+            self.assertEqual(summary["rows"], 16)
+            self.assertEqual(summary["nonempty_cells"], 16)
+            self.assertEqual(summary["signals"], 8)
+            self.assertEqual(summary["missing_expected"], [])
+            self.assertEqual(summary["extra_tables"], [])
+            self.assertEqual(len(indexed), 8)
+            for table in audit.EXPECTED_PROGRAM_TEXT_TABLES:
+                entry = indexed[table]
+                self.assertEqual(entry["rows"], 2)
+                self.assertEqual(entry["row_ids"], expected_ids)
+                self.assertEqual(entry["signal_ids"], ["translated-id"])
+
+            serialized = json.dumps(ledger, ensure_ascii=False)
+            self.assertNotIn("Você chegou ao destino", serialized)
+            self.assertNotIn("Welcome to the destination", serialized)
+            self.assertNotIn("Não avance ainda", serialized)
 
 
 if __name__ == "__main__":

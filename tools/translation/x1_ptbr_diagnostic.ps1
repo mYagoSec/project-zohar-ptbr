@@ -276,6 +276,11 @@ try {
         [int]$sceneDataAudit.scene.signals -ne $sceneSignalRows) {
         throw "Scene audit counters disagree with the PowerShell diagnostic. Do not trust the ranking until this is resolved."
     }
+    if ([int]$sceneDataAudit.program_text_catalog.files -ne ($textFiles.Count - $sceneFiles) -or
+        [int]$sceneDataAudit.program_text_catalog.rows -ne $programRows -or
+        [int]$sceneDataAudit.program_text_catalog.signals -ne $programSignalRows) {
+        throw "Program text catalog counters disagree with the PowerShell diagnostic. Do not trust the ID ledger until this is resolved."
+    }
     if (-not (Test-Path -LiteralPath $CoverageLedgerPath -PathType Leaf) -or
         [string]$sceneDataAudit.coverage_ledger.path -ne [IO.Path]::GetFullPath($CoverageLedgerPath) -or
         [bool]$sceneDataAudit.coverage_ledger.includes_text_values) {
@@ -373,6 +378,20 @@ try {
         $report.Add(("  {0}: {1}/{2} ({3}%)" -f $scene.file, $scene.signals, $scene.rows, $scene.percent))
     }
     foreach ($line in $textSummary) { $report.Add("  " + $line) }
+    $programTextAudit = $sceneDataAudit.program_text_catalog
+    $report.Add("")
+    $report.Add("TABELAS DE TEXTO DO PROGRAMA")
+    $report.Add(("Arquivos CSV: {0}/{1} esperados; linhas: {2}; células não vazias: {3}; sinais PT-BR: {4}" -f $programTextAudit.files, $programTextAudit.expected_tables, $programTextAudit.rows, $programTextAudit.nonempty_cells, $programTextAudit.signals))
+    foreach ($programTable in $programTextAudit.by_table.PSObject.Properties) {
+        $tableStats = $programTable.Value
+        $report.Add(("  {0}: {1} linhas; {2} com sinais PT-BR" -f $programTable.Name, $tableStats.rows, $tableStats.signals))
+    }
+    foreach ($missingProgramTable in @($programTextAudit.missing_expected)) {
+        $report.Add(("  FALTA EXPORTAR: text/{0}" -f $missingProgramTable))
+    }
+    foreach ($extraProgramTable in @($programTextAudit.extra_tables)) {
+        $report.Add(("  TABELA ADICIONAL MAPEADA: text/{0}" -f $extraProgramTable))
+    }
     if ($sceneSamples.Count -gt 0) {
         $report.Add("Exemplos das cenas:")
         foreach ($line in $sceneSamples) { $report.Add("  " + $line) }
@@ -404,7 +423,7 @@ try {
     foreach ($missingTable in @($humanTextAudit.missing_tables)) {
         $report.Add(("  FALTA EXPORTAR: {0}" -f $missingTable))
     }
-    $report.Add("Ledger ID-only (caminhos, IDs e contagens; sem textos ou descrições): $CoverageLedgerPath")
+    $report.Add("Ledger ID-only v3: todos os IDs de cenas, oito catálogos do programa e tabelas de texto de dados; sinais PT-BR separados; sem valores de texto: $CoverageLedgerPath")
     $report.Add("Os sinais de PT-BR são heurísticos: cada ID é candidato para revisão, não prova automática de tradução.")
     $report.Add("Auditoria numérica de caixas/event-items (sem nomes ou descrições):")
     $report.Add(("  field/item-boxes.csv: {0} registros; {1} linhas event_item com ID acima de 72; {2} recompensas efetivas (money=0 e count>0)" -f $sceneDataAudit.item_boxes.rows, $sceneDataAudit.item_boxes.high_event_item_rows.Count, $sceneDataAudit.item_boxes.effective_high_event_item_rows))

@@ -118,7 +118,12 @@ jobs:
             '$CoverageLedgerPath',
             'CAMPOS DE TEXTO EDIT',
             'Ledger ID-only',
-            '$humanTextAudit'
+            '$humanTextAudit',
+            'TABELAS DE TEXTO DO PROGRAMA',
+            '$programTextAudit',
+            'program_text_catalog',
+            'program_text_tables',
+            'row_ids'
           )
           foreach ($marker in $requiredCoverageMarkers) {
             if ($diagnosticSource.IndexOf($marker, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
