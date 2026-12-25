@@ -15,6 +15,7 @@ param(
     [string]$ExtractorRoot,
     [switch]$SelfTestNativeProcess,
     [switch]$MediaOnly,
+    [string]$ExistingMainPack,
     [string]$WorkRoot = (Join-Path ([IO.Path]::GetTempPath()) ("zohar-x1-visual-" + [guid]::NewGuid().ToString("N"))),
     [ValidateRange(0, 1000)]
     [int]$MinimumFreeSpaceGB = 16
@@ -22,6 +23,17 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+if (-not [string]::IsNullOrWhiteSpace($ExistingMainPack) -and -not $MediaOnly) {
+    throw "-ExistingMainPack só pode ser usado junto com -MediaOnly."
+}
+$resolvedExistingMainPack = $null
+if (-not [string]::IsNullOrWhiteSpace($ExistingMainPack)) {
+    $resolvedExistingMainPack = (Resolve-Path -LiteralPath $ExistingMainPack -ErrorAction Stop).Path
+    if (-not (Test-Path -LiteralPath $resolvedExistingMainPack -PathType Leaf)) {
+        throw "O main.zpk existente não foi encontrado: $ExistingMainPack"
+    }
+}
 
 function ConvertTo-NativeArgument {
     param([AllowEmptyString()][string]$Argument)
@@ -300,26 +312,41 @@ $convertedRoot = Join-Path $fullWorkRoot "converted"
 $rawRoot = Join-Path $fullWorkRoot "visual-raw"
 $mediaRawRoot = Join-Path $fullWorkRoot "media-raw"
 $logsRoot = Join-Path $fullWorkRoot "logs"
-[void][IO.Directory]::CreateDirectory($convertedRoot)
 [void][IO.Directory]::CreateDirectory($logsRoot)
 
-$conversionLog = Join-Path $logsRoot "zconv-convert.log"
-Write-Host "Convertendo a ISO para uma pasta nova e isolada..."
-$conversionResult = Invoke-NativeProcess -FilePath $resolvedZconv -ArgumentList @(
-    "convert", $resolvedIso, $convertedRoot
-)
-$conversionExit = $conversionResult.ExitCode
-Save-ProcessLog -Result $conversionResult -Path $conversionLog
-if ($conversionExit -ne 0) {
-    $conversionDetails = Get-ProcessDiagnostic -Result $conversionResult
-    throw ("zconv convert falhou com código {0}. A ISO e os pacotes instalados não foram alterados. Consulte: {1}{2}{3}" -f $conversionExit, $conversionLog, [Environment]::NewLine, $conversionDetails)
-}
+if ($null -ne $resolvedExistingMainPack) {
+    # Reuse the previously converted source packs read-only; do not rewrite gigabytes to disk.
+    $mainPack = $resolvedExistingMainPack
+    $convertedRoot = Split-Path -Parent $mainPack
+    $renderPack = Join-Path $convertedRoot "render.zpk"
+    if (-not (Test-Path -LiteralPath $renderPack -PathType Leaf)) {
+        throw "O render.zpk correspondente ao main.zpk existente não foi encontrado: $renderPack"
+    }
+    $conversionExit = 0
+    $conversionLog = Join-Path $logsRoot "reuse-existing-main-pack.log"
+    $reuseMessage = "READ_ONLY_REUSE: " + $mainPack + [Environment]::NewLine + "RENDER_PACK: " + $renderPack
+    [IO.File]::WriteAllText($conversionLog, $reuseMessage, [Text.UTF8Encoding]::new($false))
+    Write-Host "Usando main.zpk/render.zpk já convertidos, somente leitura; nenhuma nova conversão será gravada."
+} else {
+    [void][IO.Directory]::CreateDirectory($convertedRoot)
+    $conversionLog = Join-Path $logsRoot "zconv-convert.log"
+    Write-Host "Convertendo a ISO para uma pasta nova e isolada..."
+    $conversionResult = Invoke-NativeProcess -FilePath $resolvedZconv -ArgumentList @(
+        "convert", $resolvedIso, $convertedRoot
+    )
+    $conversionExit = $conversionResult.ExitCode
+    Save-ProcessLog -Result $conversionResult -Path $conversionLog
+    if ($conversionExit -ne 0) {
+        $conversionDetails = Get-ProcessDiagnostic -Result $conversionResult
+        throw ("zconv convert falhou com código {0}. A ISO e os pacotes instalados não foram alterados. Consulte: {1}{2}{3}" -f $conversionExit, $conversionLog, [Environment]::NewLine, $conversionDetails)
+    }
 
-$mainPack = Join-Path $convertedRoot "main.zpk"
-$renderPack = Join-Path $convertedRoot "render.zpk"
-if (-not (Test-Path -LiteralPath $mainPack -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $renderPack -PathType Leaf)) {
-    throw "A conversão terminou sem os dois pacotes esperados. Consulte: $conversionLog"
+    $mainPack = Join-Path $convertedRoot "main.zpk"
+    $renderPack = Join-Path $convertedRoot "render.zpk"
+    if (-not (Test-Path -LiteralPath $mainPack -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $renderPack -PathType Leaf)) {
+        throw "A conversão terminou sem os dois pacotes esperados. Consulte: $conversionLog"
+    }
 }
 
 $identityScript = Join-Path $PSScriptRoot "x1_resource_identity_audit.py"
@@ -367,7 +394,11 @@ if ($MediaOnly) {
     }
     Write-Host ""
     Write-Host "Resumo da auditoria isolada de filmes/legendas:"
-    Write-Host ("  Conversão isolada: concluída (zconv exit {0})" -f $conversionExit)
+    if ($null -ne $resolvedExistingMainPack) {
+        Write-Host "  Pacotes: main.zpk/render.zpk existentes reutilizados em modo somente leitura"
+    } else {
+        Write-Host ("  Conversão isolada: concluída (zconv exit {0})" -f $conversionExit)
+    }
     Write-Host ("  Arquivos brutos extraídos: {0}" -f $mediaFileCount)
     Write-Host ("  Comparação: exit {0}; {1}" -f $mediaAuditExit, $mediaIdentityLabel)
     Write-Host ("  Relatórios locais: {0}" -f $logsRoot)
