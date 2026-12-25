@@ -3192,3 +3192,60 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 - A CI sintética não substitui o teste de renderização dentro do jogo. Ainda falta validar manualmente as páginas U.M.N. no perfil portátil isolado, incluindo imagens diretas, offsets próximos positivos/negativos, os grupos de hashes APP13, os nove ícones terminados em RST0 e os slots 0–5 da página 0079.
 - Nenhum patch pack final deve ser gerado/instalado antes desse teste. Não copiar, substituir ou criar symlink para `main.zpk`/`render.zpk` da instalação ativa em `%APPDATA%\\zohar\\data\\x1`.
 - Nenhuma ISO, imagem, pack ou conteúdo extraído foi enviado ao GitHub. Nenhuma release pública foi criada; a integração RecompLauncher permanece exclusivamente local.
+
+
+
+### 25/12/2026 — CI #127 concluída; parser UML distingue wrapper sem frame de frame inválido
+
+#### Correção do registro anterior: CI #127
+
+- O checkpoint imediatamente anterior foi escrito enquanto a execução ainda estava ativa; a execução terminou depois com **SUCCESS**.
+- Workflow run #127: `51679467548`, commit testado `e6cd7ed696e7bdc4e989fc4303c45134b9f4f6f0`.
+- CMake Configure e build Windows concluíram com sucesso.
+- CTest selecionado: **13 testes, 0 falhas**. `test_x1_uml_picture_resolver` passou explicitamente; `test_text_forms` e `test_zr_image_replace_default` foram Skipped pelas condições do próprio teste/ambiente, não falharam.
+- Build do arquivo Windows `zohar-0.4.2-windows-x86_64.zip` concluído. Artifact:
+  - ID `17806922654`
+  - Nome `zohar-windows-x86_64`
+  - Tamanho `33,074,301` bytes
+  - SHA-256 `251e795011845f0c17629b7ad03bdaca0c1383d3e1609a972a0edebc3b1d729d`
+  - Expiração `24/03/2027`
+- A CI #127 não publicou release; o artifact é somente resultado de build automatizado.
+
+#### Nova implementação: parser de estado tri-state
+
+- Commit `9486f4577a3d4e95cfddfc61c4595f008a46b08a` — `fix: distinguish UML JPEG wrappers from invalid direct frames`.
+- Em `games/x1/src/ov02/tya_uml_picture_resolver.h`, `x1_uml_jpeg_header()` agora retorna `X1UmlJpegHeaderStatus` com três estados:
+  - `X1_UML_JPEG_HEADER_VALID`: frame baseline SOF0/SOS compatível com o decoder real;
+  - `X1_UML_JPEG_HEADER_NO_FRAME`: SOI seguido por segmentos de wrapper, sem um frame JPEG direto;
+  - `X1_UML_JPEG_HEADER_INVALID`: frame SOF incompatível ou estrutura JPEG malformada.
+- O parser reconhece toda a família de marcadores SOF. Apenas SOF0 no layout de três componentes aceito pelo decoder pode resultar em frame válido; SOF progressivo e outros SOFs são inválidos.
+- Segmentos truncados/malformados, SOF duplicado, dimensões inválidas, SOS sem SOF, SOS com número de componentes incorreto ou comprimento diferente de 12 são inválidos. O resolvedor encerra imediatamente nesses casos e não tenta ocultá-los com nearby/APP13.
+- O estado NO_FRAME continua permitindo o fluxo histórico de resolução de wrappers, inclusive APP13 cujo SOI está exatamente no offset indicado pela tabela.
+
+#### Testes C/Python e segunda parte da implementação
+
+- Commit `5be39c4a14165d7bc9c75e15f200a58ba7e5f6fb` — `fix: fail closed on invalid direct UML JPEG frames`.
+- `tools/translation/x1_uml_image_audit.py` possui o mesmo probe tri-state do C. `_parse_jpeg_header(runtime_only=True)` só devolve header para o estado VALID; a resolução direta falha explicitamente para INVALID e continua para nearby/APP13 apenas para NO_FRAME.
+- Testes C e Python cobrem quatro tipos de frame direto inválido com um fallback APP13 válido próximo:
+  1. SOF2 progressivo não suportado;
+  2. SOF0 com contagem de componentes inválida;
+  3. SOS com contagem de componentes inválida;
+  4. SOS com comprimento não canônico.
+  Cada um precisa ser rejeitado sem cair para APP13.
+- Também foi adicionado um teste C e um Python em que o offset da tabela coincide exatamente com o SOI do wrapper APP13; ambos precisam resolver a miniatura 48x48 com resolução APP13. Esse fixture fixa a fronteira relevante da página 0079 sem incluir qualquer recurso real do jogo.
+- O parser genérico de JPEG usado pelo inventário de imagens standalone continua separado do contrato restrito do decoder U.M.N. do Episode I.
+
+#### CI #129 no checkpoint deste registro
+
+- Workflow run: `51735124386`, execução **#129**, commit `5be39c4a14165d7bc9c75e15f200a58ba7e5f6fb`, branch `work/ptbr-compat`.
+- A suíte `Test X1 embedded UML image audit` terminou em **success**, incluindo os testes novos.
+- No último exame, o job Windows seguia em `Configure`; build e CTest ainda não haviam começado. **Não contar CI #129 como aprovada** até existir resultado final `completed/success` e confirmação explícita do teste C `test_x1_uml_picture_resolver`.
+- A CI #128 foi cancelada pelo próprio workflow `cancel-in-progress: true` quando o commit complementar de testes foi enviado; não é resultado de falha do código e não substitui a #129.
+
+#### Estado da branch e próximo passo
+
+- Última comparação verificada contra `main`: **342 commits à frente, 0 atrás**; merge-base continua `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- A branch e o repositório original permanecem separados; não houve merge, rebase, force-push, alteração de base ou modificação em `OpokXeno/project-zohar`.
+- A próxima ação é concluir a CI #129, corrigindo qualquer falha antes de seguir. Só depois disso retomar o gate visual: perfil portátil separado, packs convertidos para esse perfil e rodada consolidada de imagens U.M.N. incluindo direct, nearby, APP13, RST0 e os slots 0–5 da página 0079.
+- Não gerar/instalar patch pack final antes da validação visual. A instalação ativa `%APPDATA%\\zohar\\data\\x1` permanece intocada; não copiar/substituir/criar symlink para `main.zpk`/`render.zpk` ativos.
+- Nenhuma ISO, imagem, pack, texto de jogo ou recurso extraído foi enviado ao GitHub. RecompLauncher segue somente para uso local; nenhuma release pública foi criada.
