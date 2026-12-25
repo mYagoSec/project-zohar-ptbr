@@ -3421,3 +3421,34 @@ $ZoharRoot = 'C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.2-windows-x86_64'
 4. **Teste jogando é uma etapa posterior e recomendada**, assim que existir patch PT-BR realmente novo, integrado e validado. O pacote CI #144, isoladamente, não deve ser apresentado como versão nova de tradução/gameplay.
 
 Nenhuma ISO, arquivo protegido, recurso de jogo, pack ativo, extração ou relatório com strings foi enviado ao GitHub. Nenhuma release pública foi criada.
+
+
+### 25/12/2026 — Auditoria local de filmes: 103 PSS idênticos; corrigido caminho dos IPU (CI #146)
+
+#### Resultado da execução local do usuário
+
+- A primeira execução real de `-MediaOnly -ExistingMainPack` foi concluída sem erros de extração/leitura e sem alterar os packs instalados.
+- `zmod` extraiu 103 recursos de mídia; o comparador selecionou 103 entradas da ISO e 103 arquivos raw do pack.
+- Resultado byte a byte: **103 idênticos, 0 diferentes, 0 ausentes do pack, 0 raw-only, 0 erros de leitura/decodificação, 0 caminhos ISO duplicados, 0 raw duplicados e 0 recursos exatos esperados ausentes**.
+- Distribuição do comparador: chain 1 = 45, chain 2 = 58, chain 0 = 0. A documentação do extrator identifica 45 filmes PSS na chain1 e 58 cutscenes na camada oculta do DVD (layer1), coerente com os 103 arquivos comparados.
+- O runner retornou `AUDIT_RESULT: REVIEW_REQUIRED` porque o manifesto antigo tratava `data/movie/full/*.ipu` como caminho obrigatório e não encontrou entradas nesse local. O padrão opcional `data/movie/mpeg2/*.cap` também estava ausente, mas isso não constitui erro. A mensagem `Optional visual patterns absent from ISO` era um rótulo genérico incorreto no auditor (agora substituído por `Optional path patterns absent from ISO`).
+- Referência técnica do extrator para o disco USA: a árvore `chain0/movie/` guarda clipes pequenos em `movie/small/*.ipu`; os logos `namco.ipu` e `logo_msi.ipu` ficam entre os arquivos soltos na raiz de `data/`. O runtime também usa caminhos virtuais `movie/full`, portanto o padrão exclusivo `data/movie/full/*.ipu` não representava a organização dos arquivos físicos da ISO.
+- O usuário compartilhou apenas o resumo de contagens/status; nenhuma ISO, pack, recurso bruto ou relatório local foi recebido. O pack existente foi reutilizado em modo somente leitura. A limpeza da pasta temporária raw foi retida pelo runner no caminho de falha/review para diagnóstico; nenhum conteúdo foi alterado no pack ativo.
+
+#### Correção aplicada
+
+- Commit `10f57beece260e7ea85791f1c9e2515c0fcca4d0` — `fix: audit Episode I IPU streams at their retail paths`.
+  - `MEDIA_RESOURCE_PATTERNS` agora usa `**.ipu`, cobrindo clipes físicos em `movie/small/`, logos na raiz e quaisquer outros picture streams do disco, sem depender do caminho virtual `movie/full`.
+  - PSS `data/movie/mpeg2/*.pss` continua obrigatório.
+  - CAP `data/movie/mpeg2/*.cap` permanece opcional.
+  - O rótulo de contagem de opcionais foi generalizado para não dizer incorretamente "visual" durante uma auditoria de mídia.
+- Commit `00f625e63d6fe99e5e0a7548fa826ca70e50bb0e` — `test: cover retail Episode I IPU paths in media audit`.
+  - Testes agora cobrem IPU em `data/movie/small/`, logos `data/namco.ipu`, caminho virtual `data/movie/full/`, exigência de pelo menos um IPU e opcionalidade de CAP.
+- CI #146, run `51819605047`, testa o commit `00f625e...` em `work/ptbr-compat`. Estado no momento deste checkpoint: `in_progress`; não declarar a correção aprovada até Build, CTest e artifact finalizarem como `completed / success`.
+
+#### Próxima ação
+
+1. Concluir a CI #146 e verificar os testes do novo manifesto de mídia.
+2. Se aprovada, pedir ao usuário uma execução única de auditoria usando o novo `x1_resource_identity_audit.py` (baixado do commit testado pela CI), mantendo o mesmo ISO, extractor e packs somente para leitura. A nova extração deve encontrar os IPU reais além dos 103 PSS já comparados.
+3. Compartilhar apenas as novas contagens/resultados agregados. Não pedir ISO, arquivos raw, strings ou relatórios JSON.
+4. Somente após a auditoria de mídia limpa, avançar ao dump OV10 e aos gates visuais já definidos. Ainda não gerar/instalar patch ZPK nem pedir teste de gameplay.
