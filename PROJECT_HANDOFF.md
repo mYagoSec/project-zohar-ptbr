@@ -3452,3 +3452,37 @@ Nenhuma ISO, arquivo protegido, recurso de jogo, pack ativo, extração ou relat
 2. Se aprovada, pedir ao usuário uma execução única de auditoria usando o novo `x1_resource_identity_audit.py` (baixado do commit testado pela CI), mantendo o mesmo ISO, extractor e packs somente para leitura. A nova extração deve encontrar os IPU reais além dos 103 PSS já comparados.
 3. Compartilhar apenas as novas contagens/resultados agregados. Não pedir ISO, arquivos raw, strings ou relatórios JSON.
 4. Somente após a auditoria de mídia limpa, avançar ao dump OV10 e aos gates visuais já definidos. Ainda não gerar/instalar patch ZPK nem pedir teste de gameplay.
+
+
+### 25/12/2026 — CI #146 aprovada; manifesto de mídia corrigido para IPU reais do disco USA
+
+#### Resultado final da CI #146
+
+- Workflow run #146, ID `51819605047`: **completed / success**, branch `work/ptbr-compat`, commit de código testado `00f625e63d6fe99e5e0a7548fa826ca70e50bb0e`.
+- Todos os testes Python passaram, incluindo `X1 resource identity audit tests passed` com novos casos para `data/movie/small/*.ipu`, logos `data/namco.ipu`, compatibilidade com o caminho virtual `data/movie/full/*.ipu`, exigência de ao menos um IPU e opcionalidade de CAP.
+- As verificações PowerShell 5.1 passaram; instalação das ferramentas Windows, restore da biblioteca de vídeo, CMake Configure e Build Windows x86_64 passaram.
+- CTest selecionado: **13 testes, 0 falhas**; 11 passaram e 2 foram skipped (`test_text_forms`, `test_zr_image_replace_default`). Passaram `test_x1_uml_picture_resolver`, `test_zmod_tool`, `test_zv_filter`, `package_archive`, `legal_scan_archive`, `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert`, `test_game_convert` e `test_x1_fixed_text_tables`.
+- ZIP de distribuição gerado e Actions artifact publicado. Nenhuma GitHub Release foi criada.
+
+#### Artefato CI #146
+
+- Nome `zohar-windows-x86_64`, artifact ID `17862675395`, tamanho do artifact externo 33,074,559 bytes, SHA-256 `8be0ff679b3c1e7eb56f4d149774cb2fd01b6cd5fbd4aa3dd7931e042b3c38e4`; expira em 25/03/2027.
+- ZIP interno `zohar-0.4.2-windows-x86_64.zip`: 33,148,784 bytes, SHA-256 `ec796eb3482b60f9b6a6164379b8f8ec651605519b8f2a5a120bbbfd9a769aca`; 91 entradas, teste ZIP sem erros, raiz única `zohar-0.4.2-windows-x86_64/`.
+- Contém os executáveis `zconv.exe`, `zmod.exe`, `zohar.exe`; não contém ISO, `main.zpk` ou `render.zpk`. A alteração #146 é no auditor Python e nos testes, não em uma nova tradução PT-BR nem no runtime de jogo.
+
+#### Atualização da primeira auditoria real e correção de caminho
+
+- Na execução local anterior, o usuário confirmou 103 entradas ISO e 103 arquivos raw de mídia, todos **byte-identical (103)**, com zero diferenças, zero ausentes, zero arquivos raw-only, zero erros de leitura/decodificação e zero duplicatas. Chain 1 = 45 e chain 2 = 58.
+- O status `REVIEW_REQUIRED` era exclusivamente causado pela exigência incorreta `data/movie/full/*.ipu`, que não mapeava a disposição física do disco USA. A ausência de CAP permaneceu opcional. Os 103 PSS comparados não apresentaram problema.
+- Manifesto corrigido em `10f57beece260e7ea85791f1c9e2515c0fcca4d0`: `**.ipu` seleciona IPUs em toda a árvore, incluindo `movie/small/` e logos na raiz; PSS continua obrigatório e CAP opcional.
+- Testes corrigidos/adicionados em `00f625e63d6fe99e5e0a7548fa826ca70e50bb0e`; aprovação integral na CI #146 confirmada.
+
+#### Próxima execução local autorizada
+
+- Não é necessário baixar novamente o pacote binário CI #146; o executável instalado em `C:\Users\Yago\Desktop\zohar-0.4.2-windows-x86_64\` permanece adequado.
+- Baixar **os dois scripts** (`x1_visual_preservation_audit.ps1` e `x1_resource_identity_audit.py`) do commit imutável `00f625e63d6fe99e5e0a7548fa826ca70e50bb0e` para a mesma pasta temporária. Os hashes atuais na branch são PS1 `f26da6ce2cc91bdcc8b4691eb0ee955ac20177ac` e Python `652ba5e55374c2ba185abca5025258f1a54eb209`.
+- Reexecutar o runner com os mesmos caminhos de ISO e extractor, `-ExistingMainPack`, `-MediaOnly` e um `WorkRoot` novo. O runner vai chamar somente `zmod extract` sobre o pack instalado para obter os PSS e todos os IPU físicos, e então fazer comparação local byte a byte; não invoca zconv no modo de reuso e não substitui packs. Reextração é necessária porque a pasta raw da execução anterior não continha os IPUs, pois o padrão antigo não os selecionava.
+- O runner atual remove `media-raw` somente quando a comparação termina limpa; em caso de revisão/falha, mantém os arquivos raw e logs em `%TEMP%` para inspeção local. Compartilhar somente resumo agregado/status, sem arquivos raw ou conteúdo da ISO.
+- Observação de apresentação: a linha antiga `Pacotes temporários` imprime o diretório dos packs ativos ao usar `-ExistingMainPack`; apesar do rótulo ruim, o código abre `main.zpk/render.zpk` somente para leitura e usa outra pasta `WorkRoot` para a extração temporária. Essa mensagem deve ser melhorada em uma futura revisão do runner.
+
+Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi enviado/commitado. Nenhuma alteração foi feita na instalação ativa durante a execução observada. Nenhuma release pública foi criada.
