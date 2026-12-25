@@ -423,7 +423,7 @@ try {
     foreach ($missingTable in @($humanTextAudit.missing_tables)) {
         $report.Add(("  FALTA EXPORTAR: {0}" -f $missingTable))
     }
-    $report.Add("Ledger ID-only v3: todos os IDs de cenas, oito catálogos do programa e tabelas de texto de dados; sinais PT-BR separados; sem valores de texto: $CoverageLedgerPath")
+    $report.Add("Ledger ID-only v3: cenas, program_text_tables (oito catálogos do programa) e tabelas de texto de dados; todos os row_ids e signal_ids separados; sem valores de texto: $CoverageLedgerPath")
     $report.Add("Os sinais de PT-BR são heurísticos: cada ID é candidato para revisão, não prova automática de tradução.")
     $report.Add("Auditoria numérica de caixas/event-items (sem nomes ou descrições):")
     $report.Add(("  field/item-boxes.csv: {0} registros; {1} linhas event_item com ID acima de 72; {2} recompensas efetivas (money=0 e count>0)" -f $sceneDataAudit.item_boxes.rows, $sceneDataAudit.item_boxes.high_event_item_rows.Count, $sceneDataAudit.item_boxes.effective_high_event_item_rows))
