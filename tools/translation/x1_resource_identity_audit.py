@@ -74,10 +74,14 @@ OPTIONAL_VISUAL_RESOURCE_PATTERNS = (
 )
 
 # Movie streams are audited separately from static visual assets.
-# IPU files are silent picture streams; PSS files are full-screen cutscenes.
-# Retail discs do not ship CAP sidecars, but an ISO may contain them.
+# The retail USA disc stores picture streams in more than one location:
+# small in-engine clips live under movie/small/, and boot logos such as
+# namco.ipu/logo_msi.ipu sit at the data root. Match every IPU regardless of
+# directory so the audit follows the actual disc layout rather than the
+# runtime's virtual movie/full path.
+# PSS files are full-screen cutscenes; CAP caption sidecars are optional.
 MEDIA_RESOURCE_PATTERNS = (
-    "data/movie/full/*.ipu",
+    "**.ipu",
     "data/movie/mpeg2/*.pss",
     "data/movie/mpeg2/*.cap",
 )
@@ -360,7 +364,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
         print(f"Expected exact resources absent from ISO: {len(exact_missing)}")
         print(f"Selected path patterns: {len(selected_patterns)}")
         print(f"Wildcard patterns with no ISO matches: {len(empty_patterns)}")
-        print(f"Optional visual patterns absent from ISO: {len(unmatched_optional_patterns)}")
+        print(f"Optional path patterns absent from ISO: {len(unmatched_optional_patterns)}")
 
         if different:
             print("\nDIFFERENT RESOURCES (path, ISO size, Zohar size, ISO SHA-256, Zohar SHA-256):")
