@@ -18,23 +18,41 @@ typedef struct X1UmlPictureSource {
     X1UmlPictureSourceKind kind;
 } X1UmlPictureSource;
 
+typedef enum X1UmlJpegHeaderStatus {
+    X1_UML_JPEG_HEADER_INVALID = -1,
+    X1_UML_JPEG_HEADER_NO_FRAME = 0,
+    X1_UML_JPEG_HEADER_VALID = 1,
+} X1UmlJpegHeaderStatus;
+
 static inline int x1_uml_is_sof_marker(uint8_t marker) {
-    /* The retail X1 decoder implements baseline sequential SOF0 only. */
-    return marker == 0xC0;
+    /* Full JPEG SOF family; the retail X1 decoder supports only SOF0. */
+    return marker == 0xC0 || marker == 0xC1 || marker == 0xC2 || marker == 0xC3 ||
+           marker == 0xC5 || marker == 0xC6 || marker == 0xC7 || marker == 0xC9 ||
+           marker == 0xCA || marker == 0xCB || marker == 0xCD || marker == 0xCE ||
+           marker == 0xCF;
 }
 
-/* Parse bounded JPEG marker segments from SOI through SOS. */
-static inline int x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t start, uint16_t *width_out,
-                                    uint16_t *height_out, size_t *scan_start_out, uint8_t *sampling_out,
-                                    uint16_t *restart_interval_out) {
+/* Probe bounded JPEG marker segments through SOS.
+ * A wrapper may have SOI and APP segments but no frame; malformed or unsupported
+ * frame headers are a distinct result so the resolver cannot hide them with fallback. */
+static inline X1UmlJpegHeaderStatus x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t start,
+                                                        uint16_t *width_out, uint16_t *height_out,
+                                                        size_t *scan_start_out, uint8_t *sampling_out,
+                                                        uint16_t *restart_interval_out) {
     size_t pos;
     uint16_t width = 0, height = 0, restart_interval = 0;
     uint8_t sampling = 0;
     unsigned int marker_count = 0;
+    int frame_seen = 0;
 
-    if (data == NULL || start > limit || limit - start < 4 ||
+    if (data == NULL)
+        return X1_UML_JPEG_HEADER_INVALID;
+    if (start > limit || limit - start < 2 ||
         data[start] != 0xFF || data[start + 1] != 0xD8)
-        return 0;
+        return X1_UML_JPEG_HEADER_NO_FRAME;
+    if (limit - start < 4)
+        return X1_UML_JPEG_HEADER_INVALID;
+
     pos = start + 2;
     while (pos < limit && marker_count < 128) {
         uint8_t marker;
@@ -42,51 +60,58 @@ static inline int x1_uml_jpeg_header(const uint8_t *data, size_t limit, size_t s
         size_t segment_end;
 
         if (data[pos] != 0xFF)
-            return 0;
+            return frame_seen ? X1_UML_JPEG_HEADER_INVALID : X1_UML_JPEG_HEADER_NO_FRAME;
         while (pos < limit && data[pos] == 0xFF)
             pos++;
         if (pos >= limit)
-            return 0;
+            return X1_UML_JPEG_HEADER_INVALID;
         marker = data[pos++];
         marker_count++;
+
         if (marker == 0xD9)
-            return 0;
+            return frame_seen ? X1_UML_JPEG_HEADER_INVALID : X1_UML_JPEG_HEADER_NO_FRAME;
         if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7))
             continue;
         if (limit - pos < 2)
-            return 0;
+            return X1_UML_JPEG_HEADER_INVALID;
         length = (uint16_t)(((uint16_t)data[pos] << 8) | data[pos + 1]);
         if (length < 2 || (size_t)length > limit - pos)
-            return 0;
+            return X1_UML_JPEG_HEADER_INVALID;
         segment_end = pos + length;
+
         if (x1_uml_is_sof_marker(marker)) {
-            /* The Episode I decoder assumes a three-component baseline SOF0 frame. */
-            if (length != 17 || data[pos + 7] != 3)
-                return 0;
+            /* The Episode I decoder assumes a single three-component baseline SOF0 frame. */
+            if (frame_seen || marker != 0xC0 || length != 17 || data[pos + 7] != 3)
+                return X1_UML_JPEG_HEADER_INVALID;
             height = (uint16_t)(((uint16_t)data[pos + 3] << 8) | data[pos + 4]);
             width = (uint16_t)(((uint16_t)data[pos + 5] << 8) | data[pos + 6]);
             sampling = data[pos + 9];
             if (width == 0 || height == 0)
-                return 0;
+                return X1_UML_JPEG_HEADER_INVALID;
+            frame_seen = 1;
         } else if (marker == 0xDD) {
             if (length != 4)
-                return 0;
+                return X1_UML_JPEG_HEADER_INVALID;
             restart_interval = (uint16_t)(((uint16_t)data[pos + 2] << 8) | data[pos + 3]);
         }
+
         if (marker == 0xDA) {
             /* StartOfScan() advances exactly 12 bytes and decodes Y, Cb and Cr. */
-            if (width == 0 || height == 0 || length != 12 || data[pos + 2] != 3)
-                return 0;
+            if (!frame_seen || length != 12 || data[pos + 2] != 3)
+                return X1_UML_JPEG_HEADER_INVALID;
             if (width_out != NULL) *width_out = width;
             if (height_out != NULL) *height_out = height;
             if (scan_start_out != NULL) *scan_start_out = segment_end;
             if (sampling_out != NULL) *sampling_out = sampling;
             if (restart_interval_out != NULL) *restart_interval_out = restart_interval;
-            return 1;
+            return X1_UML_JPEG_HEADER_VALID;
         }
         pos = segment_end;
     }
-    return 0;
+
+    if (frame_seen || (marker_count >= 128 && pos < limit))
+        return X1_UML_JPEG_HEADER_INVALID;
+    return X1_UML_JPEG_HEADER_NO_FRAME;
 }
 
 /* Find EOI while skipping stuffed FF00 bytes and restart markers. */
@@ -137,7 +162,8 @@ static inline int x1_uml_try_nearby_jpeg(const uint8_t *data, size_t file_size, 
         size_t scan_start = 0, end = 0;
         if (start == table_offset || data[start] != 0xFF || data[start + 1] != 0xD8)
             continue;
-        if (!x1_uml_jpeg_header(data, file_size, start, &width, &height, &scan_start, NULL, NULL) ||
+        if (x1_uml_jpeg_header(data, file_size, start, &width, &height, &scan_start, NULL, NULL) !=
+                X1_UML_JPEG_HEADER_VALID ||
             !x1_uml_jpeg_find_eoi(data, scan_start, file_size, &end))
             continue;
         if (++found > 1)
@@ -262,7 +288,8 @@ static inline int x1_uml_app13_thumbnail(const uint8_t *data, size_t file_size, 
                 size_t scan_start = 0, encoded_end = 0;
                 if (data[candidate] != 0xFF || data[candidate + 1] != 0xD8)
                     continue;
-                if (!x1_uml_jpeg_header(data, segment_end, candidate, &width, &height, &scan_start, NULL, NULL) ||
+                if (x1_uml_jpeg_header(data, segment_end, candidate, &width, &height, &scan_start, NULL, NULL) !=
+                        X1_UML_JPEG_HEADER_VALID ||
                     width != 48 || height != 48 ||
                     !x1_uml_jpeg_find_eoi(data, scan_start, segment_end, &encoded_end))
                     continue;
@@ -322,11 +349,15 @@ static inline int x1_uml_resolve_picture(const uint8_t *data, size_t file_size, 
     uint16_t width = 0, height = 0, restart_interval = 0;
     uint8_t sampling = 0;
     size_t scan_start = 0, encoded_end = 0;
+    X1UmlJpegHeaderStatus header_status;
 
     if (data == NULL || out == NULL || file_size < 2 || table_offset > file_size - 2)
         return 0;
-    if (x1_uml_jpeg_header(data, file_size, table_offset, &width, &height, &scan_start, &sampling,
-                           &restart_interval)) {
+    header_status = x1_uml_jpeg_header(data, file_size, table_offset, &width, &height, &scan_start, &sampling,
+                                       &restart_interval);
+    if (header_status == X1_UML_JPEG_HEADER_INVALID)
+        return 0; /* A malformed/unsupported direct frame must not fall through to another source. */
+    if (header_status == X1_UML_JPEG_HEADER_VALID) {
         if (!x1_uml_jpeg_find_eoi(data, scan_start, file_size, &encoded_end) &&
             !x1_uml_jpeg_rst0_compatible(data, scan_start, file_size, width, height, sampling,
                                          restart_interval, &encoded_end))
