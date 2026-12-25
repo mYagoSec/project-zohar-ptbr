@@ -75,8 +75,12 @@ def main() -> int:
           "full-motion movies are kept out of the static visual audit")
     check("**.jpeg" in audit.OPTIONAL_VISUAL_RESOURCE_PATTERNS,
           "the alternate JPEG extension is explicitly optional")
+    check(audit.is_selected_media_resource(r"data\movie\small\mvs0001.ipu"),
+          "retail picture-stream clips under movie/small are selected")
+    check(audit.is_selected_media_resource(r"data\namco.ipu"),
+          "root-level retail boot-logo picture streams are selected")
     check(audit.is_selected_media_resource(r"data\movie\full\mv0001.ipu"),
-          "the game's picture-stream movies are selected")
+          "runtime virtual full-movie paths remain covered when present")
     check(audit.is_selected_media_resource(r"data\movie\mpeg2\cutscene.pss"),
           "the game's MPEG-2 cutscenes are selected")
     check(audit.is_selected_media_resource(r"data\movie\mpeg2\cutscene.cap"),
@@ -86,12 +90,23 @@ def main() -> int:
     check("data/movie/mpeg2/*.cap" in audit.OPTIONAL_MEDIA_RESOURCE_PATTERNS,
           "retail discs may omit caption sidecars without failing the media audit")
     missing_media = audit.unmatched_required_patterns(
-        ["data/movie/full/mv0001.ipu", "data/movie/mpeg2/cutscene.pss"],
+        [
+            "data/movie/small/mvs0001.ipu",
+            "data/namco.ipu",
+            "data/movie/mpeg2/cutscene.pss",
+        ],
         audit.MEDIA_RESOURCE_PATTERNS,
         audit.OPTIONAL_MEDIA_RESOURCE_PATTERNS,
     )
     check(not missing_media,
-          "the two retail movie formats are required and captions remain optional")
+          "retail small/root IPU streams and PSS cutscenes are required; captions remain optional")
+    missing_without_ipu = audit.unmatched_required_patterns(
+        ["data/movie/mpeg2/cutscene.pss"],
+        audit.MEDIA_RESOURCE_PATTERNS,
+        audit.OPTIONAL_MEDIA_RESOURCE_PATTERNS,
+    )
+    check("**.ipu" in missing_without_ipu,
+          "a disc with no picture-stream IPUs still requires review")
     volume_patterns = ("data/system.evt", "data/base.evt")
     missing_volume_patterns = audit.unmatched_required_patterns(
         ["data/system.evt"], volume_patterns, audit.OPTIONAL_RESOURCE_PATTERNS
