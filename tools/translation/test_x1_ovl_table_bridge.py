@@ -504,7 +504,7 @@ class EthNameTableTests(unittest.TestCase):
         corrupted = copy.deepcopy(self.ov10_address_data)
         address = next(iter(corrupted["data_addresses"]))
         corrupted["data_evidence"][address]["cell_registration_line"] += 1
-        with self.assertRaisesRegex(ValueError, "does not match its exact X1_TEXT_ARRAY_CELL registration"):
+        with self.assertRaisesRegex(ValueError, "matches its exact X1_TEXT_ARRAY_CELL registration"):
             bridge.load_ov10_address_map(corrupted, self.ov10_valid_keys)
 
     def test_ov10_rows_map_by_recovered_elf_address(self):
@@ -523,16 +523,18 @@ class EthNameTableTests(unittest.TestCase):
         report = bridge.build_report(
             rows, {}, self.ov10_valid_keys, {},
             group_prefix="OV10 ", source_id_prefix="ovl:OV10.OVL:", family="ov10",
-            address_map=self.ov10_address_map,
+            address_map=self.ov10_rodata_address_map,
+            address_map_sections={address: ".rodata" for address in self.ov10_rodata_address_map},
         )
         self.assertEqual(report["counts"]["mapped"], 11)
         self.assertEqual(report["counts"]["address_map_rows"], 11)
         self.assertEqual(report["counts"]["pointer_array_rows"], 0)
         self.assertEqual(
             {entry["zohar_key"] for entry in report["mappings"]},
-            set(self.ov10_address_map.values()),
+            set(self.ov10_rodata_address_map.values()),
         )
         self.assertTrue(all(entry["mapping_method"] == "elf-address" for entry in report["mappings"]))
+        self.assertTrue(all(entry["address_section"] == ".rodata" for entry in report["mappings"]))
 
     def test_ov11_gallery_registration_matches_the_exact_30_by_2_pointer_layout(self):
         entries = self.ov11_pointer_tables["x1_ViewerText"]
