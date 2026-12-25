@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import x1_scene_data_audit as audit_module
 from x1_scene_data_audit import audit
 
 
@@ -75,7 +76,7 @@ class SceneDataAuditTests(unittest.TestCase):
             self.assertEqual(result["program_text_catalog"]["files"], 0)
             self.assertEqual(
                 result["program_text_catalog"]["missing_expected"],
-                sorted(name.casefold() for name in audit.EXPECTED_PROGRAM_TEXT_TABLES),
+                sorted(name.casefold() for name in audit_module.EXPECTED_PROGRAM_TEXT_TABLES),
             )
 
             serialized = json.dumps(result, ensure_ascii=False)
@@ -211,7 +212,7 @@ class SceneDataAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             expected_ids = ["translated-id", "original-id"]
-            for table in audit.EXPECTED_PROGRAM_TEXT_TABLES:
+            for table in audit_module.EXPECTED_PROGRAM_TEXT_TABLES:
                 write_csv(root / "text" / table, ["id", "text"], [
                     (expected_ids[0], "Você chegou ao destino."),
                     (expected_ids[1], "Welcome to the destination."),
@@ -237,7 +238,7 @@ class SceneDataAuditTests(unittest.TestCase):
             self.assertEqual(summary["missing_expected"], [])
             self.assertEqual(summary["extra_tables"], [])
             self.assertEqual(len(indexed), 8)
-            for table in audit.EXPECTED_PROGRAM_TEXT_TABLES:
+            for table in audit_module.EXPECTED_PROGRAM_TEXT_TABLES:
                 entry = indexed[table]
                 self.assertEqual(entry["rows"], 2)
                 self.assertEqual(entry["row_ids"], expected_ids)
