@@ -14,6 +14,7 @@ param(
     [string]$ZmodExe,
     [string]$ExtractorRoot,
     [switch]$SelfTestNativeProcess,
+    [switch]$MediaOnly,
     [string]$WorkRoot = (Join-Path ([IO.Path]::GetTempPath()) ("zohar-x1-visual-" + [guid]::NewGuid().ToString("N"))),
     [ValidateRange(0, 1000)]
     [int]$MinimumFreeSpaceGB = 16
@@ -202,6 +203,14 @@ if ($SelfTestNativeProcess) {
         throw "O teste de expansão do array JSON não preservou os três padrões separados."
     }
 
+    $mediaProbePatterns = Read-VisualPatternManifest -JsonText '["picture-streams","cutscenes","caption-sidecars"]'
+    if ($mediaProbePatterns.Count -ne 3 -or
+        $mediaProbePatterns[0] -ne "picture-streams" -or
+        $mediaProbePatterns[1] -ne "cutscenes" -or
+        $mediaProbePatterns[2] -ne "caption-sidecars") {
+        throw "The media pattern manifest self-test did not preserve all three separate patterns."
+    }
+
     $logSelfTestRoot = Join-Path ([IO.Path]::GetTempPath()) ("zohar-log-selftest-" + [guid]::NewGuid().ToString("N"))
     $logSelfTestPath = Join-Path $logSelfTestRoot "nested\logs\probe.log"
     try {
@@ -228,6 +237,7 @@ if ($SelfTestNativeProcess) {
 
     Write-Host "NATIVE_PROCESS_SELF_TEST: PASS (stdout, stderr and exit codes captured separately)"
     Write-Host "VISUAL_PATTERN_MANIFEST_SELF_TEST: PASS (JSON array flattened into 3 distinct arguments)"
+    Write-Host "MEDIA_PATTERN_MANIFEST_SELF_TEST: PASS (IPU/PSS/CAP manifest flattened into 3 distinct arguments)"
     Write-Host "PROCESS_LOG_DIRECTORY_SELF_TEST: PASS (missing nested parent recreated before writing)"
     exit 0
 }
@@ -313,6 +323,72 @@ if (-not (Test-Path -LiteralPath $mainPack -PathType Leaf) -or
 }
 
 $identityScript = Join-Path $PSScriptRoot "x1_resource_identity_audit.py"
+if ($MediaOnly) {
+    # Targeted rerun after the static visual byte-identity gate has already passed.
+    # Keep the converted packs in this isolated work root for a later portable test.
+    $mediaManifestResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+        $identityScript, "--list-media-patterns"
+    )
+    $mediaManifestLog = Join-Path $logsRoot "media-manifest.log"
+    Save-ProcessLog -Result $mediaManifestResult -Path $mediaManifestLog
+    if ($mediaManifestResult.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace([string]$mediaManifestResult.StandardOutput)) {
+        throw ("Não foi possível ler o manifesto de filmes/legendas. Consulte {0}: {1}" -f $mediaManifestLog, (Get-ProcessDiagnostic -Result $mediaManifestResult))
+    }
+    $mediaPatterns = Read-VisualPatternManifest -JsonText ([string]$mediaManifestResult.StandardOutput)
+    if ($mediaPatterns.Count -ne 3) {
+        throw ("O manifesto de mídia deveria conter 3 padrões independentes, mas foram carregados {0}." -f $mediaPatterns.Count)
+    }
+    [IO.File]::WriteAllLines((Join-Path $logsRoot "media-patterns.txt"), [string[]]$mediaPatterns, [Text.UTF8Encoding]::new($false))
+    [void][IO.Directory]::CreateDirectory($mediaRawRoot)
+    $mediaExtractArgs = @("extract", "--game", "x1", "--pack", $mainPack, "--raw", "--keep-going", "--quiet", $mediaRawRoot) + @($mediaPatterns)
+    Write-Host ("Extraindo apenas os {0} padrões de filmes/legendas..." -f $mediaPatterns.Count)
+    $mediaExtractResult = Invoke-NativeProcess -FilePath $resolvedZmod -ArgumentList $mediaExtractArgs
+    $mediaExtractLog = Join-Path $logsRoot "media-zmod-extract.log"
+    Save-ProcessLog -Result $mediaExtractResult -Path $mediaExtractLog
+    $mediaExtractExit = $mediaExtractResult.ExitCode
+    $mediaFilesRoot = Join-Path $mediaRawRoot "files"
+    $mediaFileCount = 0
+    if ($mediaExtractExit -eq 0 -and (Test-Path -LiteralPath $mediaFilesRoot -PathType Container)) {
+        $mediaFileCount = @(Get-ChildItem -LiteralPath $mediaFilesRoot -File -Recurse -ErrorAction Stop).Count
+    }
+    $mediaAuditResult = $null
+    $mediaAuditExit = 2
+    $mediaIdentityLabel = "AUDIT_RESULT: NOT_REPORTED"
+    if ($mediaExtractExit -eq 0 -and $mediaFileCount -gt 0) {
+        $mediaAuditResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+            $identityScript, "--iso", $resolvedIso, "--extractor-root", $resolvedExtractor,
+            "--extract-root", $mediaRawRoot, "--media"
+        )
+        $mediaAuditExit = $mediaAuditResult.ExitCode
+        Save-ProcessLog -Result $mediaAuditResult -Path (Join-Path $logsRoot "media-identity-audit.log")
+        $mediaIdentityLines = @(([string]$mediaAuditResult.StandardOutput -split '\\r?\\n') |
+            Where-Object { $_ -match "^AUDIT_RESULT:" } | Select-Object -Last 1)
+        if ($mediaIdentityLines.Count -gt 0) { $mediaIdentityLabel = [string]$mediaIdentityLines[0] }
+    }
+    Write-Host ""
+    Write-Host "Resumo da auditoria isolada de filmes/legendas:"
+    Write-Host ("  Conversão isolada: concluída (zconv exit {0})" -f $conversionExit)
+    Write-Host ("  Arquivos brutos extraídos: {0}" -f $mediaFileCount)
+    Write-Host ("  Comparação: exit {0}; {1}" -f $mediaAuditExit, $mediaIdentityLabel)
+    Write-Host ("  Relatórios locais: {0}" -f $logsRoot)
+    Write-Host ("  Pacotes temporários: {0}" -f $convertedRoot)
+    if ($mediaExtractExit -ne 0) {
+        Write-Host (Get-ProcessDiagnostic -Result $mediaExtractResult)
+        exit 1
+    }
+    if ($mediaAuditExit -ne 0 -or $mediaIdentityLabel -ne "AUDIT_RESULT: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL") {
+        if ($null -ne $mediaAuditResult) { Write-Host (Get-ProcessDiagnostic -Result $mediaAuditResult) }
+        Write-Host "A auditoria de filmes/legendas não está limpa. Não gere nem instale um ZPK."
+        exit 1
+    }
+    if (Test-Path -LiteralPath $mediaRawRoot) {
+        Remove-Item -LiteralPath $mediaRawRoot -Recurse -Force -ErrorAction Stop
+        Write-Host "Extração bruta de filmes removida após comparação byte a byte; logs e packs isolados mantidos."
+    }
+    Write-Host "MEDIA_AUDIT_COMPLETE: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL"
+    exit 0
+}
+
 $umlScript = Join-Path $PSScriptRoot "x1_uml_image_audit.py"
 $manifestResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
     $identityScript, "--list-visual-patterns"
