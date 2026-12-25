@@ -3486,3 +3486,13 @@ Nenhuma ISO, arquivo protegido, recurso de jogo, pack ativo, extração ou relat
 - Observação de apresentação: a linha antiga `Pacotes temporários` imprime o diretório dos packs ativos ao usar `-ExistingMainPack`; apesar do rótulo ruim, o código abre `main.zpk/render.zpk` somente para leitura e usa outra pasta `WorkRoot` para a extração temporária. Essa mensagem deve ser melhorada em uma futura revisão do runner.
 
 Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi enviado/commitado. Nenhuma alteração foi feita na instalação ativa durante a execução observada. Nenhuma release pública foi criada.
+
+
+### 25/12/2026 — Runner MediaOnly: rótulo dos packs reutilizados corrigido (CI #148 em andamento)
+
+- A execução real do usuário confirmou que `-ExistingMainPack` reusa `main.zpk` e `render.zpk` do diretório ativo somente para leitura e grava a extração/logs em `WorkRoot` separado. Porém, a linha `Pacotes temporários` imprimia `$convertedRoot`, que nesse modo aponta para a pasta ativa dos packs; isso era um rótulo ambíguo, não uma gravação.
+- Commit `8e0d64875d9f120b2b5b12f3fa738f65a4093053` — `fix: label reused Episode I packs as read-only`: a saída MediaOnly agora imprime explicitamente `Packs existentes (somente leitura):` quando reusa packs, e `Packs convertidos nesta execução:` somente no caminho de conversão isolada.
+- Commit `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d` — `test: require clear read-only pack label in PowerShell audit`: a checagem estática Windows PowerShell 5.1 da CI exige o marcador de saída correto.
+- CI #147 (run 51821488089) foi cancelada pela regra de concorrência após novo push, antes das verificações relevantes. CI #148 (run 51821498700) testa o HEAD `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`; estado observado: `in_progress`, Windows job ainda em CMake Configure. Python, diagnóstico PowerShell, auditoria visual PowerShell, instalação das ferramentas e restore da biblioteca passaram. Não declarar a #148 aprovada até Build, CTest e artifact concluírem.
+- Ao baixar a cópia local do PS1 para o Windows PowerShell 5.1, salvar/reescrever como UTF-8 com BOM antes de executar para evitar caracteres acentuados corrompidos na saída do console. Isso só afeta a exibição dos textos, não o processamento/bytes.
+- Após CI #148 verde, a próxima execução local deve baixar PS1 e Python do commit imutável `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`, validar que o Python contém `"**.ipu"` e que o PS1 contém `Packs existentes (somente leitura):`, reexecutar `-MediaOnly -ExistingMainPack` com novo WorkRoot, sem converter novamente. O novo manifesto deve extrair os PSS e todos os IPU físicos e deixar CAP opcional.
