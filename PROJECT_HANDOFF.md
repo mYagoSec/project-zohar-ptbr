@@ -3326,3 +3326,55 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 4. Continuar a validação local de filmes/legendas e o gate U.M.N. portátil em uma rodada controlada. Packs ativos e ISO permanecem intocados.
 
 Nenhuma ISO, imagem, texto de jogo, pack, recurso extraído ou relatório com strings foi enviado ao GitHub nesta etapa. RecompLauncher permanece local; nenhuma release pública foi criada.
+
+
+### 25/12/2026 — CI #143 aprovada; parser de resultado do MediaOnly corrigido (CI #144 em andamento)
+
+#### Correção do checkpoint anterior: CI #143
+
+- Workflow run #143, ID 51755515429, executado no commit de código 36e882e63a422c46c2a306acccffabaf250d6318, branch work/ptbr-compat: **completed / SUCCESS**.
+- Passaram todos os testes Python: bridge overlay/tabela (47 testes), adaptador font-aware, auditoria agregada de cenas/dados, identidade de recursos e auditoria UML.
+- Passaram as duas verificações Windows PowerShell 5.1: diagnóstico PT-BR e runner isolado de auditoria visual.
+- Instalação de ferramentas Windows, restore da biblioteca de vídeo, CMake Configure e Build passaram.
+- CTest selecionado: **13 testes, 0 falhas**; 11 passaram e dois foram skipped:
+  - Passaram: 'test_x1_uml_picture_resolver', 'test_zmod_tool', 'test_zv_filter', 'package_archive', 'legal_scan_archive', 'test_x1_gsmem', 'test_x1_render_pack', 'test_x1_texture_twin', 'test_x1_convert', 'test_game_convert', 'test_x1_fixed_text_tables'.
+  - Skipped: 'test_text_forms' e 'test_zr_image_replace_default' (condições dos próprios testes/ambiente).
+- ZIP Windows produzido e Actions artifact enviado:
+  - Nome: zohar-windows-x86_64
+  - ID: 17835899633
+  - Tamanho: 33,074,275 bytes
+  - SHA-256 do artifact ZIP: aee7b314c0964acbef9cd12540f8dad6ebcfca6db8ec687b61d3ca7255a02ea9
+  - Expiração: 25/03/2027.
+- Nenhuma GitHub Release pública foi criada. Este sucesso valida o código e os testes sintéticos; não confirma a aplicação do novo mapa ao dump local nem o comportamento em jogo.
+
+#### Nova revisão: parser do resultado da auditoria de filmes/legendas
+
+- Durante a preparação do próximo gate local, foi identificado um defeito real em tools/translation/x1_visual_preservation_audit.ps1: no ramo -MediaOnly, o split era escrito com barras duplicadas (\\r?\\n) numa string PowerShell literal. Isso não separava a saída real do Python em linhas CRLF/LF; o AUDIT_RESULT: poderia não ser reconhecido mesmo quando a comparação era válida.
+- Commit 09c64249c4c562e187071fc52500b5297c103b18 — fix: parse media audit result markers on PowerShell 5.1.
+- Adicionada Get-AuditResultLabel, que seleciona a última linha AUDIT_RESULT: e retorna AUDIT_RESULT: NOT_REPORTED quando nenhum marcador existe. O helper agora é usado tanto por -MediaOnly quanto pelos ramos de mídia e identidade visual da auditoria completa.
+- Autotestes adicionados para CRLF, LF, seleção do último marcador e falha fechada quando o marcador está ausente. O script emite AUDIT_RESULT_PARSER_SELF_TEST: PASS; o workflow exige esse marcador e verifica que o helper está presente.
+- Esta alteração não toca em conversão, decodificação, ISO, pack ou recursos do jogo.
+
+#### CI #144 — estado verificado deste checkpoint
+
+- Workflow run #144, ID 51763199290, testa o commit 09c64249c4c562e187071fc52500b5297c103b18 em work/ptbr-compat.
+- Todos os testes Python passaram, incluindo bridge OV10, adaptador, auditorias de cena/dados, identidade e UML.
+- As verificações PowerShell 5.1 passaram, incluindo a nova execução do autoteste AUDIT_RESULT_PARSER_SELF_TEST.
+- Instalação de ferramentas Windows e restore da biblioteca de vídeo passaram.
+- No momento do checkpoint, CMake Configure está em andamento; Build, CTest e artifact ainda não têm resultado confirmado. **Não contar #144 como sucesso** até a conclusão final completed / success.
+
+#### Estado da branch
+
+- HEAD atual: 09c64249c4c562e187071fc52500b5297c103b18.
+- Comparação verificada contra main: **360 commits à frente, 0 atrás**; merge-base edad942ec37448c0740d9e282a8aaea24f88583e.
+- Permanecem intactas as regras de branch: nenhum merge, rebase, force-push, alteração de base, escrita no upstream ou publicação de Release.
+
+#### Próxima ação
+
+1. Concluir e confirmar a CI #144, incluindo Build, CTest e artifact.
+2. Se #144 passar, preparar uma única execução local -MediaOnly -ExistingMainPack, reutilizando %APPDATA%\\zohar\\data\\x1\\main.zpk e o render.zpk adjacente somente para leitura. A conversão não será repetida; a extração raw de filmes/legendas e os logs ficam em uma pasta temporária nova. O runner ainda exige zconv.exe como parâmetro de validação, embora não o invoque no modo de reuso.
+3. Usar a ISO já registrada nesta documentação e C:\Users\Yago\Xenosaga1PythonExtractor; nunca pedir novamente esses caminhos enquanto continuarem válidos. Respeitar o limite de espaço livre de 16 GB do runner; não reduzi-lo preventivamente.
+4. Depois da auditoria de mídia, voltar ao dump OV10 local: atualizar/verificar a árvore local do fork, executar bridge apenas sobre o dump existente se ele ainda estiver válido, revisar contagens e flags hide/lock; não enviar rows.json, relatórios com source_text, ISO ou recursos.
+5. Manter o gate U.M.N. portátil e o bloqueio contra geração/instalação de patch pack final até existir validação visual em jogo. A instalação ativa %APPDATA%\\zohar\\data\\x1 não pode ser substituída ou modificada.
+
+Nenhuma ISO, imagem, texto de jogo, pack, extração ou relatório contendo strings foi enviado ou commitado. RecompLauncher continua exclusivamente local; nenhuma release pública foi criada.
