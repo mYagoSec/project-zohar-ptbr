@@ -3378,3 +3378,46 @@ Nenhuma ISO, imagem, texto de jogo, pack, recurso extraído ou relatório com st
 5. Manter o gate U.M.N. portátil e o bloqueio contra geração/instalação de patch pack final até existir validação visual em jogo. A instalação ativa %APPDATA%\\zohar\\data\\x1 não pode ser substituída ou modificada.
 
 Nenhuma ISO, imagem, texto de jogo, pack, extração ou relatório contendo strings foi enviado ou commitado. RecompLauncher continua exclusivamente local; nenhuma release pública foi criada.
+
+
+### 25/12/2026 — CI #144 aprovada; pacote Windows x64 verificado; auditoria MediaOnly pronta para execução local
+
+#### Resultado final da CI #144
+
+- Workflow run #144, ID 51763199290: **completed / success**, branch `work/ptbr-compat`, commit de código testado `09c64249c4c562e187071fc52500b5297c103b18`.
+- Todas as etapas relevantes passaram: testes Python (bridge OV10, adaptador font-aware, auditorias agregadas, identidade de recursos e UML), verificações PowerShell 5.1 do script de diagnóstico e da auditoria visual isolada (incluindo `AUDIT_RESULT_PARSER_SELF_TEST`), instalação de ferramentas Windows, restore da biblioteca de vídeo, CMake Configure e Build.
+- CTest: **13 testes, 0 falhas**; 11 passaram e 2 foram skipped (`test_text_forms`, `test_zr_image_replace_default`). Passaram `test_x1_uml_picture_resolver`, `test_zmod_tool`, `test_zv_filter`, `package_archive`, `legal_scan_archive`, `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert`, `test_game_convert` e `test_x1_fixed_text_tables`.
+- Geração do arquivo de distribuição e upload do Actions artifact passaram. Nenhuma GitHub Release pública foi criada.
+
+#### Artefato #144 baixado e inspecionado
+
+- Artifact: `zohar-windows-x86_64`, ID `17840391747`, 33,074,327 bytes, SHA-256 do ZIP do artifact `2fe808845668a2f40262f10c80e4c66ce7d66a9ad924e196d8c93ce109f793c5`; expira em 25/03/2027.
+- ZIP interno `zohar-0.4.2-windows-x86_64.zip`: 33,148,786 bytes, SHA-256 `c42028200fa3298a009950969101147b998cbcbe0316b1f87016a80bd59c0836`. ZIP interno íntegro (testzip sem erros), 91 entradas, uma única pasta raiz `zohar-0.4.2-windows-x86_64/`, sem ZIP aninhado.
+- `zconv.exe`, `zmod.exe` e `zohar.exe` são executáveis PE AMD64 (`0x8664`). O pacote não contém `main.zpk`, `render.zpk` nem ISO. Os packs de projeto `x1.project.zpk`, `x2.project.zpk` e `x3.project.zpk` são arquivos de projeto distribuídos pela build, não substitutos dos packs ativos do usuário.
+- Classificação e finalidade: pacote de ferramentas/build do Zohar 0.4.2 para esta auditoria local. **Não é patch PT-BR novo, não compila a ISO e não é ainda um pacote de jogo/tradução para teste de gameplay.**
+
+#### Procedimento local aprovado para a próxima etapa — somente auditoria MediaOnly
+
+- Script validado na CI: `tools/translation/x1_visual_preservation_audit.ps1`, blob `f26da6ce2cc91bdcc8b4691eb0ee955ac20177ac`, branch `work/ptbr-compat`. Interface confirmada: `-IsoPath`, `-ZconvExe`, `-ZmodExe`, `-ExtractorRoot`, `-MediaOnly`, `-ExistingMainPack`; limite padrão `MinimumFreeSpaceGB = 16`.
+- Depois de atualizar o checkout local para o commit `09c64249c4c562e187071fc52500b5297c103b18), extrair o ZIP interno em `C:\Users\Yago\Desktop\Zohar-MediaAudit\` (a pasta resultante deve ser `C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.2-windows-x86_64\`) e executar em Windows PowerShell 5.1:
+```powershell
+$ZoharRoot = 'C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.2-windows-x86_64'
+& 'C:\Users\Yago\project-zohar-ptbr\tools\translation\x1_visual_preservation_audit.ps1' `
+  -IsoPath 'C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso' `
+  -ZconvExe (Join-Path $ZoharRoot 'zconv.exe') `
+  -ZmodExe (Join-Path $ZoharRoot 'zmod.exe') `
+  -ExtractorRoot 'C:\Users\Yago\Xenosaga1PythonExtractor' `
+  -ExistingMainPack (Join-Path $env:APPDATA 'zohar\data\x1\main.zpk') `
+  -MediaOnly
+```
+- O modo `-MediaOnly -ExistingMainPack` reutiliza o `main.zpk` existente e o `render.zpk` adjacente somente para leitura; não substitui os packs ativos nem repete a conversão. `zconv.exe` é exigido como parâmetro/caminho válido, mas não é invocado pelo fluxo de reuso MediaOnly. Extração temporária e logs ficam no diretório de trabalho novo; o limite padrão de 16 GB livres não deve ser reduzido sem análise.
+- O usuário deve compartilhar apenas o resumo/linhas de status finais da execução. Não solicitar nem receber ISO, packs, imagens, strings extraídas, `rows.json`, JSON de relatório ou outros dados locais do jogo.
+
+#### Próximos passos e limites
+
+1. Executar a auditoria MediaOnly acima e revisar o marcador final `AUDIT_RESULT`, contagens e eventuais avisos/erros.
+2. Depois da auditoria de mídia, voltar ao dump OV10 local: conferir se o dump existente continua válido, gerar/revalidar os dados localmente, revisar mapped, .rodata, .data, unmapped, ambiguous, conflicts, hide e lock. Só depois executar o adaptador real com `txcodec.py`; não forçar textos hide/lock e não gerar/instalar patch ZPK neste passo.
+3. O gate visual U.M.N. em perfil portátil separado continua obrigatório antes de qualquer patch final. Não tocar em `%APPDATA%\\zohar\\data\\x1` além da leitura dos packs prevista na auditoria.
+4. **Teste jogando é uma etapa posterior e recomendada**, assim que existir patch PT-BR realmente novo, integrado e validado. O pacote CI #144, isoladamente, não deve ser apresentado como versão nova de tradução/gameplay.
+
+Nenhuma ISO, arquivo protegido, recurso de jogo, pack ativo, extração ou relatório com strings foi enviado ao GitHub. Nenhuma release pública foi criada.
