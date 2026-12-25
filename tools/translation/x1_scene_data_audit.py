@@ -22,10 +22,14 @@ HUMAN_TEXT_TABLES = {
     "tables/terminal/mails.csv": ("subject", "sender"),
     "tables/terminal/keywords.csv": ("title",),
     "tables/terminal/plugins.csv": ("name", "description"),
-    "tables/terminal/guide.csv": ("text",),
+    "tables/terminal/guide.csv": ("speaker", "text"),
     "tables/menus/save-places.csv": ("area", "place"),
     "tables/menus/segment-texts.csv": ("text",),
     "tables/field/event-items.csv": ("name", "description"),
+    "tables/minigames/casino-prizes.csv": ("name", "description"),
+    "tables/minigames/casino-offers.csv": ("description",),
+    # mail-tree.csv repeats display-only subject labels from mails.csv; it has no
+    # independently editable player-facing text field.
 }
 
 
@@ -76,6 +80,7 @@ def _scene_kind(filename: str) -> str:
 
 def _text_table_audit(root: Path, pattern: re.Pattern):
     summary = {
+        "expected_tables": len(HUMAN_TEXT_TABLES),
         "available_tables": 0,
         "missing_tables": [],
         "rows": 0,
@@ -243,7 +248,7 @@ def audit(root: Path, dotnet_pattern: str, top_limit: int = 20):
             "max_id": max_event_item_id,
         },
         "coverage_ledger": {
-            "schema": "x1-local-text-coverage-ledger-v1",
+            "schema": "x1-local-text-coverage-ledger-v2",
             "scenes": scene_ledger,
             "human_text_tables": human_ledger,
         },

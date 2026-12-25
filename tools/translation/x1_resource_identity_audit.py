@@ -38,6 +38,14 @@ RESOURCE_PATTERNS = (
     "data/umn/*.uml",
     "data/umn/event*.txt",
     "data/scene/*.evt",
+    "data/system.evt",
+    "data/base.evt",
+)
+
+# data/base.evt is documented by the Episode I text catalog as containing no
+# displayed strings. Compare it when present, but do not fail a disc that omits it.
+OPTIONAL_RESOURCE_PATTERNS = (
+    "data/base.evt",
 )
 
 # Files that feed Episode I's visual twins, plus containers whose members carry
@@ -259,7 +267,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             path for path in expected_exact
             if normalize_game_path(path) not in source_entries
         ]
-        optional_patterns = OPTIONAL_VISUAL_RESOURCE_PATTERNS if scope == "visual" else ()
+        optional_patterns = OPTIONAL_VISUAL_RESOURCE_PATTERNS if scope == "visual" else OPTIONAL_RESOURCE_PATTERNS
         empty_patterns = unmatched_required_patterns(
             source_entries, selected_patterns, optional_patterns
         )
@@ -334,7 +342,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             ("DUPLICATE RAW PATHS", duplicate_raw),
             ("MISSING EXACT ISO RESOURCES", exact_missing),
             ("EMPTY ISO PATTERNS", empty_patterns),
-            ("OPTIONAL VISUAL PATTERNS ABSENT FROM ISO (not an error)", unmatched_optional_patterns),
+            ("OPTIONAL PATH PATTERNS ABSENT FROM ISO (not an error)", unmatched_optional_patterns),
         ):
             if paths:
                 print(f"\n{heading}:")

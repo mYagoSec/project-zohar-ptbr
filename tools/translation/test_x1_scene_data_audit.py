@@ -128,6 +128,14 @@ class SceneDataAuditTests(unittest.TestCase):
             write_csv(root / "tables/terminal/guide.csv", ["id", "speaker", "text"], [
                 ("01:01", "Shion", "Não toque nisso."),
             ])
+            write_csv(root / "tables/minigames/casino-prizes.csv",
+                      ["id", "name", "description"], [
+                ("prize:2", "Espada de luz", "Você recebeu um prêmio especial."),
+            ])
+            write_csv(root / "tables/minigames/casino-offers.csv",
+                      ["id", "description"], [
+                ("offer:3", "Não perca a oferta especial."),
+            ])
             write_csv(root / "tables/menus/save-places.csv", ["id", "area", "place"], [
                 ("1", "Nave", "Ponte de comando"),
             ])
@@ -138,7 +146,7 @@ class SceneDataAuditTests(unittest.TestCase):
             result = audit(root, PATTERN, top_limit=5)
             ledger = result["coverage_ledger"]
 
-            self.assertEqual(ledger["schema"], "x1-local-text-coverage-ledger-v1")
+            self.assertEqual(ledger["schema"], "x1-local-text-coverage-ledger-v2")
             self.assertEqual(ledger["scenes"][0]["signal_ids"], ["10"])
             by_table = {entry["table"]: entry for entry in ledger["human_text_tables"]}
             self.assertEqual(
@@ -154,13 +162,24 @@ class SceneDataAuditTests(unittest.TestCase):
                 ["0"],
             )
             self.assertEqual(
+                by_table["tables/terminal/guide.csv"]["fields"]["speaker"]["nonempty"],
+                1,
+            )
+            self.assertEqual(
+                by_table["tables/minigames/casino-prizes.csv"]["fields"]["description"]["signal_ids"],
+                ["prize:2"],
+            )
+            self.assertEqual(
+                by_table["tables/minigames/casino-offers.csv"]["fields"]["description"]["signal_ids"],
+                ["offer:3"],
+            )
+            self.assertEqual(
                 by_table["tables/menus/save-places.csv"]["fields"]["place"]["signal_ids"],
                 [],
             )
-            self.assertEqual(
-                result["human_text_tables"]["available_tables"],
-                9,
-            )
+            self.assertEqual(result["human_text_tables"]["expected_tables"], 11)
+            self.assertEqual(result["human_text_tables"]["available_tables"], 11)
+            self.assertEqual(result["human_text_tables"]["missing_tables"], [])
 
             serialized = json.dumps(ledger, ensure_ascii=False)
             for private_value in (
@@ -171,6 +190,9 @@ class SceneDataAuditTests(unittest.TestCase):
                 "PRIVATE SENDER",
                 "PRIVATE KEYWORD",
                 "Não toque nisso",
+                "Espada de luz",
+                "Você recebeu um prêmio especial",
+                "Não perca a oferta especial",
             ):
                 self.assertNotIn(private_value, serialized)
 

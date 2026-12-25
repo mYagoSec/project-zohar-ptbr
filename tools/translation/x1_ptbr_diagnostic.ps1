@@ -19,6 +19,8 @@ param(
 
     [string]$ReportPath = (Join-Path $env:TEMP "zohar-x1-ptbr-diagnostic.txt"),
 
+    [string]$CoverageLedgerPath = (Join-Path $env:TEMP ("x1-ptbr-text-coverage-ledger-" + [guid]::NewGuid().ToString("N") + ".json")),
+
     [string]$RuntimeTextureDump,
 
     [switch]$KeepExtractedFiles
@@ -33,6 +35,9 @@ if (-not (Test-Path -LiteralPath $resolvedZmod -PathType Leaf)) {
 }
 
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("zohar-x1-audit-" + [guid]::NewGuid().ToString("N"))
+if (Test-Path -LiteralPath $CoverageLedgerPath) {
+    throw "O ledger de cobertura já existe; escolha um caminho novo para não sobrescrever um resultado anterior: $CoverageLedgerPath"
+}
 [void][IO.Directory]::CreateDirectory($tempRoot)
 
 $patterns = @(
@@ -253,7 +258,7 @@ try {
     $auditScript = Join-Path $PSScriptRoot "x1_scene_data_audit.py"
     $auditJsonPath = Join-Path $tempRoot "aggregate-scene-data-audit.json"
     $auditErrorPath = Join-Path $tempRoot "aggregate-scene-data-audit.stderr.txt"
-    & $pythonCommand.Source $auditScript --root $tempRoot --pattern $ptPattern.ToString() > $auditJsonPath 2> $auditErrorPath
+    & $pythonCommand.Source $auditScript --root $tempRoot --pattern $ptPattern.ToString() --ledger-out $CoverageLedgerPath > $auditJsonPath 2> $auditErrorPath
     $auditExit = $LASTEXITCODE
     if ($auditExit -ne 0) {
         $auditDetails = ""
@@ -270,6 +275,11 @@ try {
         [int]$sceneDataAudit.scene.rows -ne $sceneRows -or
         [int]$sceneDataAudit.scene.signals -ne $sceneSignalRows) {
         throw "Scene audit counters disagree with the PowerShell diagnostic. Do not trust the ranking until this is resolved."
+    }
+    if (-not (Test-Path -LiteralPath $CoverageLedgerPath -PathType Leaf) -or
+        [string]$sceneDataAudit.coverage_ledger.path -ne [IO.Path]::GetFullPath($CoverageLedgerPath) -or
+        [bool]$sceneDataAudit.coverage_ledger.includes_text_values) {
+        throw "The ID-only text coverage ledger was not written to the expected local path or contains unexpected content."
     }
 
     $textureFiles = @()
@@ -379,6 +389,23 @@ try {
         $report.Add("  AVISO: esperado exatamente 51 prêmios e quatro ofertas; confira se CASINO.res existe e se esta versão do extrator exporta as duas tabelas.")
     }
     foreach ($line in $dataSummary) { $report.Add("  " + $line) }
+    $humanTextAudit = $sceneDataAudit.human_text_tables
+    $report.Add("")
+    $report.Add("CAMPOS DE TEXTO EDITÁVEIS DAS TABELAS BINÁRIAS")
+    $report.Add(("Tabelas reconhecidas: {0}/{1}; células não vazias: {2}; sinais PT-BR: {3}" -f $humanTextAudit.available_tables, $humanTextAudit.expected_tables, $humanTextAudit.nonempty_cells, $humanTextAudit.signals))
+    foreach ($tableProperty in $humanTextAudit.by_table.PSObject.Properties) {
+        $fieldDetails = @(
+            foreach ($fieldProperty in $tableProperty.Value.fields.PSObject.Properties) {
+                "{0}: {1}/{2}" -f $fieldProperty.Name, $fieldProperty.Value.signals, $fieldProperty.Value.nonempty
+            }
+        ) -join "; "
+        $report.Add(("  {0}: {1} registros; {2}" -f $tableProperty.Name, $tableProperty.Value.rows, $fieldDetails))
+    }
+    foreach ($missingTable in @($humanTextAudit.missing_tables)) {
+        $report.Add(("  FALTA EXPORTAR: {0}" -f $missingTable))
+    }
+    $report.Add("Ledger ID-only (caminhos, IDs e contagens; sem textos ou descrições): $CoverageLedgerPath")
+    $report.Add("Os sinais de PT-BR são heurísticos: cada ID é candidato para revisão, não prova automática de tradução.")
     $report.Add("Auditoria numérica de caixas/event-items (sem nomes ou descrições):")
     $report.Add(("  field/item-boxes.csv: {0} registros; {1} linhas event_item com ID acima de 72; {2} recompensas efetivas (money=0 e count>0)" -f $sceneDataAudit.item_boxes.rows, $sceneDataAudit.item_boxes.high_event_item_rows.Count, $sceneDataAudit.item_boxes.effective_high_event_item_rows))
     foreach ($item in $sceneDataAudit.item_boxes.high_event_item_rows) {
@@ -433,6 +460,7 @@ try {
     Write-Host ""
     Write-Host "Relatório salvo em: $ReportPath"
     Write-Host "Ledger de imagens UML (metadados apenas): $pageImageAuditPath"
+    Write-Host "Ledger de cobertura textual ID-only (sem valores de texto): $CoverageLedgerPath"
     if ($KeepExtractedFiles) {
         Write-Host "Arquivos exportados mantidos em: $tempRoot"
     } else {
