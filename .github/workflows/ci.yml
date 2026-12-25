@@ -116,7 +116,7 @@ jobs:
           $requiredCoverageMarkers = @(
             '--ledger-out',
             '$CoverageLedgerPath',
-            'CAMPOS DE TEXTO EDITÁVEIS',
+            'CAMPOS DE TEXTO EDIT',
             'Ledger ID-only',
             '$humanTextAudit'
           )
