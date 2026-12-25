@@ -3273,3 +3273,56 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 - **Não prova** que a ISO modificada inteira converte sem ressalvas, que todos os textos traduzidos foram aplicados, nem que imagens/fontes/páginas U.M.N. aparecem corretamente em uma sessão real. A validação visual local continua pendente.
 - Próximo gate técnico: preparar/usar somente o perfil portátil isolado com os packs convertidos e executar a rodada visual consolidada (imagens diretas, nearby, APP13, RST0 e slots 0–5 da página 0079). Não tocar na instalação ativa em `%APPDATA%\\zohar\\data\\x1` e não gerar/instalar patch pack final antes desse teste.
 - Estado do fork permanece: branch `work/ptbr-compat`, HEAD de código testado acima; a documentação deste checkpoint é um commit posterior, somente docs e com `[skip ci]`. Nenhuma alteração no upstream, ISO ou dados de jogo.
+
+
+### 25/12/2026 — OV10 estático ampliado: 295 endereços com validação de proveniência (CI #143 em andamento)
+
+#### Estado real do fork e upstream
+
+- Repositório de trabalho: mYagoSec/project-zohar-ptbr, branch work/ptbr-compat.
+- HEAD de código desta etapa: 36e882e63a422c46c2a306acccffabaf250d6318 (test: separate OV10 rodata and combined address fixtures).
+- Comparação atual antes deste checkpoint documental: main...work/ptbr-compat = 358 commits à frente, 0 atrás; merge-base edad942ec37448c0740d9e282a8aaea24f88583e. Nenhum merge, rebase, force-push, alteração de base ou escrita em main foi feito.
+- O upstream OpokXeno/project-zohar permanece na release/tag 0.4.2, commit b9614546a4ea3404fe13d57d6652da23225e16a6. Os arquivos relevantes ao Episode I verificados nesta revisão têm blobs idênticos no fork: games/x1/src/main/xgl_font.c, tests/test_x1_font_hd_shadow.c, base/services/video/zv_convert.cpp, base/services/video/zv_convert.h, tests/test_zv_filter.cpp e docs/base/video.md. Não há atualização relevante pendente para portar nesta etapa; a alteração upstream de overlay F1/HiDPI permanece fora do escopo. O repositório original não foi alterado.
+
+#### Integração do manifesto OV10 v2
+
+- A revisão dos commits depois do checkpoint #129 encontrou o manifesto tools/translation/x1_ov10_elf_text_addresses.json no schema zohar-x1-elf-text-address-map-v2: 11 endereços comprovados em .rodata e 284 arrays estáticos inicializados adicionais em .data.
+- O inventário combinado cobre 295 endereços/chaves distintas de 416 chaves da tabela ov10.en.txt. Das 289 células estáticas registradas, 284 têm evidência completa; cinco permanecem explicitamente excluídas. Buffers graváveis, .bss e outros casos sem prova não são promovidos.
+- Commits desta implementação:
+  - ea46286e3aebfa2ae3a7cb47cf03cc0c117b018f — feat: map verified OV10 static data text arrays: helper de validação v2, mapa combinado, tags .rodata/.data, testes e documentação.
+  - 9f07dcb55e51d74c6e2600b2e60a42e1c1a026c0 — fix: validate OV10 source and port array names separately: separa o símbolo original do decomp (symbol) do nome atual da variável no port (cell_variable), preservando a validação de ambos.
+  - 36e882e63a422c46c2a306acccffabaf250d6318 — test: separate OV10 rodata and combined address fixtures: mantém o teste sintético .rodata isolado dos 284 novos registros .data e ajusta o teste negativo para a mensagem de rejeição real.
+- load_ov10_address_map() agora confere schema e proveniência pinned, cobertura integral dos mapas/evidências, existência das chaves, unicidade de endereços e chaves, seção e limites ELF, extensão integral dos arrays sem sobreposição, arquivos permitidos, commit de origem, declaration_shape do símbolo original, declaração char efetiva no código atual do fork e a linha exata X1_TEXT_ARRAY_CELL(variable, X1_TEXT_OV10_KEY). Qualquer divergência de registro é rejeitada.
+- O build_report() marca cada entrada comprovada com address_section (.rodata ou .data); a CLI da família ov10 usa o validador combinado. A documentação docs/x1/translation-diagnostics.md descreve a cobertura 295/416 e a fronteira dos cinco casos não comprovados.
+- Verificação independente do conteúdo atual do fork: 284/284 linhas de registro, 284/284 declarações port char, 284/284 formas declarativas do símbolo original, 284/284 extensões dentro da seção .data; zero intervalos sobrepostos, zero variáveis duplicadas e 295 chaves existentes/únicas. Essa verificação do manifesto/código não substitui a comparação com o dump real do jogo.
+
+#### Histórico de CI e estado da CI #143
+
+- #140 (51750548621, HEAD anterior beb254779970c0b4b1fd9557829d4e751974a150) falhou porque o teste ainda esperava o schema v1 enquanto o manifesto já era v2.
+- #141 (51755288354, ea46286...) falhou na inicialização do teste: a validação confundia o nome do símbolo original com a variável x1_ do port. A validação foi corrigida sem relaxar a regra.
+- #142 (51755418173, 9f07dcb...) executou 47 testes do bridge e encontrou duas falhas em expectativas dos testes: a fixture .rodata esperava indevidamente o mapa combinado, e a expressão regular da mensagem do teste negativo não correspondia ao texto real. O comportamento de rejeição do registro alterado ocorreu como esperado.
+- CI #143, run 51755515429, testa o commit 36e882e... na branch correta. No momento deste checkpoint:
+  - Testes de overlay/bridge, adaptador font-aware, auditoria agregada de cena/dados, manifesto de identidade texto/visual e auditoria UML passaram.
+  - Verificações PowerShell 5.1 dos scripts de diagnóstico e auditoria visual passaram.
+  - Instalação de ferramentas Windows e restore da biblioteca de vídeo passaram.
+  - CMake Configure passou.
+  - Build Windows x86_64 está em andamento.
+  - CTest (Test synthetic disc converters), geração do arquivo e upload do artefato ainda não começaram/não foram confirmados.
+  - Portanto, #143 ainda não é sucesso. Não preparar pacote local com base nela até o resultado final.
+- O workflow ignora alterações exclusivas de PROJECT_HANDOFF.md e docs/**; este checkpoint documental não deve cancelar a execução de código #143. A etapa de publicação pública continua separada e não foi acionada.
+
+#### O que ainda não foi validado localmente
+
+- O manifesto novo ainda não foi aplicado ao dump local real txfam_ovl.py dump. O dump documentado anteriormente contém 8.660 linhas e 564 registros OV10, mas seu estado atual no PC do usuário precisa ser conferido antes de reutilizar. Não presumir que as 284 novas entradas aparecerão todas no dump.
+- Ainda não foi gerado um novo relatório local OV10 nem executado o adaptador real com txcodec.py e um CSV-base recém-extraído/confirmado. Não houve novo zmod diff, zmod check, geração de ZPK, instalação de patch ou teste de jogo.
+- A auditoria --MediaOnly de filmes/legendas, que agora pode reutilizar um par existente main.zpk/render.zpk em modo somente leitura, não foi executada. Os recursos de jogo e os relatórios continuam locais; nenhum dado, ISO, imagem, texto ou pack foi enviado/commitado.
+- O gate visual U.M.N. do handoff permanece obrigatório: perfil portátil separado, sem tocar em %APPDATA%\zohar\data\x1, e rodada consolidada cobrindo imagens diretas, offsets nearby positivos/negativos, APP13, os nove fluxos RST0 e slots 0–5 da página 0079. Nenhum patch pack final antes dessa validação.
+
+#### Próximas ações
+
+1. Concluir e verificar a conclusão real da CI #143 (Build, CTest e artefato); registrar o resultado exato, inclusive skipped e hash/ID do artefato, se criado.
+2. Depois de #143 verde, sincronizar apenas os arquivos de código/manifesto necessários para uma árvore local limpa, executar os testes e gerar o novo relatório OV10 usando o dump local existente somente se ele ainda estiver disponível. Imprimir/enviar apenas contagens e status; nunca enviar rows.json, relatório JSON, source_text ou strings extraídas.
+3. Revisar as contagens mapped, .rodata, .data, unmapped, ambiguous, conflicts, hide e lock. Só então executar o adaptador com txcodec.py real, preservando todas as flags hide/lock. Não forçar importação de registros ocultos/travados e não criar/instalar patch ZPK nesta etapa.
+4. Continuar a validação local de filmes/legendas e o gate U.M.N. portátil em uma rodada controlada. Packs ativos e ISO permanecem intocados.
+
+Nenhuma ISO, imagem, texto de jogo, pack, recurso extraído ou relatório com strings foi enviado ao GitHub nesta etapa. RecompLauncher permanece local; nenhuma release pública foi criada.
