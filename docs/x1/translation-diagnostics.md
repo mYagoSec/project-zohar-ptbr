@@ -142,6 +142,12 @@ Upload only the file named `x1-uml-image-ledger-*.json` when sharing this part o
 
 This does not by itself prove that a particular image is localized, nor that every runtime image has been enumerated. The in-game texture dump option remains necessary for content drawn from other containers or generated at runtime.
 
+## Movie streams and cutscene captions
+
+The isolated visual-preservation runner also audits movie media as a separate resource family. It compares every `data/movie/full/*.ipu` picture stream and `data/movie/mpeg2/*.pss` cutscene against the source ISO byte for byte. It also compares `data/movie/mpeg2/*.cap` caption scripts when they exist; this pattern is optional because neither retail disc ships `.cap` files. The ledger is the report's paths, sizes and hashes only: movie data and caption text are never uploaded or committed.
+
+This boundary matters for localization: North American PSS cutscenes already have English subtitles burned into the video, while PT-BR subtitles can be supplied as separate `.cap` sidecars without re-encoding the video. The media audit therefore confirms that original video streams are preserved and that any caption files physically present in the input ISO were not lost; it does not by itself prove that localized `.cap` files are installed in the final Zohar mod layer.
+
 ## How to interpret it
 
 The report counts rows/records and looks for a number of common Portuguese terms and accented characters. This is intentionally heuristic: it will miss Portuguese sentences without those signals, may classify isolated names/words incorrectly, and does not calculate a reliable translation percentage.

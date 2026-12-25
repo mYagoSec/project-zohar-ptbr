@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Converte uma ISO local em pasta isolada e audita a preservação dos recursos visuais do Episode I.
+    Converte uma ISO local em pasta isolada e audita recursos visuais, filmes e legendas do Episode I.
 .DESCRIPTION
     Não usa nem sobrescreve os pacotes instalados do usuário. A conversão, a extração bruta,
     os relatórios e os arquivos derivados ficam em uma pasta de trabalho nova. A auditoria
@@ -288,6 +288,7 @@ if ($drive.AvailableFreeSpace -lt $minimumBytes) {
 [void][IO.Directory]::CreateDirectory($fullWorkRoot)
 $convertedRoot = Join-Path $fullWorkRoot "converted"
 $rawRoot = Join-Path $fullWorkRoot "visual-raw"
+$mediaRawRoot = Join-Path $fullWorkRoot "media-raw"
 $logsRoot = Join-Path $fullWorkRoot "logs"
 [void][IO.Directory]::CreateDirectory($convertedRoot)
 [void][IO.Directory]::CreateDirectory($logsRoot)
@@ -354,6 +355,53 @@ if ($rawFileCount -eq 0) {
 }
 Write-Host ("Arquivos brutos visuais extraídos: {0}" -f $rawFileCount)
 
+# Audit movie media separately from static visual resources. CAP sidecars are
+# optional because neither retail disc includes them.
+$mediaManifestResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+    $identityScript, "--list-media-patterns"
+)
+$mediaManifestLog = Join-Path $logsRoot "media-manifest.log"
+Save-ProcessLog -Result $mediaManifestResult -Path $mediaManifestLog
+if ($mediaManifestResult.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace([string]$mediaManifestResult.StandardOutput)) {
+    throw ("Não foi possível ler o manifesto de filmes/legendas. Consulte {0}: {1}" -f $mediaManifestLog, (Get-ProcessDiagnostic -Result $mediaManifestResult))
+}
+$mediaPatterns = Read-VisualPatternManifest -JsonText ([string]$mediaManifestResult.StandardOutput)
+if ($mediaPatterns.Count -ne 3) {
+    throw ("O manifesto de mídia deveria conter 3 padrões independentes, mas foram carregados {0}." -f $mediaPatterns.Count)
+}
+$mediaPatternPath = Join-Path $logsRoot "media-patterns.txt"
+[IO.File]::WriteAllLines($mediaPatternPath, [string[]]$mediaPatterns, [Text.UTF8Encoding]::new($false))
+[void][IO.Directory]::CreateDirectory($mediaRawRoot)
+Write-Host ("Extraindo {0} padrões de filmes/legendas do main.zpk isolado..." -f $mediaPatterns.Count)
+$mediaExtractArgs = @("extract", "--game", "x1", "--pack", $mainPack, "--raw", "--keep-going", "--quiet", $mediaRawRoot) + @($mediaPatterns)
+$mediaExtractResult = Invoke-NativeProcess -FilePath $resolvedZmod -ArgumentList $mediaExtractArgs
+$mediaExtractLog = Join-Path $logsRoot "media-zmod-extract.log"
+Save-ProcessLog -Result $mediaExtractResult -Path $mediaExtractLog
+$mediaExtractExit = $mediaExtractResult.ExitCode
+$mediaFilesRoot = Join-Path $mediaRawRoot "files"
+$mediaFileCount = 0
+if ($mediaExtractExit -eq 0 -and (Test-Path -LiteralPath $mediaFilesRoot -PathType Container)) {
+    $mediaFileCount = @(Get-ChildItem -LiteralPath $mediaFilesRoot -File -Recurse -ErrorAction Stop).Count
+}
+
+$mediaAuditResult = $null
+$mediaAuditExit = 2
+$mediaIdentityLabel = "AUDIT_RESULT: NOT_REPORTED"
+if ($mediaExtractExit -eq 0 -and $mediaFileCount -gt 0) {
+    $mediaAuditResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
+        $identityScript, "--iso", $resolvedIso, "--extractor-root", $resolvedExtractor,
+        "--extract-root", $mediaRawRoot, "--media"
+    )
+    $mediaAuditExit = $mediaAuditResult.ExitCode
+    Save-ProcessLog -Result $mediaAuditResult -Path (Join-Path $logsRoot "media-identity-audit.log")
+    $mediaIdentityLines = @(([string]$mediaAuditResult.StandardOutput -split '\r?\n') | Where-Object { $_ -match "^AUDIT_RESULT:" } | Select-Object -Last 1)
+    if ($mediaIdentityLines.Count -gt 0) {
+        $mediaIdentityLabel = [string]$mediaIdentityLines[0]
+    }
+}
+Write-Host ("Arquivos brutos de filmes/legendas extraídos: {0}" -f $mediaFileCount)
+Write-Host ("Comparação de filmes/legendas: exit {0}; {1}" -f $mediaAuditExit, $mediaIdentityLabel)
+
 Write-Host "Comparando os arquivos brutos da ISO com o main.zpk recém-convertido..."
 $auditLog = Join-Path $logsRoot "visual-identity-audit.log"
 $auditProcessResult = Invoke-NativeProcess -FilePath $pythonCommand.Source -ArgumentList @(
@@ -395,6 +443,8 @@ Write-Host ("  Conversão isolada: concluída (zconv exit {0})" -f $conversionEx
 Write-Host ("  Extração visual: exit {0}" -f $extractExit)
 Write-Host ("  {0}" -f $auditResult[0])
 Write-Host ("  Auditoria UML/JPEG: exit {0}" -f $umlExit)
+Write-Host ("  Auditoria de filmes/legendas: exit {0}" -f $mediaAuditExit)
+Write-Host ("  {0}" -f $mediaIdentityLabel)
 if ($null -ne $umlReport) {
     Write-Host ("  Páginas UML válidas: {0}/{1}" -f $umlReport.pages_valid, $umlReport.pages_found)
     Write-Host ("  Referências de imagem válidas: {0}/{1}" -f $umlReport.picture_references_valid, $umlReport.picture_slots_referenced)
@@ -405,8 +455,10 @@ Write-Host ("  Pacotes temporários: {0}" -f $convertedRoot)
 Write-Host ("  Extração bruta temporária: {0}" -f $rawRoot)
 
 $identityPassed = ($auditExit -eq 0) -and ($auditResult[0] -eq "AUDIT_RESULT: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL")
+$mediaPassed = ($mediaExtractExit -eq 0) -and ($mediaFileCount -gt 0) -and
+    ($mediaAuditExit -eq 0) -and ($mediaIdentityLabel -eq "AUDIT_RESULT: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL")
 $umlPassed = ($umlExit -eq 0) -and ($null -ne $umlReport) -and (@($umlReport.issues).Count -eq 0)
-if ($extractExit -ne 0 -or -not $identityPassed -or -not $umlPassed) {
+if ($extractExit -ne 0 -or -not $identityPassed -or -not $mediaPassed -or -not $umlPassed) {
     if ($extractExit -ne 0) {
         Write-Host "Detalhes da extração zmod:"
         Write-Host (Get-ProcessDiagnostic -Result $extractResult)
@@ -419,8 +471,16 @@ if ($extractExit -ne 0 -or -not $identityPassed -or -not $umlPassed) {
         Write-Host "Detalhes da auditoria UML/JPEG:"
         Write-Host (Get-ProcessDiagnostic -Result $umlProcessResult)
     }
+    if ($mediaExtractExit -ne 0) {
+        Write-Host "Detalhes da extração de filmes/legendas:"
+        Write-Host (Get-ProcessDiagnostic -Result $mediaExtractResult)
+    }
+    if ($mediaAuditExit -ne 0 -and $null -ne $mediaAuditResult) {
+        Write-Host "Detalhes da comparação de filmes/legendas:"
+        Write-Host (Get-ProcessDiagnostic -Result $mediaAuditResult)
+    }
     Write-Host "A auditoria não está limpa. Os relatórios e arquivos locais foram preservados; não gere nem instale um mod pack com base neste resultado."
     exit 1
 }
-Write-Host "AUDIT_COMPLETE: ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL"
+Write-Host "AUDIT_COMPLETE: VISUAL_AND_MEDIA_SOURCES_BYTE_IDENTICAL"
 exit 0

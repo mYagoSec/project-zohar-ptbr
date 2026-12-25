@@ -73,6 +73,18 @@ OPTIONAL_VISUAL_RESOURCE_PATTERNS = (
     "**.jpeg",
 )
 
+# Movie streams are audited separately from static visual assets.
+# IPU files are silent picture streams; PSS files are full-screen cutscenes.
+# Retail discs do not ship CAP sidecars, but an ISO may contain them.
+MEDIA_RESOURCE_PATTERNS = (
+    "data/movie/full/*.ipu",
+    "data/movie/mpeg2/*.pss",
+    "data/movie/mpeg2/*.cap",
+)
+OPTIONAL_MEDIA_RESOURCE_PATTERNS = (
+    "data/movie/mpeg2/*.cap",
+)
+
 LOCAL_ISO_FILLER = b"Hacked by BahaBulle (c)2016\x00"
 
 
@@ -119,6 +131,11 @@ def is_selected_visual_resource(path: str) -> bool:
         matches_path_pattern(path, pattern)
         for pattern in VISUAL_RESOURCE_PATTERNS
     )
+
+
+def is_selected_media_resource(path: str) -> bool:
+    """Whether a game path is a movie stream or an optional sidecar caption script."""
+    return any(matches_path_pattern(path, pattern) for pattern in MEDIA_RESOURCE_PATTERNS)
 
 
 def unmatched_required_patterns(
@@ -214,11 +231,19 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             f"Expected zmod --raw output folder not found: {files_root}"
         )
 
-    if scope not in ("data", "visual"):
+    if scope not in ("data", "visual", "media"):
         raise ValueError(f"Unknown audit scope: {scope}")
-    selected = is_selected_visual_resource if scope == "visual" else is_selected_resource
-    selected_patterns = VISUAL_RESOURCE_PATTERNS if scope == "visual" else RESOURCE_PATTERNS
-    expected_exact = () if scope == "visual" else EXACT_RESOURCES
+    selected = (
+        is_selected_visual_resource if scope == "visual"
+        else is_selected_media_resource if scope == "media"
+        else is_selected_resource
+    )
+    selected_patterns = (
+        VISUAL_RESOURCE_PATTERNS if scope == "visual"
+        else MEDIA_RESOURCE_PATTERNS if scope == "media"
+        else RESOURCE_PATTERNS
+    )
+    expected_exact = () if scope in ("visual", "media") else EXACT_RESOURCES
 
     sys.path.insert(0, str(extractor_root))
     from iso9660 import IsoImage
@@ -267,7 +292,11 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             path for path in expected_exact
             if normalize_game_path(path) not in source_entries
         ]
-        optional_patterns = OPTIONAL_VISUAL_RESOURCE_PATTERNS if scope == "visual" else OPTIONAL_RESOURCE_PATTERNS
+        optional_patterns = (
+            OPTIONAL_VISUAL_RESOURCE_PATTERNS if scope == "visual"
+            else OPTIONAL_MEDIA_RESOURCE_PATTERNS if scope == "media"
+            else OPTIONAL_RESOURCE_PATTERNS
+        )
         empty_patterns = unmatched_required_patterns(
             source_entries, selected_patterns, optional_patterns
         )
@@ -308,7 +337,12 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             if path not in source_entries:
                 raw_only.append(path)
 
-        print("XENOSAGA EPISODE I - ISO -> ZOHAR " + ("VISUAL SOURCE IDENTITY AUDIT" if scope == "visual" else "RESOURCE IDENTITY AUDIT"))
+        scope_title = {
+            "visual": "VISUAL SOURCE IDENTITY AUDIT",
+            "media": "MOVIE AND CAPTION SOURCE IDENTITY AUDIT",
+            "data": "RESOURCE IDENTITY AUDIT",
+        }[scope]
+        print("XENOSAGA EPISODE I - ISO -> ZOHAR " + scope_title)
         print(f"ISO: {iso_path}")
         print(f"Raw extraction: {extract_root}")
         print(f"Source resources selected: {len(source_entries)}")
@@ -363,7 +397,11 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             source_duplicates, duplicate_raw, exact_missing, empty_patterns,
         ))
         print("\nAUDIT_COMPLETE: YES")
-        result_label = "ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL" if scope == "visual" else "ALL_SELECTED_RESOURCES_BYTE_IDENTICAL"
+        result_label = {
+            "visual": "ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL",
+            "media": "ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL",
+            "data": "ALL_SELECTED_RESOURCES_BYTE_IDENTICAL",
+        }[scope]
         print("AUDIT_RESULT: " + (result_label if complete else "REVIEW_REQUIRED"))
         return 0
     finally:
@@ -379,13 +417,22 @@ def main(argv: list[str] | None = None) -> int:
                         help="Folder containing iso9660.py, chains.py, toc.py and arx.py")
     parser.add_argument("--extract-root", type=Path,
                         help="Folder passed to zmod extract; it must contain files/data/...")
-    parser.add_argument("--visual", action="store_true",
+    scopes = parser.add_mutually_exclusive_group()
+    scopes.add_argument("--visual", action="store_true",
                         help="Audit visual source files and containers instead of text/data resources.")
-    parser.add_argument("--list-visual-patterns", action="store_true",
-                        help="Print the visual source manifest as a JSON array for local automation.")
+    scopes.add_argument("--media", action="store_true",
+                        help="Audit picture streams, cutscene movies and optional caption sidecars.")
+    manifests = parser.add_mutually_exclusive_group()
+    manifests.add_argument("--list-visual-patterns", action="store_true",
+                           help="Print the visual source manifest as a JSON array for local automation.")
+    manifests.add_argument("--list-media-patterns", action="store_true",
+                           help="Print the movie/caption source manifest as a JSON array for local automation.")
     args = parser.parse_args(argv)
     if args.list_visual_patterns:
         print(json.dumps(VISUAL_RESOURCE_PATTERNS, ensure_ascii=False))
+        return 0
+    if args.list_media_patterns:
+        print(json.dumps(MEDIA_RESOURCE_PATTERNS, ensure_ascii=False))
         return 0
     missing = [
         name for name, value in (
@@ -397,8 +444,10 @@ def main(argv: list[str] | None = None) -> int:
     if missing:
         parser.error("required unless --list-visual-patterns is used: " + ", ".join(missing))
     try:
-        return run_audit(args.iso, args.extractor_root, args.extract_root,
-                         scope="visual" if args.visual else "data")
+        return run_audit(
+            args.iso, args.extractor_root, args.extract_root,
+            scope="visual" if args.visual else "media" if args.media else "data",
+        )
     except Exception as exc:
         print(f"AUDIT_ERROR: {exc}", file=sys.stderr)
         return 2

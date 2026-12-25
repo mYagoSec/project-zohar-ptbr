@@ -75,6 +75,23 @@ def main() -> int:
           "full-motion movies are kept out of the static visual audit")
     check("**.jpeg" in audit.OPTIONAL_VISUAL_RESOURCE_PATTERNS,
           "the alternate JPEG extension is explicitly optional")
+    check(audit.is_selected_media_resource(r"data\movie\full\mv0001.ipu"),
+          "the game's picture-stream movies are selected")
+    check(audit.is_selected_media_resource(r"data\movie\mpeg2\cutscene.pss"),
+          "the game's MPEG-2 cutscenes are selected")
+    check(audit.is_selected_media_resource(r"data\movie\mpeg2\cutscene.cap"),
+          "optional cutscene caption sidecars are selected when present")
+    check(not audit.is_selected_visual_resource(r"data\movie\mpeg2\cutscene.pss"),
+          "movie streams stay separate from the static visual asset audit")
+    check("data/movie/mpeg2/*.cap" in audit.OPTIONAL_MEDIA_RESOURCE_PATTERNS,
+          "retail discs may omit caption sidecars without failing the media audit")
+    missing_media = audit.unmatched_required_patterns(
+        ["data/movie/full/mv0001.ipu", "data/movie/mpeg2/cutscene.pss"],
+        audit.MEDIA_RESOURCE_PATTERNS,
+        audit.OPTIONAL_MEDIA_RESOURCE_PATTERNS,
+    )
+    check(not missing_media,
+          "the two retail movie formats are required and captions remain optional")
     volume_patterns = ("data/system.evt", "data/base.evt")
     missing_volume_patterns = audit.unmatched_required_patterns(
         ["data/system.evt"], volume_patterns, audit.OPTIONAL_RESOURCE_PATTERNS
@@ -105,6 +122,12 @@ def main() -> int:
               "the visual manifest can be requested without ISO arguments")
     check(json.loads(manifest_output.getvalue()) == list(audit.VISUAL_RESOURCE_PATTERNS),
           "the JSON manifest output exactly matches the audited visual patterns")
+    media_manifest_output = io.StringIO()
+    with contextlib.redirect_stdout(media_manifest_output):
+        check(audit.main(["--list-media-patterns"]) == 0,
+              "the movie/caption manifest can be requested without ISO arguments")
+    check(json.loads(media_manifest_output.getvalue()) == list(audit.MEDIA_RESOURCE_PATTERNS),
+          "the JSON media manifest output exactly matches the audited movie/caption patterns")
     check(audit.iso_entry_game_path(r"tanaka\CASINO.res") == "data/tanaka/casino.res",
           "chain TOC paths receive the game data prefix")
     check(audit.iso_entry_game_path(r"data\umn\header.lst") == "data/umn/header.lst",
