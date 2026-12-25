@@ -3488,12 +3488,12 @@ Nenhuma ISO, arquivo protegido, recurso de jogo, pack ativo, extração ou relat
 Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi enviado/commitado. Nenhuma alteração foi feita na instalação ativa durante a execução observada. Nenhuma release pública foi criada.
 
 
-### 25/12/2026 — Runner MediaOnly: rótulo dos packs reutilizados corrigido (CI #148 em andamento)
+### 25/12/2026 — Runner MediaOnly: rótulo dos packs reutilizados corrigido (CI #148 aprovada)
 
 - A execução real do usuário confirmou que `-ExistingMainPack` reusa `main.zpk` e `render.zpk` do diretório ativo somente para leitura e grava a extração/logs em `WorkRoot` separado. Porém, a linha `Pacotes temporários` imprimia `$convertedRoot`, que nesse modo aponta para a pasta ativa dos packs; isso era um rótulo ambíguo, não uma gravação.
 - Commit `8e0d64875d9f120b2b5b12f3fa738f65a4093053` — `fix: label reused Episode I packs as read-only`: a saída MediaOnly agora imprime explicitamente `Packs existentes (somente leitura):` quando reusa packs, e `Packs convertidos nesta execução:` somente no caminho de conversão isolada.
 - Commit `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d` — `test: require clear read-only pack label in PowerShell audit`: a checagem estática Windows PowerShell 5.1 da CI exige o marcador de saída correto.
-- CI #147 (run 51821488089) foi cancelada pela regra de concorrência após novo push, antes das verificações relevantes. CI #148 (run 51821498700) testa o HEAD `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`; estado observado: `in_progress`, Windows job ainda em CMake Configure. Python, diagnóstico PowerShell, auditoria visual PowerShell, instalação das ferramentas e restore da biblioteca passaram. Não declarar a #148 aprovada até Build, CTest e artifact concluírem.
+- CI #147 (run 51821488089) foi cancelada pela regra de concorrência após novo push, antes das verificações relevantes. CI #148 (run 51821498700) testa o commit `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d` e concluiu `completed / success` em 25/12/2026. O job `windows-x86_64` terminou com sucesso; o job `release` ficou `skipped`, sem publicação de GitHub Release.
 - Ao baixar a cópia local do PS1 para o Windows PowerShell 5.1, salvar/reescrever como UTF-8 com BOM antes de executar para evitar caracteres acentuados corrompidos na saída do console. Isso só afeta a exibição dos textos, não o processamento/bytes.
 - Após CI #148 verde, a próxima execução local deve baixar PS1 e Python do commit imutável `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`, validar que o Python contém `"**.ipu"` e que o PS1 contém `Packs existentes (somente leitura):`, reexecutar `-MediaOnly -ExistingMainPack` com novo WorkRoot, sem converter novamente. O novo manifesto deve extrair os PSS e todos os IPU físicos e deixar CAP opcional.
 
@@ -3503,3 +3503,16 @@ Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi en
 - Revisado `tools/zmod/zmod_tool.cpp` no commit `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`, função `glob()` / `chosen()` (comentários e implementação próximos às linhas 199–235).
 - O próprio `zmod` documenta `**` como curinga que atravessa componentes/pastas, enquanto `*` fica restrito a um componente. A função `glob()` trata `**` com busca através dos caracteres de caminho; `chosen()` aplica o padrão a caminhos e ancestrais de diretório.
 - Portanto, `**.ipu` é suportado pelo extrator C++ e cobre tanto `data/movie/small/*.ipu` quanto `data/namco.ipu` / `data/logo_msi.ipu`. A confirmação é de código-fonte; a contagem exata desses arquivos ainda precisa vir da próxima execução local, sem presumir antecipadamente quantos existem no pack convertido.
+
+
+#### Resultado final da CI #148 — verificação do runner MediaOnly
+
+- Workflow run #148, ID `51821498700`, URL https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51821498700: **completed / success**, branch `work/ptbr-compat`, commit testado `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`.
+- Passaram os cinco grupos de testes Python (bridge OV10, adaptador font-aware, auditorias agregadas, manifesto de identidade de texto/mídia e auditoria UML), as duas verificações PowerShell 5.1, instalação de ferramentas Windows, restore da biblioteca, CMake Configure e Build.
+- O Build compilou os alvos Windows x86_64. CTest executou **13 testes, 0 falhas**; 11 passaram e 2 foram skipped (`test_text_forms`, `test_zr_image_replace_default`). O ZIP de distribuição foi gerado e enviado como Actions artifact. O job `release` ficou `skipped`; nenhuma GitHub Release pública foi criada.
+- Artifact `zohar-windows-x86_64`, ID `17862778329`, 33,074,409 bytes, SHA-256 do artifact externo `8e580a1b08fb162c31789d059ecc33318e0a67320435fa75afbeb223ba99167b`, expira em 25/03/2027. Não é necessário baixar o pacote novamente para a auditoria local: os executáveis Zohar 0.4.2 já existentes do usuário permanecem compatíveis; as mudanças deste marco são no manifesto Python e no texto/checagem do runner, sem alteração de runtime C++.
+- Verificados no commit testado: PS1 blob `01bcb94e05f7e19b9796974b8b0a119699f3a062`, com parâmetro `-MediaOnly`, reuso explícito somente leitura de `main.zpk` e `render.zpk`, WorkRoot novo e a saída `Packs existentes (somente leitura):`; Python blob `652ba5e55374c2ba185abca5025258f1a54eb209`, com padrão `**.ipu`, PSS obrigatório e CAP opcional.
+- O curinga recursivo `**.ipu` também foi confirmado na implementação de glob de `zmod` em `tools/zmod/zmod_tool.cpp` do mesmo commit.
+- Próxima ação local autorizada: executar uma única vez a auditoria `-MediaOnly -ExistingMainPack` com os scripts baixados do commit imutável `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`. Reutilizar os packs instalados em modo somente leitura; extrair e comparar PSS e IPU em um WorkRoot novo sob `%TEMP%`; CAP permanece opcional; não repetir conversão, não gerar ZPK e não tocar nos packs ativos.
+- O PS1 baixado de Raw GitHub deve ser regravado em UTF-8 com BOM para a saída acentuada ficar legível no Windows PowerShell 5.1. O comando fornecido ao usuário deve validar os arquivos, caminhos e sintaxe PS1 antes de iniciar a extração.
+- O usuário compartilhará somente o resumo de contagens e status do console, sem enviar logs completos, ISO, packs, imagens, vídeos, arquivos raw, JSONs ou strings.
