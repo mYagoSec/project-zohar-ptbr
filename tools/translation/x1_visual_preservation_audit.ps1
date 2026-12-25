@@ -429,7 +429,11 @@ if ($MediaOnly) {
     Write-Host ("  Arquivos brutos extraídos: {0}" -f $mediaFileCount)
     Write-Host ("  Comparação: exit {0}; {1}" -f $mediaAuditExit, $mediaIdentityLabel)
     Write-Host ("  Relatórios locais: {0}" -f $logsRoot)
-    Write-Host ("  Pacotes temporários: {0}" -f $convertedRoot)
+    if ($null -ne $resolvedExistingMainPack) {
+        Write-Host ("  Packs existentes (somente leitura): {0}" -f $convertedRoot)
+    } else {
+        Write-Host ("  Packs convertidos nesta execução: {0}" -f $convertedRoot)
+    }
     if ($mediaExtractExit -ne 0) {
         Write-Host (Get-ProcessDiagnostic -Result $mediaExtractResult)
         exit 1
