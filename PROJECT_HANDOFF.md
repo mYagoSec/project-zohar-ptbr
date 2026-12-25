@@ -3249,3 +3249,27 @@ No ISO, game assets, packs, images, raw extraction, or local diagnostic JSON was
 - A próxima ação é concluir a CI #129, corrigindo qualquer falha antes de seguir. Só depois disso retomar o gate visual: perfil portátil separado, packs convertidos para esse perfil e rodada consolidada de imagens U.M.N. incluindo direct, nearby, APP13, RST0 e os slots 0–5 da página 0079.
 - Não gerar/instalar patch pack final antes da validação visual. A instalação ativa `%APPDATA%\\zohar\\data\\x1` permanece intocada; não copiar/substituir/criar symlink para `main.zpk`/`render.zpk` ativos.
 - Nenhuma ISO, imagem, pack, texto de jogo ou recurso extraído foi enviado ao GitHub. RecompLauncher segue somente para uso local; nenhuma release pública foi criada.
+
+
+### 25/12/2026 — CI #129 concluída com sucesso; último gate sintético fechado
+
+- Workflow run **#129**, ID `51735124386`, commit de código testado `5be39c4a14165d7bc9c75e15f200a58ba7e5f6fb`, branch `work/ptbr-compat`: **completed / SUCCESS**.
+- Passaram as auditorias Python de mapeamento overlay/tabela, adaptador de importação com fontes, auditoria agregada de cenas/dados, identidade de recursos de texto/visuais e auditoria de imagens U.M.N.
+- Os dois scripts PowerShell 5.1 passaram pelas verificações de sintaxe e autotestes isolados.
+- CMake Configure e Build Windows passaram. O executável de teste C `test_x1_uml_picture_resolver.exe` foi compilado e o teste foi executado com sucesso.
+- CTest selecionado: **13 testes, 0 falhas**. `test_x1_uml_picture_resolver` passou explicitamente; `test_text_forms` e `test_zr_image_replace_default` foram Skipped pelas condições próprias do ambiente/teste.
+- Artifact Windows:
+  - Nome: `zohar-windows-x86_64`
+  - ID: `17828832939`
+  - Tamanho: `33,074,524` bytes
+  - SHA-256: `df3f77c5eafb89f07bfe3ba62e5983d709716cbabc7e85adce69f0d1e016930a`
+  - Expiração: `25/03/2027`
+- A execução não publicou release; o artifact é apenas o arquivo produzido pela CI.
+
+#### O que esse sucesso prova — e o que ainda não prova
+
+- Fecha a validação automatizada da implementação tri-state do resolvedor UML: C e Python concordam sobre JPEG válido, wrapper sem frame e frame inválido; o fallback APP13 legítimo no offset exato continua coberto.
+- Confirma que a branch compila novamente em Windows e que os testes sintéticos selecionados passam.
+- **Não prova** que a ISO modificada inteira converte sem ressalvas, que todos os textos traduzidos foram aplicados, nem que imagens/fontes/páginas U.M.N. aparecem corretamente em uma sessão real. A validação visual local continua pendente.
+- Próximo gate técnico: preparar/usar somente o perfil portátil isolado com os packs convertidos e executar a rodada visual consolidada (imagens diretas, nearby, APP13, RST0 e slots 0–5 da página 0079). Não tocar na instalação ativa em `%APPDATA%\\zohar\\data\\x1` e não gerar/instalar patch pack final antes desse teste.
+- Estado do fork permanece: branch `work/ptbr-compat`, HEAD de código testado acima; a documentação deste checkpoint é um commit posterior, somente docs e com `[skip ci]`. Nenhuma alteração no upstream, ISO ou dados de jogo.
