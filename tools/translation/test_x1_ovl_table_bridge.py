@@ -46,7 +46,11 @@ class EthNameTableTests(unittest.TestCase):
         cls.ov10_address_data = json.loads(
             (ROOT / "tools/translation/x1_ov10_elf_text_addresses.json").read_text(encoding="utf-8")
         )
-        cls.ov10_address_map = cls.ov10_address_data["addresses"]
+        cls.ov10_rodata_address_map = cls.ov10_address_data["addresses"]
+        cls.ov10_data_address_map = cls.ov10_address_data["data_addresses"]
+        cls.ov10_address_map, cls.ov10_address_sections = bridge.load_ov10_address_map(
+            cls.ov10_address_data, cls.ov10_valid_keys
+        )
         cls.ov11_source = (ROOT / "games/x1/src/ov11/cajino_get.c").read_text(encoding="utf-8")
         cls.ov11_text_table = (ROOT / "games/x1/text/ov11.en.txt").read_text(encoding="utf-8")
         cls.ov11_pointer_tables = bridge.parse_ov11_viewer_cells(cls.ov11_source)
@@ -408,12 +412,12 @@ class EthNameTableTests(unittest.TestCase):
         self.assertIn("disagree", report["unmapped"][0]["reason"])
 
     def test_ov10_recovered_address_map_is_exact_and_confined_to_rodata(self):
-        self.assertEqual(self.ov10_address_data["schema"], "zohar-x1-ov10-elf-text-address-map-v1")
+        self.assertEqual(self.ov10_address_data["schema"], "zohar-x1-elf-text-address-map-v2")
         self.assertEqual(self.ov10_address_data["counts"]["source_renames"], 208)
-        self.assertEqual(len(self.ov10_address_map), 11)
-        self.assertEqual(len(set(self.ov10_address_map.values())), 11)
+        self.assertEqual(len(self.ov10_rodata_address_map), 11)
+        self.assertEqual(len(set(self.ov10_rodata_address_map.values())), 11)
         self.assertEqual(len(self.ov10_valid_keys), 416)
-        self.assertTrue(set(self.ov10_address_map.values()).issubset(self.ov10_valid_keys))
+        self.assertTrue(set(self.ov10_rodata_address_map.values()).issubset(self.ov10_valid_keys))
         expected = {
             "00a4c790": "card_help_label",
             "00a4d180": "card_text_line_font_code",
@@ -427,8 +431,8 @@ class EthNameTableTests(unittest.TestCase):
             "00a4f308": "cgp_block_further_prompt",
             "00a4f330": "cgp_block_select_card_hint",
         }
-        self.assertEqual(self.ov10_address_map, expected)
-        self.assertEqual(set(self.ov10_address_data["evidence"]), set(self.ov10_address_map))
+        self.assertEqual(self.ov10_rodata_address_map, expected)
+        self.assertEqual(set(self.ov10_address_data["evidence"]), set(self.ov10_rodata_address_map))
         for address, evidence in self.ov10_address_data["evidence"].items():
             self.assertEqual(evidence["section"], ".rodata")
             self.assertLessEqual(int(evidence["section_start"], 16), int(address, 16))
@@ -438,9 +442,74 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(help_evidence["symbol"], "cardHelpLabel")
         self.assertIn("xglFontPrint", help_evidence["usage"])
 
+    def test_ov10_static_data_map_is_exact_and_confined_to_registered_arrays(self):
+        counts = self.ov10_address_data["counts"]
+        self.assertEqual(len(self.ov10_data_address_map), 284)
+        self.assertEqual(len(self.ov10_address_data["data_evidence"]), 284)
+        self.assertEqual(
+            set(self.ov10_data_address_map),
+            set(self.ov10_address_data["data_evidence"]),
+        )
+        self.assertEqual(counts["rodata_addresses"], 11)
+        self.assertEqual(counts["data_addresses"], 284)
+        self.assertEqual(counts["total_addresses"], 295)
+        self.assertEqual(counts["distinct_keys"], 295)
+        self.assertEqual(counts["registered_card_game_cells"], 289)
+        self.assertEqual(counts["unproven_card_game_cells"], 5)
+        self.assertEqual(len(self.ov10_address_map), 295)
+        self.assertEqual(len(set(self.ov10_address_map.values())), 295)
+        self.assertEqual(
+            set(self.ov10_address_map.values()),
+            set(self.ov10_rodata_address_map.values()) |
+            set(self.ov10_data_address_map.values()),
+        )
+        self.assertTrue(set(self.ov10_address_map.values()).issubset(self.ov10_valid_keys))
+        self.assertEqual(set(self.ov10_address_sections), set(self.ov10_address_map))
+        self.assertEqual(
+            {section: list(self.ov10_address_sections.values()).count(section)
+             for section in (".rodata", ".data")},
+            {".rodata": 11, ".data": 284},
+        )
+
+    def test_ov10_static_data_rows_map_by_exact_recovered_elf_address(self):
+        rows = []
+        for index, (address, key) in enumerate(self.ov10_data_address_map.items()):
+            evidence = self.ov10_address_data["data_evidence"][address]
+            owner = evidence["owner"].split("/", 1)[1]
+            rows.append({
+                "id": f"ovl:OV10.OVL:{address}",
+                "grp": f"OV10 {owner}",
+                "ord": index,
+                "ctx": owner,
+                "src": f"card-game static data row {index}",
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov10_valid_keys, {},
+            group_prefix="OV10 ", source_id_prefix="ovl:OV10.OVL:", family="ov10",
+            address_map=self.ov10_address_map,
+            address_map_sections=self.ov10_address_sections,
+        )
+        self.assertEqual(report["counts"]["mapped"], 284)
+        self.assertEqual(report["counts"]["address_map_rows"], 284)
+        self.assertEqual(
+            {item["zohar_key"] for item in report["mappings"]},
+            set(self.ov10_data_address_map.values()),
+        )
+        self.assertTrue(all(item["mapping_method"] == "elf-address" for item in report["mappings"]))
+        self.assertTrue(all(item["address_section"] == ".data" for item in report["mappings"]))
+
+    def test_ov10_static_data_map_rejects_changed_registration(self):
+        import copy
+        corrupted = copy.deepcopy(self.ov10_address_data)
+        address = next(iter(corrupted["data_addresses"]))
+        corrupted["data_evidence"][address]["cell_registration_line"] += 1
+        with self.assertRaisesRegex(ValueError, "does not match its exact X1_TEXT_ARRAY_CELL registration"):
+            bridge.load_ov10_address_map(corrupted, self.ov10_valid_keys)
+
     def test_ov10_rows_map_by_recovered_elf_address(self):
         rows = []
-        for index, address in enumerate(self.ov10_address_map):
+        for index, address in enumerate(self.ov10_rodata_address_map):
             evidence = self.ov10_address_data["evidence"][address]
             owner = evidence["owner"].split("/", 1)[1]
             rows.append({

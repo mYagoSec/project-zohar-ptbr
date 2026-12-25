@@ -645,6 +645,206 @@ def _address_from_row_id(source_id: str, prefix: str) -> Optional[str]:
     return f"{int(raw, 16):08x}"
 
 
+def load_ov10_address_map(
+    address_data: Any, valid_keys: Set[str]
+) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """Validate and combine the proven OV10 .rodata and registered static .data maps.
+
+    The .data entries are accepted only when the pinned ELF extent, current fork
+    array declaration, and exact X1_TEXT_ARRAY_CELL registration agree. Unproven
+    cells and writable/bss buffers remain outside this map.
+    """
+    if not isinstance(address_data, dict):
+        raise ValueError("ov10-address-map must be a JSON object")
+    if address_data.get("schema") != "zohar-x1-elf-text-address-map-v2":
+        raise ValueError("ov10-address-map has an unknown schema")
+
+    source = address_data.get("source")
+    layout_source = address_data.get("layout_source")
+    registration_source = address_data.get("cell_registration_source")
+    if not isinstance(source, dict) or not isinstance(layout_source, dict):
+        raise ValueError("OV10 address map is missing its pinned ELF source metadata")
+    source_commit = source.get("commit")
+    if (
+        source.get("repository") != "OpokXeno/xsg-i-decomp"
+        or source.get("path") != "config/symbols/ov10.renames.json"
+        or not isinstance(source_commit, str)
+        or not re.fullmatch(r"[0-9a-f]{40}", source_commit)
+        or layout_source.get("repository") != "OpokXeno/xsg-i-decomp"
+        or layout_source.get("path") != "config/objects/ov10.layout.json"
+        or layout_source.get("commit") != source_commit
+    ):
+        raise ValueError("OV10 symbol/layout provenance is inconsistent or unpinned")
+    if (
+        not isinstance(registration_source, dict)
+        or registration_source.get("repository") != "mYagoSec/project-zohar-ptbr"
+        or not isinstance(registration_source.get("commit"), str)
+        or not re.fullmatch(r"[0-9a-f]{40}", registration_source["commit"])
+    ):
+        raise ValueError("OV10 X1_TEXT_ARRAY_CELL registration provenance is missing or unpinned")
+
+    rodata_map = address_data.get("addresses")
+    rodata_evidence = address_data.get("evidence")
+    data_map = address_data.get("data_addresses")
+    data_evidence = address_data.get("data_evidence")
+    for label, mapping, evidence in (
+        (".rodata", rodata_map, rodata_evidence),
+        (".data", data_map, data_evidence),
+    ):
+        if not isinstance(mapping, dict) or not isinstance(evidence, dict):
+            raise ValueError(f"OV10 {label} map has no address/evidence dictionaries")
+        if set(mapping) != set(evidence):
+            raise ValueError(f"OV10 {label} evidence does not cover every address")
+        for address, key in mapping.items():
+            if not re.fullmatch(r"[0-9a-fA-F]{8}", str(address)) or not isinstance(key, str):
+                raise ValueError(f"OV10 {label} map contains an invalid address or key")
+            if key not in valid_keys:
+                raise ValueError(f"OV10 address {address} maps to a missing text-table key {key!r}")
+
+    combined_map: Dict[str, str] = {}
+    address_sections: Dict[str, str] = {}
+    seen_keys: Set[str] = set()
+    for mapping, evidence_map, section_name in (
+        (rodata_map, rodata_evidence, ".rodata"),
+        (data_map, data_evidence, ".data"),
+    ):
+        for raw_address, key in mapping.items():
+            address = str(raw_address).lower()
+            if address in combined_map:
+                raise ValueError(f"OV10 address {address} is registered more than once")
+            if key in seen_keys:
+                raise ValueError(f"OV10 key {key!r} is mapped from more than one ELF address")
+            evidence = evidence_map[raw_address]
+            if not isinstance(evidence, dict) or evidence.get("section") != section_name:
+                raise ValueError(f"OV10 address {address} lacks {section_name} evidence")
+            try:
+                section_start = int(evidence["section_start"], 16)
+                section_end = int(evidence["section_end"], 16)
+                address_value = int(address, 16)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"OV10 address {address} has an invalid ELF section extent") from exc
+            if not section_start <= address_value < section_end:
+                raise ValueError(f"OV10 address {address} falls outside its recovered {section_name} extent")
+            combined_map[address] = key
+            address_sections[address] = section_name
+            seen_keys.add(key)
+
+    # .data cells need stronger proof than a symbol-name match: the fixed-size
+    # initialized array, its current fork declaration, and the exact catalog
+    # registration must all point to the same key.
+    data_ranges = []
+    source_cache: Dict[str, List[str]] = {}
+    registration_commit = registration_source["commit"]
+    listed_files = registration_source.get("files")
+    if not isinstance(listed_files, list):
+        raise ValueError("OV10 registered-source file list is missing")
+    expected_files = set()
+    for raw_address, key in data_map.items():
+        address = str(raw_address).lower()
+        evidence = data_evidence[raw_address]
+        variable = evidence.get("cell_variable")
+        cell_key = evidence.get("cell_text_key")
+        cell_source_file = evidence.get("cell_source_file")
+        source_file = evidence.get("source_file")
+        source_size = evidence.get("source_size")
+        registration_line = evidence.get("cell_registration_line")
+        if (
+            not isinstance(variable, str)
+            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", variable)
+            or cell_key != key
+            or not isinstance(cell_source_file, str)
+            or not cell_source_file.startswith("games/x1/src/ov10/")
+            or ".." in Path(cell_source_file).parts
+            or Path(cell_source_file).is_absolute()
+            or not isinstance(source_file, str)
+            or cell_source_file != f"games/x1/{source_file}"
+            or not isinstance(source_size, int)
+            or isinstance(source_size, bool)
+            or source_size <= 0
+            or not isinstance(registration_line, int)
+            or isinstance(registration_line, bool)
+            or registration_line <= 0
+            or evidence.get("source_commit") != source_commit
+            or evidence.get("cell_commit") != registration_commit
+            or not isinstance(evidence.get("usage_audit"), str)
+            or "no direct assignment or common write-API destination reference" not in evidence["usage_audit"]
+            or evidence.get("declaration_shape") != (
+                f"char {variable}[{source_size}] = <initialized literal>"
+            )
+        ):
+            raise ValueError(f"OV10 .data address {address} has incomplete static-array proof")
+
+        relative_source = Path(cell_source_file)
+        source_path = (ROOT / relative_source).resolve()
+        try:
+            source_path.relative_to(ROOT.resolve())
+        except ValueError as exc:
+            raise ValueError(f"OV10 .data source path escapes the fork: {cell_source_file}") from exc
+        cache_key = relative_source.as_posix()
+        if cache_key not in source_cache:
+            try:
+                source_cache[cache_key] = source_path.read_text(encoding="utf-8").splitlines()
+            except (OSError, UnicodeError) as exc:
+                raise ValueError(f"could not read registered OV10 source {cell_source_file}: {exc}") from exc
+        lines = source_cache[cache_key]
+        if registration_line > len(lines):
+            raise ValueError(f"OV10 .data address {address} registration line is outside {cell_source_file}")
+        expected_registration = f"X1_TEXT_ARRAY_CELL({variable}, X1_TEXT_OV10_{key.upper()}),"
+        if lines[registration_line - 1].strip() != expected_registration:
+            raise ValueError(
+                f"OV10 .data address {address} no longer matches its exact X1_TEXT_ARRAY_CELL registration"
+            )
+        declaration = re.compile(
+            rf"\bchar\s+{re.escape(variable)}\s*\[\s*{source_size}\s*\]\s*="
+        )
+        if len(declaration.findall("\n".join(lines))) != 1:
+            raise ValueError(
+                f"OV10 .data address {address} no longer matches one fixed-size initialized char array"
+            )
+
+        address_value = int(address, 16)
+        section_end = int(evidence["section_end"], 16)
+        if address_value + source_size > section_end:
+            raise ValueError(f"OV10 .data address {address} array extends beyond its recovered .data section")
+        data_ranges.append((address_value, address_value + source_size, address))
+        expected_files.add(cache_key)
+
+    ordered_ranges = sorted(data_ranges)
+    for previous, current in zip(ordered_ranges, ordered_ranges[1:]):
+        if current[0] < previous[1]:
+            raise ValueError(f"OV10 .data array extents overlap: {previous[2]} and {current[2]}")
+    if set(listed_files) != expected_files:
+        raise ValueError("OV10 registered-source file list does not match the .data evidence")
+
+    counts = address_data.get("counts")
+    if not isinstance(counts, dict):
+        raise ValueError("OV10 address map has no counts")
+    expected_counts = {
+        "addresses": len(rodata_map),
+        "rodata_addresses": len(rodata_map),
+        "data_addresses": len(data_map),
+        "total_addresses": len(combined_map),
+        "distinct_keys": len(seen_keys),
+        "keys_with_multiple_addresses": 0,
+    }
+    for field, actual in expected_counts.items():
+        if counts.get(field) != actual:
+            raise ValueError(f"OV10 address map count {field} does not match its evidence")
+    registered = counts.get("registered_card_game_cells")
+    unproven = counts.get("unproven_card_game_cells")
+    if (
+        not isinstance(registered, int)
+        or isinstance(registered, bool)
+        or not isinstance(unproven, int)
+        or isinstance(unproven, bool)
+        or registered != len(data_map) + unproven
+        or unproven < 0
+    ):
+        raise ValueError("OV10 proven and unproven registered-cell totals do not reconcile")
+
+    return combined_map, address_sections
+
+
 def build_report(
     rows: Sequence[Dict[str, Any]],
     tables: Dict[str, List[Dict[str, Optional[str]]]],
@@ -656,9 +856,13 @@ def build_report(
     family: str = "ov01",
     address_map: Optional[Dict[str, str]] = None,
     owner_aliases: Optional[Dict[str, str]] = None,
+    address_map_sections: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     pointer_tables = pointer_tables or {}
     address_map = {str(k).lower(): str(v) for k, v in (address_map or {}).items()}
+    address_map_sections = {str(k).lower(): str(v) for k, v in (address_map_sections or {}).items()}
+    if address_map_sections and not set(address_map_sections).issubset(address_map):
+        raise ValueError("address-map section metadata references an unknown address")
     all_table_names = set(tables) | set(pointer_tables)
     owner_aliases = dict(owner_aliases or {})
     for source_owner, canonical_owner in owner_aliases.items():
@@ -684,6 +888,7 @@ def build_report(
         source_text = row.get("src") if isinstance(row.get("src"), str) else ""
         address = _address_from_row_id(source_id, source_id_prefix)
         direct_key = address_map.get(address) if address else None
+        direct_section = address_map_sections.get(address) if address else None
         owner_known = owner in all_table_names
         if not owner_known and direct_key is None:
             continue
@@ -794,14 +999,17 @@ def build_report(
             methods.append("elf-address")
         if pointer_used:
             methods.append("pointer-index")
-        mapped.append({
+        mapped_entry = {
             **base,
             "record_index": record_index,
             "fields": fields or ["address"],
             "zohar_key": key,
             "mapping_method": "+".join(methods) if methods else "unknown",
             "status": "mapped",
-        })
+        }
+        if direct_section is not None:
+            mapped_entry["address_section"] = direct_section
+        mapped.append(mapped_entry)
 
     by_key: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for entry in mapped:
@@ -956,38 +1164,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ov10_text_table = args.ov10_text_table.read_text(encoding="utf-8-sig")
             ov10_valid_keys = parse_ov01_keys(ov10_text_table)
             ov10_address_data = json.loads(args.ov10_address_map.read_text(encoding="utf-8-sig"))
-            if ov10_address_data.get("schema") != "zohar-x1-ov10-elf-text-address-map-v1":
-                raise ValueError("ov10-address-map has an unknown schema")
-            ov10_address_map = ov10_address_data.get("addresses")
-            ov10_evidence = ov10_address_data.get("evidence")
-            if not isinstance(ov10_address_map, dict) or not isinstance(ov10_evidence, dict):
-                raise ValueError("ov10-address-map has no address or evidence dictionary")
-            if set(ov10_address_map) != set(ov10_evidence):
-                raise ValueError("ov10-address-map evidence does not cover every address")
-            if any(
-                not re.fullmatch(r"[0-9a-fA-F]{8}", str(address))
-                or not isinstance(key, str)
-                for address, key in ov10_address_map.items()
-            ):
-                raise ValueError("ov10-address-map contains an invalid address or key")
-            for address, evidence in ov10_evidence.items():
-                if not isinstance(evidence, dict) or evidence.get("section") != ".rodata":
-                    raise ValueError(f"OV10 address {address} is not backed by read-only data evidence")
-                try:
-                    address_value = int(address, 16)
-                    section_start = int(evidence["section_start"], 16)
-                    section_end = int(evidence["section_end"], 16)
-                except (KeyError, TypeError, ValueError) as exc:
-                    raise ValueError(f"OV10 address {address} has invalid section evidence") from exc
-                if not section_start <= address_value < section_end:
-                    raise ValueError(f"OV10 address {address} falls outside its recovered .rodata extent")
-            missing_keys = set(ov10_address_map.values()) - ov10_valid_keys
-            if missing_keys:
-                raise ValueError(f"OV10 address registrations reference missing text-table keys: {sorted(missing_keys)}")
+            ov10_address_map, ov10_address_sections = load_ov10_address_map(
+                ov10_address_data, ov10_valid_keys
+            )
             report = build_report(
                 raw_rows, {}, ov10_valid_keys, {},
                 group_prefix="OV10 ", source_id_prefix="ovl:OV10.OVL:", family="ov10",
                 address_map=ov10_address_map,
+                address_map_sections=ov10_address_sections,
             )
         elif args.family == "ov11":
             ov11_source = args.source_ov11_c.read_text(encoding="utf-8-sig")
