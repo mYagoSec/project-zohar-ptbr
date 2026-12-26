@@ -639,3 +639,18 @@ A byte-identical source result confirms preservation in the newly converted `mai
 
 
 The alternate `**.jpeg` filename pattern is informational/optional: the audit compares those files when the ISO contains them, but does not reject an ISO that stores its standalone JPEGs only as `.jpg`. All texture/model/effect/container patterns and the `.jpg` coverage remain required; a missing required pattern still produces `REVIEW_REQUIRED`.
+
+
+## Whole-disc metadata inventory (local only)
+
+Use `tools/translation/x1_disc_inventory.py` to inventory the translated Episode I disc without extracting resource payloads. It walks the ISO9660 directory tree, parses every available X1 archive-chain TOC, and scans the non-ISO9660 tail for sector-aligned layer-1 MPEG-2 stream boundaries. The JSON contains only paths and numeric metadata (chain, offsets, sizes, extension/family labels and membership in the existing selective audit manifests); the companion summary contains counts only.
+
+Run from PowerShell 5.1 or a terminal with Python 3.9+:
+
+```powershell
+python tools/translation/x1_disc_inventory.py --iso "C:\path\to\translated-xenosaga-episode-i.iso" --extractor-root "C:\Users\Yago\Xenosaga1PythonExtractor" --output-dir "D:\Zohar-MediaAudit\disc-inventory"
+```
+
+The output directory must be new and must remain local. The scan does not call entry payload readers, decode ARX resources, export CSV/text values, create images, or write to the ISO or Zohar packs. It does not claim that file extensions prove semantic content or translation state. Existing data/visual/media audit matches are shown as coverage of their current selective manifests, not as a complete translation-coverage claim. Layer-1 video output contains stream boundaries and sizes only.
+
+Keep `disc-inventory.json` and all reports on the user's PC; do not attach, upload, or commit them. Share only the aggregate console lines when requested.

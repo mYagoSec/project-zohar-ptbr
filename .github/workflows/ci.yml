@@ -69,6 +69,9 @@ jobs:
       - name: Test X1 aggregate scene/data audit
         run: python tools/translation/test_x1_scene_data_audit.py
 
+      - name: Test X1 disc-wide metadata inventory
+        run: python tools/translation/test_x1_disc_inventory.py
+
       - name: Test X1 text/data and visual resource identity manifests
         run: python tools/translation/test_x1_resource_identity_audit.py
 
