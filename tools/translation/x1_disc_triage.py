@@ -18,7 +18,8 @@ SOURCE_SCHEMA = "x1-disc-inventory-v1"
 
 PRIORITY_EXTENSIONS = {
     ".txt", ".evt", ".uml", ".bin", ".dat", ".id", ".info", ".arc",
-    ".res", ".lst", ".jnt", ".fpk", ".sed", ".smd", "[no extension]",
+    ".res", ".lst", ".jnt", ".fpk", ".sed", ".smd", ".pss", ".swd",
+    ".vds", ".vdm", ".new", ".rpl", "[no extension]",
 }
 
 def normalize_path(path: str) -> str:
@@ -50,6 +51,10 @@ def semantic_hint(path: str, extension: str) -> str:
         return "sound_effect_sequence"
     if extension == ".smd":
         return "music_sequence"
+    if extension == ".id" and normalized.startswith("data/map/"):
+        return "map_collision_and_layout"
+    if extension == ".pss":
+        return "mpeg2_program_stream"
     if extension == ".bin":
         if normalized.startswith("data/yamamoto/snd/sed/"):
             return "battle_sound_container"
@@ -59,7 +64,9 @@ def semantic_hint(path: str, extension: str) -> str:
             return "card_visual_container"
         return "binary_data_or_container_requires_path_review"
     if extension == ".arc":
-        return "archive_candidate_needs_format_identification"
+        if normalized.startswith("data/mtnpack/"):
+            return "motion_resource_archive"
+        return "script_or_resource_file_archive"
     if extension in (".id", ".info", ".r2d"):
         return "unidentified_format_requires_signature_review"
     return "other_or_already_known_resource_family"
@@ -91,6 +98,7 @@ def build_summary(inventory: dict[str, Any]) -> dict[str, Any]:
     by_family: dict[str, dict[str, Any]] = defaultdict(_bucket)
     by_hint: dict[str, dict[str, Any]] = defaultdict(_bucket)
     by_directory_extension: dict[tuple[str, str], dict[str, Any]] = defaultdict(_bucket)
+    by_parent_extension: dict[tuple[str, str], dict[str, Any]] = defaultdict(_bucket)
     scope_counts: Counter[str] = Counter()
     covered_total = 0
 
@@ -100,6 +108,7 @@ def build_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         path = normalize_path(item["path"])
         extension = path_extension(path)
         directory = directory_group(path)
+        parent_directory = str(PurePosixPath(path).parent)
         family = str(item.get("format_family", "unclassified"))
         scopes_value = item.get("audit_scopes", [])
         if not isinstance(scopes_value, list):
@@ -119,6 +128,7 @@ def build_summary(inventory: dict[str, Any]) -> dict[str, Any]:
             (by_family, family),
             (by_hint, hint),
             (by_directory_extension, (directory, extension)),
+            (by_parent_extension, (parent_directory, extension)),
         ):
             bucket = mapping[key]
             bucket["total"] += 1
@@ -136,6 +146,7 @@ def build_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         "by_family": dict(by_family),
         "by_hint": dict(by_hint),
         "by_directory_extension": dict(by_directory_extension),
+        "by_parent_extension": dict(by_parent_extension),
     }
 
 def _format_bucket(name: str, bucket: dict[str, Any]) -> str:
@@ -194,6 +205,17 @@ def render_report(summary: dict[str, Any]) -> str:
     )[:120]:
         lines.append("  " + _format_bucket(name, bucket))
 
+    lines.extend(["", "BY_PARENT_DIRECTORY_AND_EXTENSION (pasta-pai completa; mostra subpastas sem nomes de arquivos)"])
+    parent_pairs = [
+        (directory + " " + extension, bucket)
+        for (directory, extension), bucket in summary["by_parent_extension"].items()
+        if extension in PRIORITY_EXTENSIONS
+    ]
+    for name, bucket in sorted(
+        parent_pairs, key=lambda item: (-item[1]["uncovered"], -item[1]["total"], item[0])
+    )[:200]:
+        lines.append("  " + _format_bucket(name, bucket))
+
     lines.extend(["", "SEMANTIC_HINTS (heurísticas baseadas em caminhos e leitores já documentados)"])
     for name, bucket in _ranked(summary["by_hint"]):
         lines.append("  " + _format_bucket(name, bucket))
@@ -203,6 +225,7 @@ def render_report(summary: dict[str, Any]) -> str:
         "INTERPRETATION",
         "- Covered means matched by at least one current selective manifest, not proof of in-game correctness.",
         "- Uncovered means outside those selective manifests, not evidence of missing localization.",
+        "- An unclassified family label is an extension-catalog gap; a path-aware hint may still identify the resource role.",
         "- .bin is path-dependent: scene/game data, battle sound containers, battle-map visuals and card visuals differ.",
         "- .jnt/.fpk are model skeleton/motion assets; .sed/.smd are sound/music sequences, not dialogue tables.",
         "- Scene .txt files are resource-loading scripts; data/umn/event*.txt are terminal guide text.",

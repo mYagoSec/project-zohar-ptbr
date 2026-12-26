@@ -30,17 +30,23 @@ def main():
                  "audit_scopes": []},
                 {"path": "data/carddata/001.bin", "format_family": "binary_data_or_container",
                  "audit_scopes": ["visual_identity"]},
+                {"path": "data/carddata/extra/002.bin", "format_family": "binary_data_or_container",
+                 "audit_scopes": ["visual_identity"]},
+                {"path": "data/map/map001.id", "format_family": "unclassified", "audit_scopes": []},
+                {"path": "data/yamamoto/battle/intro.pss", "format_family": "video_stream",
+                 "audit_scopes": ["movie_media_identity"]},
                 {"path": "data/unknown/opaque.id", "format_family": "unclassified", "audit_scopes": []},
             ]
         },
     }
     summary = triage.build_summary(source)
-    check(summary["total_entries"] == 10, "all archive TOC entries are counted")
-    check(summary["covered_entries"] == 3 and summary["uncovered_entries"] == 7,
+    check(summary["total_entries"] == 13, "all archive TOC entries are counted")
+    check(summary["covered_entries"] == 5 and summary["uncovered_entries"] == 8,
           "coverage is the union, not the sum of overlapping scopes")
     check(summary["scope_counts"] == {
         "text_data_identity": 2,
-        "visual_identity": 2,
+        "visual_identity": 3,
+        "movie_media_identity": 1,
     }, "overlapping scopes are counted independently")
     check(summary["by_extension"][".txt"]["total"] == 2,
           "extension counts combine text-like files")
@@ -56,12 +62,20 @@ def main():
           summary["by_hint"]["music_sequence"]["total"] == 1,
           "SED and SMD are classified as sound sequences")
     check(summary["by_hint"]["battle_sound_container"]["total"] == 1 and
-          summary["by_hint"]["card_visual_container"]["total"] == 1,
+          summary["by_hint"]["card_visual_container"]["total"] == 2,
           "BIN categories use path context")
+    check(summary["by_hint"]["map_collision_and_layout"]["total"] == 1,
+          "ID files under data/map are recognized as collision/layout data")
+    check(summary["by_hint"]["mpeg2_program_stream"]["total"] == 1,
+          "PSS files are identified as MPEG-2 program streams")
+    check(summary["by_parent_extension"][("data/carddata/extra", ".bin")]["total"] == 1,
+          "groups retain the complete parent path for nested resource families")
 
     rendered = triage.render_report(summary)
     check("data/scene" in rendered and "scene_resource_script" in rendered,
           "report explains the scene resource-script group")
+    check("BY_PARENT_DIRECTORY_AND_EXTENSION" in rendered and "data/carddata/extra .bin" in rendered,
+          "report exposes parent directory groups without individual filenames")
     check("hero.jnt" not in rendered and "opaque.id" not in rendered,
           "report never prints individual resource paths")
     check("RESOURCE_PAYLOADS_READ=0" not in rendered,
