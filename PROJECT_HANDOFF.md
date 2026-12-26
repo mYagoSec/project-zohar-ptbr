@@ -4141,3 +4141,33 @@ Este registro consolida os caminhos operacionais conhecidos para evitar que o us
 
 **Estado no momento deste registro:** a auditoria OV02 ainda não foi executada. A busca sem resultados em `C:\Users\Yago\Desktop\Zohar-MediaAudit` somente demonstrou que o BuildRoot do pacote 0.4.3 não está identificado nesse diretório com os dois arquivos esperados; não prova que o pacote inexista ou que não tenha sido extraído em outro local. Nenhum pack, ISO, perfil ou arquivo de jogo foi alterado por essa tentativa.
 
+
+
+### 26/12/2026 — BuildRoot 0.4.3 localizado e alertas de conclusão PowerShell
+
+O usuário concluiu a busca de diretórios e identificou a pasta correta do pacote Windows 0.4.3 usado na validação CI #154. A saída do PowerShell mostrou `zmod.exe` e `x1.project.zpk` lado a lado; portanto, o BuildRoot agora está **confirmado estruturalmente**:
+
+- **BuildRoot ativo 0.4.3 (CI #154):** `D:\\Zohar-MediaAudit\\zohar-0.4.3-ci154-test\\zohar-0.4.3-windows-x86_64`
+- Executável: `D:\\Zohar-MediaAudit\\zohar-0.4.3-ci154-test\\zohar-0.4.3-windows-x86_64\\zmod.exe`
+- Project pack: `D:\\Zohar-MediaAudit\\zohar-0.4.3-ci154-test\\zohar-0.4.3-windows-x86_64\\x1.project.zpk`
+- Base da pasta de teste do pacote: `D:\\Zohar-MediaAudit\\zohar-0.4.3-ci154-test`. Não confundir com o runtime root CI #154, que continua separado em `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196`.
+
+A mesma busca encontrou diretórios históricos de 0.4.2 e 0.4.1. Eles ficam registrados apenas para evitar confusão; não são o BuildRoot selecionado para OV02:
+- 0.4.2: `C:\\Users\\Yago\\Desktop\\Demais pastas\\xdelta\\zohar-0.4.2-windows-x86_64`
+- 0.4.2: `C:\\Users\\Yago\\Desktop\\zohar-0.4.2-windows-x86_64`
+- 0.4.2: `C:\\Users\\Yago\\Downloads\\Zohar-PTBR-CI122-Test\\zohar-0.4.2-windows-x86_64`
+- 0.4.1 antigo: `C:\\Users\\Yago\\Desktop\\Demais pastas\\zohar-0.4.1-windows-x86_64\\zohar testes`
+- 0.4.1 distribuição anteriormente registrada: `C:\\Users\\Yago\\Desktop\\Demais pastas\\zohar-0.4.1-windows-x86_64\\zohar-0.4.1-windows-x86_64`
+
+A busca foi concluída pelo usuário em 26/12/2026. Esta confirmação deriva da saída que identificou os dois arquivos requeridos na mesma pasta; ainda se fará validação automática de pré-condições no início do runner. Nenhum desses arquivos foi executado ou modificado pela busca.
+
+#### Notificações de término para comandos PowerShell
+
+O usuário solicitou também sinalização de conclusão, além da barra de progresso:
+- Ao concluir scripts e operações demoradas, emitir alerta sonoro.
+- Exibir notificação nativa do Windows quando disponível, sem exigir módulos externos; priorizar Toast notification e usar notificação da área de notificação como fallback quando apropriado.
+- Distinguir sucesso, falha e cancelamento com sinais diferentes quando possível.
+- Considerar que o Windows pode suprimir notificações por Focus Assist/Não Perturbe; não prometer que um Toast será sempre visível. O alerta sonoro local deve ser mantido como fallback e falhas na notificação não podem mascarar o resultado principal.
+- Manter barra de progresso e ETA somente quando houver dados reais; se o processo nativo não expuser progresso interno, mostrar fase e tempo decorrido, sem inventar porcentagem/ETA.
+
+**Próxima etapa:** executar uma única vez `tools/translation/x1_ov02_local_audit.ps1` com o BuildRoot 0.4.3 acima, ISO e packs já registrados. WorkRoot deve ser um diretório novo e inexistente. Continuam valendo os limites: ISO em somente leitura; runtime-profile intacto; usar perfil isolado `WorkRoot\\zmod-profile`; sem criar ZPK, sem instalar mod e sem reiniciar o jogo. Compartilhar somente linhas agregadas `OV02_*`, `OV02_ADAPTER_*`, `OV02_CHANGED_MOD_FILES` e `OV02_LOCAL_MOD_CHECK`, nunca logs/JSON/CSV/textos extraídos.
