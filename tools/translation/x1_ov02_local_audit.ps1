@@ -22,6 +22,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$script:AuditOutcome = 'CANCELLED'
+$script:AuditStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+
 function Assert-File([string]$Path, [string]$Label) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "$Label not found: $Path"
@@ -77,7 +80,9 @@ function Invoke-NativeProcess {
         [string]$FilePath,
         [AllowEmptyCollection()]
         [string[]]$ArgumentList = @(),
-        [string]$WorkingDirectory
+        [string]$WorkingDirectory,
+        [Parameter(Mandatory = $true)]
+        [string]$ActivityLabel
     )
 
     $quotedArguments = @(
@@ -108,7 +113,17 @@ function Invoke-NativeProcess {
         # PowerShell NativeCommandError under ErrorActionPreference Stop.
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
         $stderrTask = $process.StandardError.ReadToEndAsync()
+        $stepStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+
+        while (-not $process.WaitForExit(1000)) {
+            $elapsedText = $stepStopwatch.Elapsed.ToString('hh\:mm\:ss')
+            Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -CurrentOperation $ActivityLabel -Status ("{0} | tempo decorrido nesta etapa: {1} | ferramenta sem percentual/ETA interno" -f $ActivityLabel, $elapsedText)
+        }
+
         $process.WaitForExit()
+        $stepStopwatch.Stop()
+        $elapsedText = $stepStopwatch.Elapsed.ToString('hh\:mm\:ss')
+        Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -CurrentOperation $ActivityLabel -Status ("Etapa concluída: {0} | duração: {1}" -f $ActivityLabel, $elapsedText)
 
         return [pscustomobject]@{
             ExitCode = $process.ExitCode
@@ -117,6 +132,108 @@ function Invoke-NativeProcess {
         }
     } finally {
         $process.Dispose()
+    }
+}
+
+
+function Send-AuditCompletionAlert {
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('SUCCESS', 'FAILED', 'CANCELLED')]
+        [string]$Outcome
+    )
+
+    $elapsed = $script:AuditStopwatch.Elapsed.ToString('hh\:mm\:ss')
+    switch ($Outcome) {
+        'SUCCESS' {
+            $title = 'Project Zohar — auditoria concluída'
+            $message = "OV02 terminou sem erro. Tempo total: $elapsed."
+            $soundKind = 'Asterisk'
+            $toastIcon = 'Info'
+        }
+        'FAILED' {
+            $title = 'Project Zohar — auditoria falhou'
+            $message = "OV02 encontrou um erro. Tempo até a falha: $elapsed."
+            $soundKind = 'Hand'
+            $toastIcon = 'Error'
+        }
+        default {
+            $title = 'Project Zohar — auditoria interrompida'
+            $message = "OV02 foi interrompida. Tempo decorrido: $elapsed."
+            $soundKind = 'Exclamation'
+            $toastIcon = 'Warning'
+        }
+    }
+
+    try {
+        $systemSound = [System.Media.SystemSounds]::$soundKind
+        $systemSound.Play()
+    } catch {
+        try {
+            if ($Outcome -eq 'SUCCESS') {
+                [Console]::Beep(880, 180)
+                [Console]::Beep(1175, 260)
+            } elseif ($Outcome -eq 'FAILED') {
+                [Console]::Beep(440, 450)
+                [Console]::Beep(330, 600)
+            } else {
+                [Console]::Beep(660, 180)
+            }
+        } catch {
+            Write-Warning 'O Windows não permitiu reproduzir o alerta sonoro.'
+        }
+    }
+
+    $notificationShown = $false
+    try {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop
+        $null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        $null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+
+        $safeTitle = [System.Security.SecurityElement]::Escape($title)
+        $safeMessage = [System.Security.SecurityElement]::Escape($message)
+        $toastXml = "<toast><visual><binding template='ToastGeneric'><text>$safeTitle</text><text>$safeMessage</text></binding></visual></toast>"
+        $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+        $xml.LoadXml($toastXml)
+        $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+        $notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Microsoft.Windows.PowerShell')
+        $notifier.Show($toast)
+        $notificationShown = $true
+    } catch {
+        # Fall through to the built-in notification-area balloon.
+    }
+
+    if (-not $notificationShown) {
+        $notifyIcon = $null
+        try {
+            Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+            Add-Type -AssemblyName System.Drawing -ErrorAction Stop
+
+            $notifyIcon = New-Object System.Windows.Forms.NotifyIcon
+            $notifyIcon.Icon = [System.Drawing.SystemIcons]::Application
+            $notifyIcon.Visible = $true
+            $notifyIcon.BalloonTipTitle = $title
+            $notifyIcon.BalloonTipText = $message
+            switch ($toastIcon) {
+                'Error' { $notifyIcon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Error }
+                'Warning' { $notifyIcon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Warning }
+                default { $notifyIcon.BalloonTipIcon = [System.Windows.Forms.ToolTipIcon]::Info }
+            }
+            $notifyIcon.ShowBalloonTip(6000)
+            Start-Sleep -Seconds 5
+            $notificationShown = $true
+        } catch {
+            Write-Warning ("Não foi possível exibir a notificação do Windows: {0}" -f $_.Exception.Message)
+        } finally {
+            if ($null -ne $notifyIcon) {
+                $notifyIcon.Visible = $false
+                $notifyIcon.Dispose()
+            }
+        }
+    }
+
+    if (-not $notificationShown) {
+        Write-Warning 'Nenhum método de notificação do Windows ficou disponível; o alerta sonoro foi tentado separadamente.'
     }
 }
 
@@ -144,6 +261,7 @@ function Save-ProcessLog {
     [IO.File]::WriteAllText($fullLogPath, $content, [Text.UTF8Encoding]::new($false))
 }
 
+try {
 Assert-File $IsoPath 'Source ISO'
 Assert-File (Join-Path $ExtractorRoot 'txfam_ovl.py') 'txfam_ovl.py'
 Assert-File (Join-Path $ExtractorRoot 'txcodec.py') 'txcodec.py'
@@ -174,7 +292,7 @@ New-Item -ItemType Directory -Path $logs -Force | Out-Null
 New-Item -ItemType Directory -Path $zmodProfile -Force | Out-Null
 
 $python = Get-Command python -ErrorAction Stop
-$pythonVersion = Invoke-NativeProcess -FilePath $python.Source -ArgumentList @(
+$pythonVersion = Invoke-NativeProcess -FilePath $python.Source -ActivityLabel 'Verificando versão do Python' -ArgumentList @(
     '-c', "import sys; print(sys.version); raise SystemExit(0 if sys.version_info >= (3,9) else 1)"
 )
 Save-ProcessLog -Result $pythonVersion -Path (Join-Path $logs 'python-version.log')
@@ -197,7 +315,7 @@ $zmod = Join-Path $BuildRoot 'zmod.exe'
 $projectPack = Join-Path $BuildRoot 'x1.project.zpk'
 
 Write-Host 'Reading executable text rows from the ISO (read-only)...'
-$dumpResult = Invoke-NativeProcess -FilePath $python.Source -ArgumentList @(
+$dumpResult = Invoke-NativeProcess -FilePath $python.Source -ActivityLabel 'Lendo overlays/textos da ISO em modo somente leitura' -ArgumentList @(
     $dumpScript, 'dump', '--iso', $IsoPath, '--out', $rowsJson
 )
 Save-ProcessLog -Result $dumpResult -Path (Join-Path $logs 'txfam-ovl-dump.log')
@@ -207,7 +325,7 @@ if ($dumpResult.ExitCode -ne 0) {
 Assert-File $rowsJson 'Local executable text dump'
 
 Write-Host 'Correlating OV02 rows with explicit source-code registrations...'
-$bridgeResult = Invoke-NativeProcess -FilePath $python.Source -ArgumentList @(
+$bridgeResult = Invoke-NativeProcess -FilePath $python.Source -ActivityLabel 'Correlacionando linhas com registros explícitos do código' -ArgumentList @(
     $bridgeScript, '--rows-json', $rowsJson, '--out', $bridgeJson, '--family', 'ov02'
 )
 Save-ProcessLog -Result $bridgeResult -Path (Join-Path $logs 'ov02-bridge.log')
@@ -251,6 +369,7 @@ if ([int]$counts.key_conflicts -ne 0) {
 if ([int]$counts.mapped -eq 0) {
     Write-Host 'NO_OV02_SOURCE_ROWS_MAPPED: no mod was created.'
     Write-Host ("LOCAL_REPORTS: {0}" -f $logs)
+    $script:AuditOutcome = 'SUCCESS'
     return
 }
 
@@ -259,7 +378,7 @@ $extractArgs = @(
     'extract', '--game', 'x1', '--data-dir', $zmodProfile, '--pack', $MainPack,
     '--project-pack', $projectPack, $baseTree, 'text/**'
 )
-$extractResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ArgumentList $extractArgs
+$extractResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ActivityLabel 'Extraindo as tabelas-base do main.zpk no perfil isolado' -ArgumentList $extractArgs
 Save-ProcessLog -Result $extractResult -Path (Join-Path $logs 'zmod-extract.log')
 if ($extractResult.ExitCode -ne 0) {
     throw ("zmod extract failed with exit code {0}. See local log: {1}" -f $extractResult.ExitCode, (Join-Path $logs 'zmod-extract.log'))
@@ -279,7 +398,7 @@ $adapterArgs = @(
     '--txcodec', $txcodec,
     '--report-out', $adapterJson
 )
-$adapterResult = Invoke-NativeProcess -FilePath $python.Source -ArgumentList $adapterArgs
+$adapterResult = Invoke-NativeProcess -FilePath $python.Source -ActivityLabel 'Validando e codificando somente textos elegíveis' -ArgumentList $adapterArgs
 Save-ProcessLog -Result $adapterResult -Path (Join-Path $logs 'ov02-adapter.log')
 $adapterExit = $adapterResult.ExitCode
 if ($adapterExit -gt 1 -or $adapterExit -lt 0) {
@@ -303,11 +422,13 @@ Write-Host ("OV02_ADAPTER_UNEXPECTED_REFUSALS: {0}" -f $unexpectedRefusals.Count
 if ($unexpectedRefusals.Count -gt 0 -or [int]$adapter.warning_rows -gt 0) {
     Write-Host 'IMPORT_REVIEW_REQUIRED: no mod was created because at least one row needs manual review.'
     Write-Host ("LOCAL_REPORTS: {0}" -f $logs)
+    $script:AuditOutcome = 'SUCCESS'
     return
 }
 if ([int]$adapter.encoded_rows -eq 0) {
     Write-Host 'NO_OV02_ROWS_ENCODED: no text was eligible for import; no mod was created.'
     Write-Host ("LOCAL_REPORTS: {0}" -f $logs)
+    $script:AuditOutcome = 'SUCCESS'
     return
 }
 Assert-File $editedCsv 'Edited title-and-terminal.csv'
@@ -318,7 +439,7 @@ $diffArgs = @(
     '--project-pack', $projectPack, $editedTree, $modRoot,
     '--id', 'x1-ptbr-ov02-interface', '--name', 'Xenosaga I PT-BR - UMN interface'
 )
-$diffResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ArgumentList $diffArgs
+$diffResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ActivityLabel 'Criando a pasta de mod local a partir das diferenças' -ArgumentList $diffArgs
 Save-ProcessLog -Result $diffResult -Path (Join-Path $logs 'zmod-diff.log')
 if ($diffResult.ExitCode -ne 0) {
     throw ("zmod diff failed with exit code {0}. See local log: {1}" -f $diffResult.ExitCode, (Join-Path $logs 'zmod-diff.log'))
@@ -332,6 +453,7 @@ Write-Host ("OV02_CHANGED_MOD_FILES: {0}" -f $payloadFiles.Count)
 if ($payloadFiles.Count -eq 0) {
     Write-Host 'NO_OV02_TRANSLATION_DIFFERENCES: source strings matched the base table; no text changes were produced.'
     Write-Host ("LOCAL_REPORTS: {0}" -f $logs)
+    $script:AuditOutcome = 'SUCCESS'
     return
 }
 
@@ -340,7 +462,7 @@ $checkArgs = @(
     'check', '--game', 'x1', '--data-dir', $zmodProfile, '--pack', $MainPack,
     '--project-pack', $projectPack, $modRoot
 )
-$checkResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ArgumentList $checkArgs
+$checkResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ActivityLabel 'Validando o mod local com zmod check' -ArgumentList $checkArgs
 Save-ProcessLog -Result $checkResult -Path (Join-Path $logs 'zmod-check.log')
 if ($checkResult.ExitCode -ne 0) {
     throw ("zmod check failed with exit code {0}. See local log: {1}" -f $checkResult.ExitCode, (Join-Path $logs 'zmod-check.log'))
@@ -351,3 +473,15 @@ Write-Host 'No ZPK was created, no mod was installed, and the game was not resta
 Write-Host ("LOCAL_MOD_FOLDER: {0}" -f $modRoot)
 Write-Host ("LOCAL_REPORTS: {0}" -f $logs)
 Write-Host 'SOURCE_TEXT_FILES_STAY_LOCAL: send only the summary lines, never the JSON/CSV/report files.'
+$script:AuditOutcome = 'SUCCESS'
+
+}
+catch {
+    $script:AuditOutcome = 'FAILED'
+    throw
+}
+finally {
+    $script:AuditStopwatch.Stop()
+    Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -Completed
+    Send-AuditCompletionAlert -Outcome $script:AuditOutcome
+}
