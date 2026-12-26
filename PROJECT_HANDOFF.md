@@ -4101,3 +4101,43 @@ Antes de continuar a etapa OV02, foi feita uma nova leitura dos refs e das execu
 - Nenhuma execução local foi feita nesta revisão, pois a ISO, os packs convertidos e o perfil pertencem ao computador do usuário. Nenhuma ISO, pack, perfil, texto ou asset foi lido/alterado por esta sessão; nenhum ZPK foi criado/instalado.
 
 **Próxima ação inalterada:** executar uma vez o runner OV02 em PowerShell 5.1 com a ISO em somente leitura e o `main.zpk`/ `render.zpk` já convertidos em `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196`. Compartilhar somente as linhas agregadas `OV02_*`, `OV02_ADAPTER_*`, `OV02_CHANGED_MOD_FILES` e `OV02_LOCAL_MOD_CHECK`; nunca os relatórios/CSV/JSON ou os textos extraídos. Não criar pack nem instalar mod nesta etapa.
+
+### 26/12/2026 — inventário de caminhos locais, correção do BuildRoot pendente e regra PowerShell
+
+Este registro consolida os caminhos operacionais conhecidos para evitar que o usuário tenha de redescobrir pastas já utilizadas. Caminhos marcados como **confirmados/documentados** vieram de execuções anteriores registradas no handoff; ainda devem ser validados automaticamente com `Test-Path` no início de uma nova execução, sem perguntar ao usuário enquanto continuarem válidos. Caminhos **não confirmados** não podem ser tratados como fatos.
+
+#### Caminhos locais conhecidos para Episode I / OV02
+
+| Uso | Caminho | Estado / observação |
+|---|---|---|
+| Checkout local do fork | `C:\Users\Yago\project-zohar-ptbr` | Confirmado em registros anteriores; usar somente a branch `work/ptbr-compat`. |
+| ISO local de Xenosaga Episode I (USA) | `C:\Users\Yago\Desktop\Demais pastas\xdelta\Xenosaga Episode I - Der Wille zur Macht (USA).iso` | Caminho já registrado e reutilizável. Somente leitura; nunca pedir upload nem copiar para o repositório. |
+| Extractor / codec | `C:\Users\Yago\Xenosaga1PythonExtractor` | Caminho já registrado. Contém/utiliza `txfam_ovl.py`, `txcodec.py` e auxiliares. |
+| Runtime root da validação visual CI #154 | `D:\Zohar-MediaAudit\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196` | Confirmado no histórico da preparação OV02 atual. |
+| Main pack convertido | `D:\Zohar-MediaAudit\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\converted\main.zpk` | Esperado dentro do runtime root acima; validar existência antes de executar. |
+| Render pack convertido | `D:\Zohar-MediaAudit\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\converted\render.zpk` | Deve ficar ao lado do `main.zpk`; validar existência antes de executar. |
+| Perfil runtime preservado | `D:\Zohar-MediaAudit\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\runtime-profile` | Perfil de runtime já existente. O runner OV02 usa outro perfil isolado, `WorkRoot\zmod-profile`; não misturar nem substituir. |
+| Runner da auditoria OV02 | `tools\translation\x1_ov02_local_audit.ps1` dentro do checkout local | Caminho relativo confirmado no fork. |
+| ZMOD antigo 0.4.1 | `C:\Users\Yago\Desktop\Demais pastas\zohar-0.4.1-windows-x86_64\zohar-0.4.1-windows-x86_64\zmod.exe` | Caminho histórico confirmado, mas **não usar como substituto automático do pacote 0.4.3**. |
+| Pacote Windows 0.4.3 | ZIP interno `zohar-0.4.3-windows-x86_64.zip`; raiz interna `zohar-0.4.3-windows-x86_64\` | Estrutura/arquivo validados no artefato CI #154; isso **não registra o diretório onde o usuário o extraiu**. SHA-256 do ZIP interno: `03c0ce8d045ab0508c50561ce4bf638a4da8088c0b872ed8543d9ef24ac8fe46`. |
+| BuildRoot local do pacote 0.4.3 | **Ainda não confirmado** | A suposição anterior `C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.3-windows-x86_64` não passou na validação de `zmod.exe` + `x1.project.zpk`. Uma busca recursiva posterior em `C:\Users\Yago\Desktop\Zohar-MediaAudit` não encontrou nenhum `zmod.exe` com `x1.project.zpk` adjacente. Não repetir essa suposição nem pedir uma varredura redundante sem antes rever o histórico e os demais caminhos já documentados. |
+
+#### Regras permanentes de documentação de caminhos
+
+- Ao escolher, receber, descobrir ou criar um caminho local relevante, registrar neste documento o propósito, o caminho completo, se é confirmado ou apenas hipótese, a data/marco em que foi usado e se é temporário ou persistente.
+- Registrar também caminhos derivados importantes: executáveis e respectivos diretórios-base, ISO, packs, perfil ativo e perfil isolado, extractor/codec, checkout, WorkRoot, logs, relatórios, candidatos e artefatos.
+- Antes de solicitar ao usuário que procure ou informe um caminho, consultar primeiro este inventário e o histórico do projeto. Reutilizar os caminhos existentes e validar com `Test-Path`; só perguntar pelo novo caminho se o registro estiver comprovadamente inválido ou desatualizado.
+- Nunca transformar um caminho presumido em caminho confirmado. Identificar explicitamente hipóteses, tentativas que falharam e locais ainda desconhecidos.
+- Não registrar conteúdo sensível extraído do jogo, strings, dumps ou relatórios privados no GitHub. Registrar somente caminhos e metadados operacionais necessários.
+
+#### Regra permanente para scripts e comandos PowerShell
+
+- Todo script PowerShell não trivial ou operação potencialmente demorada deve exibir progresso visível com `Write-Progress`, etapas nomeadas e atualização contínua; não deixar o usuário sem indicação do que está acontecendo.
+- Sempre que houver uma quantidade total mensurável (arquivos, bytes, itens ou etapas), mostrar percentual e uma barra de progresso baseada no trabalho realmente concluído.
+- Calcular e exibir ETA/tempo restante quando houver taxa de progresso suficientemente estável. Se não houver total mensurável ou se a ferramenta nativa não expuser progresso, mostrar a fase atual e o tempo decorrido; não inventar percentual nem ETA.
+- Para processos nativos longos (conversão, extração, build, compactação), capturar stdout/stderr em tempo real quando viável, atualizar progresso por fase ou por unidade real observável e preservar logs completos. Se a ferramenta não expuser progresso interno, explicar essa limitação no próprio console e não simular uma barra falsa.
+- Todos os comandos enviados ao usuário devem ser completos, prontos para copiar/colar, indicar claramente que devem ser executados no Windows PowerShell 5.1 e incluir verificações de pré-condição, mensagens claras e tratamento de erro.
+- Antes de rodar qualquer operação destrutiva ou que escreva em ISO, packs, perfis ou dados de jogo, manter o gate de segurança já definido neste projeto; uma barra de progresso não substitui validação nem autorização.
+
+**Estado no momento deste registro:** a auditoria OV02 ainda não foi executada. A busca sem resultados em `C:\Users\Yago\Desktop\Zohar-MediaAudit` somente demonstrou que o BuildRoot do pacote 0.4.3 não está identificado nesse diretório com os dois arquivos esperados; não prova que o pacote inexista ou que não tenha sido extraído em outro local. Nenhum pack, ISO, perfil ou arquivo de jogo foi alterado por essa tentativa.
+
