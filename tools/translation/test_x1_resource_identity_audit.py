@@ -61,6 +61,8 @@ def main() -> int:
         r"data\scene\cf2030.a",
         r"data\yamamoto\map\map01.bin",
         r"data\carddata\cards.bin",
+        r"data\carddata\effect\atac_a.bin",
+        r"data\carddata\deckmake\chain.bin",
         r"data\nisimori\map.rbg",
         r"data\umn\0001.uml",
         r"data\char\pc\portrait.jpg",
@@ -73,6 +75,8 @@ def main() -> int:
           "scene event scripts remain in the text/data audit, not visual assets")
     check(not audit.is_selected_visual_resource(r"data\movie\mpeg2\movie.pss"),
           "full-motion movies are kept out of the static visual audit")
+    check("data/carddata/**.bin" in audit.VISUAL_RESOURCE_PATTERNS,
+          "all card-game XTX chains are selected recursively, including nested effect/deck folders")
     check("**.jpeg" in audit.OPTIONAL_VISUAL_RESOURCE_PATTERNS,
           "the alternate JPEG extension is explicitly optional")
     check(audit.is_selected_media_resource(r"data\movie\small\mvs0001.ipu"),
@@ -83,10 +87,20 @@ def main() -> int:
           "runtime virtual full-movie paths remain covered when present")
     check(audit.is_selected_media_resource(r"data\movie\mpeg2\cutscene.pss"),
           "the game's MPEG-2 cutscenes are selected")
+    check(audit.is_selected_media_resource(r"data\yamamoto\mv\battle_clip.pss"),
+          "battle-side MPEG-2 program streams are selected regardless of directory")
+    check(audit.matches_any_path_pattern(r"data\carddata\effect\atac_a.bin",
+                                         ("data/carddata/**.bin",)),
+          "targeted custom identity patterns support nested card-game containers")
+    check(audit.matches_any_path_pattern(r"data\yamamoto\mv\battle_clip.pss",
+                                         ("data/yamamoto/mv/*.pss",)),
+          "targeted custom identity patterns can isolate the five nonstandard PSS resources")
     check(audit.is_selected_media_resource(r"data\movie\mpeg2\cutscene.cap"),
           "optional cutscene caption sidecars are selected when present")
     check(not audit.is_selected_visual_resource(r"data\movie\mpeg2\cutscene.pss"),
           "movie streams stay separate from the static visual asset audit")
+    check("**.pss" in audit.MEDIA_RESOURCE_PATTERNS,
+          "every MPEG-2 program stream is selected regardless of its directory")
     check("data/movie/mpeg2/*.cap" in audit.OPTIONAL_MEDIA_RESOURCE_PATTERNS,
           "retail discs may omit caption sidecars without failing the media audit")
     missing_media = audit.unmatched_required_patterns(
@@ -94,12 +108,13 @@ def main() -> int:
             "data/movie/small/mvs0001.ipu",
             "data/namco.ipu",
             "data/movie/mpeg2/cutscene.pss",
+            "data/yamamoto/mv/battle_clip.pss",
         ],
         audit.MEDIA_RESOURCE_PATTERNS,
         audit.OPTIONAL_MEDIA_RESOURCE_PATTERNS,
     )
     check(not missing_media,
-          "retail small/root IPU streams and PSS cutscenes are required; captions remain optional")
+          "retail small/root IPU streams and all field/battle PSS streams are required; captions remain optional")
     missing_without_ipu = audit.unmatched_required_patterns(
         ["data/movie/mpeg2/cutscene.pss"],
         audit.MEDIA_RESOURCE_PATTERNS,

@@ -63,7 +63,7 @@ VISUAL_RESOURCE_PATTERNS = (
     "**.jpeg",                    # standalone JPEG artwork with the alternate extension
     "data/scene/*.a",             # scene archives with model/texture members
     "data/yamamoto/map/*.bin",    # battle-stage model + texture containers
-    "data/carddata/*.bin",        # chains of texture sets
+    "data/carddata/**.bin",       # chains of texture sets, including nested card-game folders
     "data/nisimori/*.rbg",        # shooting-game background containers
     "data/title.jpg",             # standalone title artwork
 )
@@ -79,10 +79,12 @@ OPTIONAL_VISUAL_RESOURCE_PATTERNS = (
 # namco.ipu/logo_msi.ipu sit at the data root. Match every IPU regardless of
 # directory so the audit follows the actual disc layout rather than the
 # runtime's virtual movie/full path.
-# PSS files are full-screen cutscenes; CAP caption sidecars are optional.
+# PSS files are MPEG-2 program streams wherever the disc stores them. The five
+# battle-side streams under data/yamamoto/mv are included alongside the 103
+# field/event streams. CAP caption sidecars are optional and use the field path.
 MEDIA_RESOURCE_PATTERNS = (
     "**.ipu",
-    "data/movie/mpeg2/*.pss",
+    "**.pss",
     "data/movie/mpeg2/*.cap",
 )
 OPTIONAL_MEDIA_RESOURCE_PATTERNS = (
@@ -140,6 +142,11 @@ def is_selected_visual_resource(path: str) -> bool:
 def is_selected_media_resource(path: str) -> bool:
     """Whether a game path is a movie stream or an optional sidecar caption script."""
     return any(matches_path_pattern(path, pattern) for pattern in MEDIA_RESOURCE_PATTERNS)
+
+
+def matches_any_path_pattern(path: str, patterns: tuple[str, ...] | list[str]) -> bool:
+    """Whether a game path matches at least one explicitly supplied zmod-style glob."""
+    return any(matches_path_pattern(path, pattern) for pattern in patterns)
 
 
 def unmatched_required_patterns(
@@ -221,7 +228,13 @@ def _read_source_entry(reader: Any, entry: Any, arx_module: Any) -> bytes:
     return stored
 
 
-def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: str = "data") -> int:
+def run_audit(
+    iso_path: Path,
+    extractor_root: Path,
+    extract_root: Path,
+    scope: str = "data",
+    custom_patterns: tuple[str, ...] = (),
+) -> int:
     if not iso_path.is_file():
         raise FileNotFoundError(f"ISO not found: {iso_path}")
     if not extractor_root.is_dir():
@@ -235,19 +248,34 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             f"Expected zmod --raw output folder not found: {files_root}"
         )
 
-    if scope not in ("data", "visual", "media"):
+    if scope not in ("data", "visual", "media", "custom"):
         raise ValueError(f"Unknown audit scope: {scope}")
-    selected = (
-        is_selected_visual_resource if scope == "visual"
-        else is_selected_media_resource if scope == "media"
-        else is_selected_resource
-    )
-    selected_patterns = (
-        VISUAL_RESOURCE_PATTERNS if scope == "visual"
-        else MEDIA_RESOURCE_PATTERNS if scope == "media"
-        else RESOURCE_PATTERNS
-    )
-    expected_exact = () if scope in ("visual", "media") else EXACT_RESOURCES
+    if scope == "custom":
+        if not custom_patterns or any(not pattern.strip() for pattern in custom_patterns):
+            raise ValueError("Custom identity scope requires one or more non-empty --pattern values.")
+        selected_patterns = tuple(custom_patterns)
+        selected = lambda path: matches_any_path_pattern(path, selected_patterns)
+        expected_exact = ()
+        optional_patterns = ()
+    else:
+        if custom_patterns:
+            raise ValueError("Custom --pattern values cannot be combined with a named audit scope.")
+        selected = (
+            is_selected_visual_resource if scope == "visual"
+            else is_selected_media_resource if scope == "media"
+            else is_selected_resource
+        )
+        selected_patterns = (
+            VISUAL_RESOURCE_PATTERNS if scope == "visual"
+            else MEDIA_RESOURCE_PATTERNS if scope == "media"
+            else RESOURCE_PATTERNS
+        )
+        expected_exact = () if scope in ("visual", "media") else EXACT_RESOURCES
+        optional_patterns = (
+            OPTIONAL_VISUAL_RESOURCE_PATTERNS if scope == "visual"
+            else OPTIONAL_MEDIA_RESOURCE_PATTERNS if scope == "media"
+            else OPTIONAL_RESOURCE_PATTERNS
+        )
 
     sys.path.insert(0, str(extractor_root))
     from iso9660 import IsoImage
@@ -296,11 +324,6 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             path for path in expected_exact
             if normalize_game_path(path) not in source_entries
         ]
-        optional_patterns = (
-            OPTIONAL_VISUAL_RESOURCE_PATTERNS if scope == "visual"
-            else OPTIONAL_MEDIA_RESOURCE_PATTERNS if scope == "media"
-            else OPTIONAL_RESOURCE_PATTERNS
-        )
         empty_patterns = unmatched_required_patterns(
             source_entries, selected_patterns, optional_patterns
         )
@@ -345,6 +368,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             "visual": "VISUAL SOURCE IDENTITY AUDIT",
             "media": "MOVIE AND CAPTION SOURCE IDENTITY AUDIT",
             "data": "RESOURCE IDENTITY AUDIT",
+            "custom": "TARGETED RESOURCE IDENTITY AUDIT",
         }[scope]
         print("XENOSAGA EPISODE I - ISO -> ZOHAR " + scope_title)
         print(f"ISO: {iso_path}")
@@ -405,6 +429,7 @@ def run_audit(iso_path: Path, extractor_root: Path, extract_root: Path, scope: s
             "visual": "ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL",
             "media": "ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL",
             "data": "ALL_SELECTED_RESOURCES_BYTE_IDENTICAL",
+            "custom": "ALL_SELECTED_CUSTOM_SOURCES_BYTE_IDENTICAL",
         }[scope]
         print("AUDIT_RESULT: " + (result_label if complete else "REVIEW_REQUIRED"))
         return 0
@@ -425,7 +450,9 @@ def main(argv: list[str] | None = None) -> int:
     scopes.add_argument("--visual", action="store_true",
                         help="Audit visual source files and containers instead of text/data resources.")
     scopes.add_argument("--media", action="store_true",
-                        help="Audit picture streams, cutscene movies and optional caption sidecars.")
+                        help="Audit picture streams, MPEG-2 program streams and optional caption sidecars.")
+    parser.add_argument("--pattern", action="append", dest="custom_patterns", metavar="GLOB",
+                        help="Audit only this explicit zmod-style path glob; may be repeated. Cannot be combined with --visual or --media.")
     manifests = parser.add_mutually_exclusive_group()
     manifests.add_argument("--list-visual-patterns", action="store_true",
                            help="Print the visual source manifest as a JSON array for local automation.")
@@ -438,6 +465,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.list_media_patterns:
         print(json.dumps(MEDIA_RESOURCE_PATTERNS, ensure_ascii=False))
         return 0
+    if args.custom_patterns and (args.visual or args.media):
+        parser.error("--pattern cannot be combined with --visual or --media")
     missing = [
         name for name, value in (
             ("--iso", args.iso),
@@ -450,7 +479,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return run_audit(
             args.iso, args.extractor_root, args.extract_root,
-            scope="visual" if args.visual else "media" if args.media else "data",
+            scope="custom" if args.custom_patterns else "visual" if args.visual else "media" if args.media else "data",
+            custom_patterns=tuple(args.custom_patterns or ()),
         )
     except Exception as exc:
         print(f"AUDIT_ERROR: {exc}", file=sys.stderr)
