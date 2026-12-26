@@ -4215,3 +4215,34 @@ O usuário executou o bootstrap PowerShell 5.1 e confirmou automaticamente as pr
 - Mostrar a fase em andamento dentro da barra. ETA só quando a métrica/taxa for confiável; não estimar o fim de fases diferentes com base em médias incomparáveis.
 - Todo script demorado deve emitir som no sucesso, falha ou cancelamento e tentar notificação do Windows, independentemente de o processo principal ter iniciado corretamente. Falha do mecanismo de notificação nunca deve mascarar o erro principal.
 - Se a política de execução precisar de ajuste, usar somente escopo Process, temporário, e restaurar a configuração anterior. Nunca alterar CurrentUser/LocalMachine nem orientar desativação permanente de ExecutionPolicy.
+
+### 26/12/2026 — diagnóstico da falha OV02 bridge e correção de raiz de repositório
+
+O usuário executou o runner com progresso percentual validado e alertas; o processo PowerShell filho iniciou corretamente, e as fases iniciais passaram:
+- Python 3.12.10 (64-bit) confirmado.
+- Extração read-only da ISO concluída e JSON de linhas foi produzido.
+- O bridge terminou com exit code 2 antes de criar o relatório de mapeamento; o runner registrou o erro em WorkRoot local.
+- WorkRoot da execução: D:\Zohar-MediaAudit\x1-ov02-local-audit-20261226-192226-65f4c740.
+- Pasta local dos três scripts: D:\Zohar-MediaAudit\_ov02-runner-20261226-185826-17f37409.
+- O usuário compartilhou apenas o resumo do erro, sem enviar JSON/CSV/relatórios ou o arquivo de log. ISO e packs permanecem intocados.
+
+#### Causa estrutural identificada no código
+
+x1_ovl_table_bridge.py define ROOT = Path(__file__).resolve().parents[2] e, por padrão, resolve games/x1/src/ov02/* e games/x1/text/ov02.en.txt relativos à raiz do repositório. No bootstrap anterior, o bridge foi extraído diretamente na pasta temporária _ov02-runner-*, sem preservar a hierarquia tools/translation. Ao executar dali, ROOT aponta para a unidade ancestral, não para o checkout C:\Users\Yago\project-zohar-ptbr. Assim, a resolução das fontes/tabela padrão aponta para caminhos inexistentes. A função main captura OSError, UnicodeError, JSONDecodeError e ValueError, imprime error: ... em stderr e retorna código 2. O código 2, sozinho, é genérico; a discrepância de raiz é a causa estrutural prevista pela organização atual do bootstrap.
+
+#### Correção aplicada
+
+- Commit b799f95b056939ac6695a4a0f91a238d13412f5a modifica tools/translation/x1_ov02_local_audit.ps1 para exigir RepositoryRoot, validar a presença da tabela OV02 e dos sete fontes C, e passar os caminhos absolutos por --ov02-text-table e sete ocorrências de --source-ov02-c. O bridge deixa de depender do cálculo automático de raiz da pasta temporária.
+- O teste estático da CI exige agora RepositoryRoot, --ov02-text-table e --source-ov02-c.
+- O checkout local registrado continua sendo C:\Users\Yago\project-zohar-ptbr, branch work/ptbr-compat. Antes de reutilizar essas fontes locais, o próximo bootstrap deve validar o SHA-1 Git blob de cada arquivo contra as versões revisadas no fork:
+  - games/x1/text/ov02.en.txt: b67dd83815c9eadd5815d5f2aa598a20acc0a8d7
+  - games/x1/src/ov02/task_umn_top_win.c: d0aa0c84a58b0ae96d49224456b51c080cec1520
+  - games/x1/src/ov02/title_hdd_install.c: bd870cd38deb1dbce197ca420b15d588469cdeaf
+  - games/x1/src/ov02/tsk_umn_mail_pas.c: 4899b35f0e117b53cd3ff9f75847165f7820e4a9
+  - games/x1/src/ov02/tsk_umn_plugin_pas.c: eef28eb37f8caa92a982b525cd7f10eb75cbcf86
+  - games/x1/src/ov02/tsk_umn_simulation_pas.c: b0089485988417ce9124fb96018c9897e40c35ec
+  - games/x1/src/ov02/tya_uml.c: 657331cfaf3e25513ad4aada63b83fa88041f49b
+  - games/x1/src/ov02/umn_guno_data_base_get.c: 3026d66c7392fd58370c678dfac8e1711f419dea
+- A execução anterior #166 (52015491561, commit c83f82c7b3ae888dce6448e9a0cb4752bf36b2b3) concluiu com sucesso: sintaxe PowerShell 5.1 dedicada, Configure, Build, testes sintéticos e arquivo de distribuição aprovados; job release separado skipped. Isso não validou os dados ISO locais.
+- A CI #167 (52017716847) para o commit b799f95... foi enfileirada para validar os parâmetros de caminho explícitos. Não executar o runner atualizado até conferir o resultado da checagem PowerShell 5.1.
+- Próxima execução deve atualizar apenas x1_ov02_local_audit.ps1 na pasta temporária existente, validar hash, exigir os oito arquivos do checkout local com hashes acima, passar -RepositoryRoot C:\Users\Yago\project-zohar-ptbr e usar um WorkRoot novo. Não enviar logs/JSON/CSV/textos extraídos. Em caso de outro erro do bridge, compartilhar apenas a linha error: sanitizada (sem conteúdo de rows) ou um status agregado seguro.
