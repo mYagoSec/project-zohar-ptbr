@@ -4246,3 +4246,32 @@ x1_ovl_table_bridge.py define ROOT = Path(__file__).resolve().parents[2] e, por 
 - A execução anterior #166 (52015491561, commit c83f82c7b3ae888dce6448e9a0cb4752bf36b2b3) concluiu com sucesso: sintaxe PowerShell 5.1 dedicada, Configure, Build, testes sintéticos e arquivo de distribuição aprovados; job release separado skipped. Isso não validou os dados ISO locais.
 - A CI #167 (52017716847) para o commit b799f95... foi enfileirada para validar os parâmetros de caminho explícitos. Não executar o runner atualizado até conferir o resultado da checagem PowerShell 5.1.
 - Próxima execução deve atualizar apenas x1_ov02_local_audit.ps1 na pasta temporária existente, validar hash, exigir os oito arquivos do checkout local com hashes acima, passar -RepositoryRoot C:\Users\Yago\project-zohar-ptbr e usar um WorkRoot novo. Não enviar logs/JSON/CSV/textos extraídos. Em caso de outro erro do bridge, compartilhar apenas a linha error: sanitizada (sem conteúdo de rows) ou um status agregado seguro.
+
+### 26/12/2026 — rastreamento da divergência de tya_uml.c e origem de build
+
+A validação estrita do bootstrap interrompeu a auditoria porque o arquivo local `games/x1/src/ov02/tya_uml.c` tem o Git blob SHA `5780cac3605f723d6c1f538343e3faed19b08f3f`, diferente do SHA `657331cfaf3e25513ad4aada63b83fa88041f49b` esperado pela branch e pelo build. A comparação local/remota confirmou diferença estrutural real; não é BOM nem quebra de linha.
+
+#### Proveniência confirmada
+
+- O hash local `5780cac3605f723d6c1f538343e3faed19b08f3f` corresponde exatamente a `tya_uml.c` no commit `fa8b0e80e60ce9ab0ac8497da832947f0e4d2f58` (20/12/2026).
+- O BuildRoot usado no teste local foi produzido a partir da CI #154, run `51914880003`, cujo commit é `ddae d1f8e8764f416b07f52ca8ae83342e04ec3c` (SHA completo: `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`). Nesse commit, `tya_uml.c` tem o hash esperado `657331cfaf3e25513ad4aada63b83fa88041f49b`.
+- Os outros sete arquivos do conjunto OV02, inclusive `ov02.en.txt`, têm os mesmos hashes na CI #154 e na validação do checkout local. A divergência isolada é `tya_uml.c`.
+- A branch `work/ptbr-compat` introduziu depois o resolvedor de imagens UML no commit `efb7ca8a4db0486f510ddfe63a08f54f694d864c` (24/12/2026), seguido de correções `c113a352196af2cd7b5dc3441cd2345d59168e57` e `d0347800276a02dfb39442d192305fd7df827ee8`. Portanto, o arquivo local é uma versão histórica válida, mas não corresponde ao código-fonte do BuildRoot CI #154.
+
+#### Compatibilidade com o bridge OV02 textual
+
+As duas versões foram comparadas quanto aos dados que `x1_ovl_table_bridge.py` extrai de `tya_uml.c`:
+- Inicializadores e registros de ponteiros são idênticos: `idx_7 -> uml_index_letters` e `idx_kana -> tya_uml_idx_kana`.
+- O parser de chamadas diretas de texto não produz tabelas para esse arquivo em nenhuma das versões.
+- O parser de arrays estáticos de texto também não produz tabelas em nenhuma das versões.
+
+Assim, para o escopo específico da auditoria de mapeamento de texto OV02, ambas as versões fornecem as mesmas entradas relevantes. Ainda assim, a auditoria deve usar como referência o código correspondente ao BuildRoot testado, para manter rastreabilidade.
+
+#### Correção operacional definida
+
+- Não sobrescrever nem editar o checkout local `C:\Users\Yago\project-zohar-ptbr`.
+- Criar um staging root temporário contendo os oito arquivos OV02 exigidos pelo runner. Copiar do checkout os sete arquivos já validados e obter apenas `tya_uml.c` da referência exata da CI #154 (`ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`), validando o Git blob SHA `657331cfaf3e25513ad4aada63b83fa88041f49b` antes de gravar.
+- Passar o staging root como `-RepositoryRoot` ao runner. O bridge recebe os caminhos absolutos para os oito arquivos e a tabela OV02; nenhum arquivo do checkout original, ISO, pack ou runtime é modificado.
+- O staging deve ser registrado com seu caminho e hashes finais após ser criado.
+- CI #167 (run `52017716847`, commit `b799f95b056939ac6695a4a0f91a238d13412f5a`) terminou com sucesso integral no job Windows; o job de release ficou `skipped`. Isso valida a CI do runner/bridge, mas não substitui a execução local contra a ISO.
+- Próximo passo: executar o bootstrap revisado com criação e validação do staging root; depois, se todas as precondições forem aprovadas, rodar uma única auditoria usando esse root isolado.
