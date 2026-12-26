@@ -195,7 +195,7 @@ jobs:
             exit 1
           }
           $ov02AuditSource = [IO.File]::ReadAllText($ov02AuditPath)
-          foreach ($marker in @("txfam_ovl.py", "x1_ovl_table_bridge.py", "x1_text_import_adapter.py", "title-and-terminal.csv", "--data-dir", "--pack", "--project-pack", "--report-out", "text/**", "'extract'", "'diff'", "'check'", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "$extractArgs", "$diffArgs", "$checkArgs", "OV02_LOCAL_MOD_CHECK: PASS", "SOURCE_TEXT_FILES_STAY_LOCAL")) {
+          foreach ($marker in @("txfam_ovl.py", "x1_ovl_table_bridge.py", "x1_text_import_adapter.py", "title-and-terminal.csv", "--data-dir", "--pack", "--project-pack", "--report-out", "text/**", "'extract'", "'diff'", "'check'", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "WorkingDirectory", '$zmodProfile', "zmod-profile", '$extractArgs', '$diffArgs', '$checkArgs', "OV02_LOCAL_MOD_CHECK: PASS", "SOURCE_TEXT_FILES_STAY_LOCAL")) {
             if ($ov02AuditSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
               throw "The isolated OV02 text audit script is missing required marker: $marker"
             }
@@ -207,6 +207,9 @@ jobs:
           }
           if ($ov02AuditSource.Contains('$LASTEXITCODE')) {
             throw "The isolated OV02 text audit script must capture native stdout/stderr without PowerShell's native error pipeline."
+          }
+          if ($ov02AuditSource -match "'--data-dir'\s*,\s*`$Profile\b") {
+            throw "The U.M.N. audit must use its dedicated zmod-profile, not the still-open runtime profile."
           }
           Write-Host "PowerShell 5.1 isolated OV02 text audit syntax and safety markers passed"
 

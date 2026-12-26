@@ -76,7 +76,8 @@ function Invoke-NativeProcess {
         [Parameter(Mandatory = $true)]
         [string]$FilePath,
         [AllowEmptyCollection()]
-        [string[]]$ArgumentList = @()
+        [string[]]$ArgumentList = @(),
+        [string]$WorkingDirectory
     )
 
     $quotedArguments = @(
@@ -87,6 +88,9 @@ function Invoke-NativeProcess {
 
     $startInfo = New-Object System.Diagnostics.ProcessStartInfo
     $startInfo.FileName = $FilePath
+    if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory)) {
+        $startInfo.WorkingDirectory = $WorkingDirectory
+    }
     $startInfo.Arguments = [string]::Join(' ', [string[]]$quotedArguments)
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
@@ -165,7 +169,9 @@ $logs = Join-Path $WorkRoot 'logs'
 $baseTree = Join-Path $WorkRoot 'base-tree'
 $editedTree = Join-Path $WorkRoot 'edited-tree'
 $modRoot = Join-Path $WorkRoot 'ov02-ui-mod'
+$zmodProfile = Join-Path $WorkRoot 'zmod-profile'
 New-Item -ItemType Directory -Path $logs -Force | Out-Null
+New-Item -ItemType Directory -Path $zmodProfile -Force | Out-Null
 
 $python = Get-Command python -ErrorAction Stop
 $pythonVersion = Invoke-NativeProcess -FilePath $python.Source -ArgumentList @(
@@ -250,10 +256,10 @@ if ([int]$counts.mapped -eq 0) {
 
 Write-Host 'Extracting the original text tables from the isolated converted pack...'
 $extractArgs = @(
-    'extract', '--game', 'x1', '--data-dir', $Profile, '--pack', $MainPack,
+    'extract', '--game', 'x1', '--data-dir', $zmodProfile, '--pack', $MainPack,
     '--project-pack', $projectPack, $baseTree, 'text/**'
 )
-$extractResult = Invoke-NativeProcess -FilePath $zmod -ArgumentList $extractArgs
+$extractResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ArgumentList $extractArgs
 Save-ProcessLog -Result $extractResult -Path (Join-Path $logs 'zmod-extract.log')
 if ($extractResult.ExitCode -ne 0) {
     throw ("zmod extract failed with exit code {0}. See local log: {1}" -f $extractResult.ExitCode, (Join-Path $logs 'zmod-extract.log'))
@@ -308,11 +314,11 @@ Assert-File $editedCsv 'Edited title-and-terminal.csv'
 
 Write-Host 'Creating a local mod folder from the edited text table...'
 $diffArgs = @(
-    'diff', '--game', 'x1', '--data-dir', $Profile, '--pack', $MainPack,
+    'diff', '--game', 'x1', '--data-dir', $zmodProfile, '--pack', $MainPack,
     '--project-pack', $projectPack, $editedTree, $modRoot,
     '--id', 'x1-ptbr-ov02-interface', '--name', 'Xenosaga I PT-BR - UMN interface'
 )
-$diffResult = Invoke-NativeProcess -FilePath $zmod -ArgumentList $diffArgs
+$diffResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ArgumentList $diffArgs
 Save-ProcessLog -Result $diffResult -Path (Join-Path $logs 'zmod-diff.log')
 if ($diffResult.ExitCode -ne 0) {
     throw ("zmod diff failed with exit code {0}. See local log: {1}" -f $diffResult.ExitCode, (Join-Path $logs 'zmod-diff.log'))
@@ -331,10 +337,10 @@ if ($payloadFiles.Count -eq 0) {
 
 Write-Host 'Checking the local mod against the isolated converted pack...'
 $checkArgs = @(
-    'check', '--game', 'x1', '--data-dir', $Profile, '--pack', $MainPack,
+    'check', '--game', 'x1', '--data-dir', $zmodProfile, '--pack', $MainPack,
     '--project-pack', $projectPack, $modRoot
 )
-$checkResult = Invoke-NativeProcess -FilePath $zmod -ArgumentList $checkArgs
+$checkResult = Invoke-NativeProcess -FilePath $zmod -WorkingDirectory $BuildRoot -ArgumentList $checkArgs
 Save-ProcessLog -Result $checkResult -Path (Join-Path $logs 'zmod-check.log')
 if ($checkResult.ExitCode -ne 0) {
     throw ("zmod check failed with exit code {0}. See local log: {1}" -f $checkResult.ExitCode, (Join-Path $logs 'zmod-check.log'))
