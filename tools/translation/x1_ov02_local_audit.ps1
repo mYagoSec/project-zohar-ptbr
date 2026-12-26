@@ -16,7 +16,10 @@ param(
     [string]$Profile,
 
     [Parameter(Mandatory = $true)]
-    [string]$WorkRoot
+    [string]$WorkRoot,
+
+    [Parameter(Mandatory = $true)]
+    [string]$RepositoryRoot
 )
 
 Set-StrictMode -Version Latest
@@ -310,6 +313,22 @@ function Save-ProcessLog {
 
 try {
 Write-AuditProgress -ActivityLabel 'Validando caminhos e preparando a auditoria' -PhaseStatus 'preparação inicial'
+if (-not (Test-Path -LiteralPath $RepositoryRoot -PathType Container)) {
+    throw "Repository checkout not found: $RepositoryRoot"
+}
+Assert-File (Join-Path $RepositoryRoot 'games\x1\text\ov02.en.txt') 'OV02 source text table'
+$ov02SourcePaths = @(
+    (Join-Path $RepositoryRoot 'games\x1\src\ov02\task_umn_top_win.c'),
+    (Join-Path $RepositoryRoot 'games\x1\src\ov02\title_hdd_install.c'),
+    (Join-Path $RepositoryRoot 'games\x1\src\ov02\tsk_umn_mail_pas.c'),
+    (Join-Path $RepositoryRoot 'games\x1\src\ov02\tsk_umn_plugin_pas.c'),
+    (Join-Path $RepositoryRoot 'games\x1\src\ov02\tsk_umn_simulation_pas.c'),
+    (Join-Path $RepositoryRoot 'games\x1\src\ov02\tya_uml.c'),
+    (Join-Path $RepositoryRoot 'games\x1\src\ov02\umn_guno_data_base_get.c')
+)
+foreach ($sourcePath in $ov02SourcePaths) {
+    Assert-File $sourcePath 'OV02 registered source'
+}
 Assert-File $IsoPath 'Source ISO'
 Assert-File (Join-Path $ExtractorRoot 'txfam_ovl.py') 'txfam_ovl.py'
 Assert-File (Join-Path $ExtractorRoot 'txcodec.py') 'txcodec.py'
@@ -373,9 +392,14 @@ if ($dumpResult.ExitCode -ne 0) {
 Assert-File $rowsJson 'Local executable text dump'
 
 Write-Host 'Correlating OV02 rows with explicit source-code registrations...'
-$bridgeResult = Invoke-NativeProcess -FilePath $python.Source -ActivityLabel 'Correlacionando linhas com registros explícitos do código' -ArgumentList @(
-    $bridgeScript, '--rows-json', $rowsJson, '--out', $bridgeJson, '--family', 'ov02'
+$bridgeArgs = @(
+    $bridgeScript, '--rows-json', $rowsJson, '--out', $bridgeJson, '--family', 'ov02',
+    '--ov02-text-table', (Join-Path $RepositoryRoot 'games\x1\text\ov02.en.txt')
 )
+foreach ($sourcePath in $ov02SourcePaths) {
+    $bridgeArgs += @('--source-ov02-c', $sourcePath)
+}
+$bridgeResult = Invoke-NativeProcess -FilePath $python.Source -ActivityLabel 'Correlacionando linhas com registros explícitos do código' -ArgumentList $bridgeArgs
 Save-ProcessLog -Result $bridgeResult -Path (Join-Path $logs 'ov02-bridge.log')
 if ($bridgeResult.ExitCode -ne 0) {
     throw ("OV02 source mapping failed with exit code {0}. See local log: {1}" -f $bridgeResult.ExitCode, (Join-Path $logs 'ov02-bridge.log'))
