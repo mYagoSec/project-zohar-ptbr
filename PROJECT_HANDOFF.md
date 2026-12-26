@@ -4120,7 +4120,7 @@ Este registro consolida os caminhos operacionais conhecidos para evitar que o us
 | Runner da auditoria OV02 | `tools\translation\x1_ov02_local_audit.ps1` dentro do checkout local | Caminho relativo confirmado no fork. |
 | ZMOD antigo 0.4.1 | `C:\Users\Yago\Desktop\Demais pastas\zohar-0.4.1-windows-x86_64\zohar-0.4.1-windows-x86_64\zmod.exe` | Caminho histórico confirmado, mas **não usar como substituto automático do pacote 0.4.3**. |
 | Pacote Windows 0.4.3 | ZIP interno `zohar-0.4.3-windows-x86_64.zip`; raiz interna `zohar-0.4.3-windows-x86_64\` | Estrutura/arquivo validados no artefato CI #154; isso **não registra o diretório onde o usuário o extraiu**. SHA-256 do ZIP interno: `03c0ce8d045ab0508c50561ce4bf638a4da8088c0b872ed8543d9ef24ac8fe46`. |
-| BuildRoot local do pacote 0.4.3 | **Ainda não confirmado** | A suposição anterior `C:\Users\Yago\Desktop\Zohar-MediaAudit\zohar-0.4.3-windows-x86_64` não passou na validação de `zmod.exe` + `x1.project.zpk`. Uma busca recursiva posterior em `C:\Users\Yago\Desktop\Zohar-MediaAudit` não encontrou nenhum `zmod.exe` com `x1.project.zpk` adjacente. Não repetir essa suposição nem pedir uma varredura redundante sem antes rever o histórico e os demais caminhos já documentados. |
+| BuildRoot local do pacote 0.4.3 | `D:\\Zohar-MediaAudit\\zohar-0.4.3-ci154-test\\zohar-0.4.3-windows-x86_64` | **Confirmado pelo usuário em 26/12/2026**: `zmod.exe` e `x1.project.zpk` foram encontrados lado a lado. |
 
 #### Regras permanentes de documentação de caminhos
 
@@ -4186,3 +4186,32 @@ Depois de o usuário confirmar o BuildRoot do pacote 0.4.3, o runner `tools/tran
 - Nenhum script foi executado no Windows do usuário nesta etapa; nenhuma ISO, pack, perfil ou dado do jogo foi alterado.
 
 Próximo passo depois da CI #161: fornecer um comando completo que obtenha os três arquivos do runner por codeload, valide todos os caminhos conhecidos (incluindo o BuildRoot agora confirmado), use um WorkRoot novo, e rode a auditoria uma vez. O comando deve mostrar progresso real de download com percentual/ETA; durante processos nativos, fase + tempo decorrido; avisar ao final com som e notificação. Receber somente linhas agregadas OV02; nunca solicitar logs, CSV, JSON, ISO, packs ou textos extraídos.
+
+
+### 26/12/2026 — primeiro bootstrap OV02, política de execução e progresso percentual
+
+O usuário executou o bootstrap PowerShell 5.1 e confirmou automaticamente as pré-condições:
+- Python 3.12.10 (64-bit).
+- ISO, extractor/codec, BuildRoot 0.4.3, main.zpk, render.zpk e runtime profile foram encontrados nos caminhos já documentados.
+- BuildRoot ativo confirmado: D:\Zohar-MediaAudit\zohar-0.4.3-ci154-test\zohar-0.4.3-windows-x86_64.
+- A extração do ZIP codeload terminou com 14,2 MB em 75,9368 s, aproximadamente 0,187 MB/s de média observada. A resposta HTTP não informou Content-Length; por isso, a primeira versão do bootstrap não tinha total de bytes e caiu no ramo de tempo decorrido, sem PercentComplete. Essa taxa é da conexão observada com codeload, não mede isoladamente a velocidade contratada do ISP.
+- Os três scripts foram extraídos e os hashes Git-blob foram validados.
+- Pasta local de scripts criada e deixada no disco pelo bootstrap (o cleanup foi saltado por erro de lógica no invocador): D:\Zohar-MediaAudit\_ov02-runner-20261226-185826-17f37409. Pode ser reutilizada se ainda existir; não baixar novamente o ZIP inteiro sem necessidade.
+- WorkRoot pretendido: D:\Zohar-MediaAudit\x1-ov02-local-audit-20261226-185826-17f37409. O runner não chegou a carregar; portanto, esse WorkRoot não foi criado pela auditoria.
+- A execução falhou ao tentar carregar o runner .ps1 por causa da ExecutionPolicy. O invocador marcava $RunnerStarted = $true antes de confirmar o início do script e, por isso, pulou seu alerta externo de falha. O finally interno do runner também não executou. Esta é a razão de não ter sido ouvido o som nessa falha.
+- Resultado: a auditoria OV02 não começou. ISO, packs e runtime profile não foram escritos ou modificados. Apenas os três scripts foram baixados/extraídos para a pasta local citada; o ZIP temporário foi removido.
+
+#### Correção do progresso do runner
+
+- O commit 51f821113feb3fdbad930f6dd0ddaf262e601037 atualiza tools/translation/x1_ov02_local_audit.ps1 para mostrar percentual real por fases concluídas. O máximo de sete processos nativos corresponde a sete marcos; o percentual avança somente quando cada processo termina. O estado atual da fase aparece na barra durante a execução.
+- As ferramentas txfam_ovl.py e zmod.exe não fornecem progresso interno por bytes/itens nem ETA. Não interpolar nem inventar uma porcentagem contínua ou tempo restante. A barra indica explicitamente que o percentual é por etapas concluídas; se um processo demorar, o valor permanece no último marco até ele terminar.
+- Em retornos antecipados corretos (por exemplo, nenhuma linha mapeável ou nenhuma tradução elegível), o runner fecha em 100% e informa que fases condicionais posteriores não eram necessárias.
+- A CI #162 (run 52014376845) passou integralmente no runner anterior com alerta sonoro/notificação e parser PowerShell 5.1. A validação da nova barra percentual foi solicitada no run #164 (commit 2e952da173cbc48ef174a2c402966fe9cea4db68); no momento deste registro, a execução ainda está pendente.
+- Próximo passo: aguardar CI #164. Se passar, atualizar somente o arquivo x1_ov02_local_audit.ps1 dentro da pasta local já baixada (não baixar codeload inteiro), então executar com uma política de execução temporária restrita ao processo atual, restaurando-a ao terminar. O invocador deve alertar também quando o runner nem sequer consegue iniciar. Usar um novo WorkRoot após checar que o caminho pretendido ainda não existe.
+
+#### Regra PowerShell refinada
+
+- A barra de progresso deve exibir percentual sempre que houver marcos reais mensuráveis; para ferramentas sem telemetria interna, usar percentual de fases concluídas, avançando apenas no encerramento de cada fase. Nunca simular progresso suave.
+- Mostrar a fase em andamento dentro da barra. ETA só quando a métrica/taxa for confiável; não estimar o fim de fases diferentes com base em médias incomparáveis.
+- Todo script demorado deve emitir som no sucesso, falha ou cancelamento e tentar notificação do Windows, independentemente de o processo principal ter iniciado corretamente. Falha do mecanismo de notificação nunca deve mascarar o erro principal.
+- Se a política de execução precisar de ajuste, usar somente escopo Process, temporário, e restaurar a configuração anterior. Nunca alterar CurrentUser/LocalMachine nem orientar desativação permanente de ExecutionPolicy.
