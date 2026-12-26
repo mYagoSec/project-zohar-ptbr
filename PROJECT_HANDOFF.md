@@ -3571,3 +3571,28 @@ Arquivos locais privados:
 - Logs e scripts da execução: `D:\\Zohar-MediaAudit\\ov10-adapter-a5eeb786668f488590c456e13ba7c941\\`
 
 O candidato continua isolado. O CSV-base e o draft consolidado anterior não foram alterados; nenhum `ZPK` foi criado ou instalado. As 8 linhas hide/lock permanecem sem importação. Próximo passo: comparar o candidato com o `card-game.csv` do draft consolidado anterior, substituir somente essa tabela numa nova cópia de trabalho e rodar `zmod diff`/ `zmod check`; preservar integralmente o draft anterior e os estados hide/lock.
+## Marco local — integração OV10 no draft consolidado validada por ZMOD (26/12/2026)
+
+A integração local do candidato OV10 foi concluída sem conflitos, preservando o draft consolidado anterior.
+
+Comparação/merge seguro:
+- CSV-base, CSV antigo do draft e candidato OV10 comparados por esquema, ordenação de IDs, metadados e textos; as 416 linhas e os metadados `id`, `context` e `original` permaneceram idênticos.
+- O draft anterior continha 1 alteração em `card-game.csv`.
+- O candidato OV10 apresentava 120 alterações contra o CSV-base.
+- 119 alterações foram novas e importadas; 1 já existia no draft com o mesmo texto; 0 conflitos.
+- Resultado integrado: 120 linhas alteradas em `card-game.csv`, de 416.
+- As outras cinco tabelas (`menus.csv`, `battle.csv`, `title-and-terminal.csv`, `casino.csv`, `agws-game.csv`) foram copiadas e verificadas byte a byte, sem alterações.
+- A integração foi feita numa nova pasta; o draft anterior permaneceu intacto.
+
+Validação ZMOD 0.4.1:
+- `zmod diff`: exit 0; exatamente seis tabelas de texto reconhecidas, 6 arquivos alterados, 0 arquivos inteiros, 0 members, 0 pictures, 0 outras formas e 0 data tables. Contagens: agws-game 12, battle 762, card-game 120, casino 8, menus 297, title-and-terminal 17.
+- `zmod check`: exit 0; 6 text files, 0 itens fora do layout, 0 erros e 0 conflitos com 0 mods ativos.
+- O stderr do `zmod diff` contém uma linha de progresso sobre `agws-game.csv`, mas o exit code foi 0 e o resumo completo confirma as seis tabelas.
+- Nenhum ZPK foi criado ou instalado; os packs ativos e a ISO não foram modificados.
+
+Candidato consolidado privado:
+- Draft integrado: `D:\\Zohar-MediaAudit\\ov10-integrated-1a94d947caf2427abd38f1e1bff2d693\\integrated-draft\\`
+- Mod de validação gerado por `zmod diff`: `D:\\Zohar-MediaAudit\\ov10-integrated-1a94d947caf2427abd38f1e1bff2d693\\zmod-validation\\`
+- Work root/logs: `D:\\Zohar-MediaAudit\\ov10-integrated-1a94d947caf2427abd38f1e1bff2d693\\`
+
+Status: seis tabelas consolidadas e estruturalmente aceitas pelo ZMOD. Isso ainda não confirma apresentação visual/runtime in-game. O gate U.M.N. visual/runtime permanece obrigatório antes de qualquer ZPK final ou instalação; manter as oito recusas hide/lock sem importação e não retraduzir conteúdo que não esteja localizado na ISO.
