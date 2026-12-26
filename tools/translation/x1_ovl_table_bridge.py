@@ -1197,7 +1197,8 @@ def build_report(
     for candidate_row in rows:
         candidate_group = candidate_row.get("grp")
         if isinstance(candidate_group, str) and candidate_group.startswith(group_prefix):
-            candidate_owner = candidate_group[len(group_prefix):].strip()
+            candidate_source_owner = candidate_group[len(group_prefix):].strip()
+            candidate_owner = owner_aliases.get(candidate_source_owner, candidate_source_owner)
             if candidate_owner in single_owner_text_tables:
                 single_owner_row_counts[candidate_owner] += 1
 

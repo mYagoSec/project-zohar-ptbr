@@ -407,6 +407,8 @@ class EthNameTableTests(unittest.TestCase):
             rows, {}, self.ov02_valid_keys, self.ov02_pointer_tables,
             group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
             owner_aliases=bridge.OV02_OWNER_ALIASES,
+            function_text_tables=self.ov02_function_tables,
+            array_text_tables=self.ov02_array_tables,
         )
         self.assertEqual(
             [item["zohar_key"] for item in report["mappings"]],
