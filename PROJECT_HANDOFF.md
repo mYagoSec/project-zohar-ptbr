@@ -3972,3 +3972,54 @@ A próxima etapa técnica permanece: receber o resultado final da CI; inspeciona
 5. Fechar o gate visual/runtime da U.M.N. e testar também a opção de proporção em cutscene in-engine. Só depois dessa validação e de autorização explícita considerar qualquer mod ZPK final.
 
 Não houve instalação local, conversão adicional da ISO, criação de mod ZPK ou alteração de `%APPDATA%\\zohar` neste bloco.
+
+### 26/12/2026 — Observações do segundo teste local do Episode I (build Windows 0.4.3)
+
+#### Escopo real do teste relatado pelo usuário
+
+O usuário informa que testou o programa somente duas vezes até agora: na primeira build anteriormente entregue e na build Windows 0.4.3 desta rodada. Em ambos os testes, a cobertura linguística percebida foi praticamente a mesma. Não houve comparação A/B controlada por screenshots/logs; portanto, nenhuma pequena diferença pode ser atribuída com segurança ao commit 0.4.3.
+
+O teste atual foi curto: o usuário pulou rapidamente a maior parte das cutscenes, avançou até terminar o primeiro combate e chegar à primeira área/campo. O relato é uma amostra inicial, não uma auditoria de tradução nem uma declaração de cobertura completa.
+
+Observado em português:
+- Cutscenes/vídeos que o usuário viu.
+- Menu inicial e a imagem/tela de apresentação que menciona a equipe/tradução.
+- Diálogos vistos até o ponto alcançado.
+- O rótulo **“Crítico”** em uma ocorrência na batalha.
+- Um segundo rótulo pequeno na parte inferior da tela de combate, ainda não lembrado/identificado.
+
+Observado em inglês:
+- Menu interno do jogo (páginas abertas durante gameplay).
+- Mensagem/indicação exibida ao pausar.
+- Resultado/settlement exibido depois do combate.
+- Estatísticas/indicadores durante a batalha, segundo lembrança incerta.
+- Nomes de ataques, também com dúvida se a tradução original escolheu preservá-los.
+
+O usuário também recorda ter visto uma indicação semelhante a “PE”/“pé” em um dos painéis, mas não consegue identificar a string nem confirmar a língua. Não classificar esse fragmento como tradução ou como erro até haver uma captura/nome exato.
+
+#### Interpretação técnica e limites
+
+A build 0.4.3 que foi testada é, neste marco, uma atualização do programa/engine e não uma nova edição de localização PT-BR. O porte incluiu mudanças de renderer, GPU, ator X1 e proporção de cutscene; nenhum catálogo de tradução ou conteúdo PT-BR específico foi adicionado nesse porte. Portanto, a semelhança percebida com a primeira build é esperada e não demonstra regressão nem progresso de tradução entre as duas.
+
+Episode I mantém texto em famílias diferentes:
+- Os diálogos de cenas/eventos estão nas tabelas de volumes de cena (483 CSVs, 9.615 linhas no catálogo do projeto) e em `scripts/system.csv`.
+- `text/menus.csv` representa o programa principal (MAIN): 685 entradas para menus, tela de salvamento e mensagens de campo.
+- `text/battle.csv` representa OV01: 1.254 entradas para nomes de éter, técnicas e inimigos, além de mensagens de batalha.
+- `text/title-and-terminal.csv` representa OV02 (título e terminal); outras famílias são OV10 `card-game.csv`, OV11 `casino.csv` e OV12 `agws-game.csv`.
+- A documentação separa explicitamente nomes de itens, armas, munições, acessórios, éteres, skills, técnicas, personagens e inimigos das tabelas binárias de parâmetros de batalha: os nomes vêm das tabelas de texto do programa (`ov01.en.txt`) e são alterados em `battle.csv`. Os CSVs `tables/battle/*.csv` alteram parâmetros de gameplay, não os nomes apresentados na interface.
+- Os nomes de comandos de batalha e valores de status também usam uma fonte própria de batalha; patches de glyphs das fontes normais não cobrem automaticamente esse caso. A ocorrência “Crítico” não basta para concluir que a família inteira de status/nomes esteja localizada.
+- A documentação técnica do mapa OV12 menciona um subconjunto de labels relacionados a pausa/hard mode e AGWS em `agws-game.csv`, mas ainda é necessário identificar a mensagem exata de pausa vista pelo usuário antes de vinculá-la a essa tabela. A tela de settlement é implementada em `result.c`; o catálogo exato de cada label visível deve ser confirmado pela chave/consumer antes de propor alterações.
+- A imagem inicial e os vídeos/cutscenes podem trazer texto incorporado aos próprios assets; isso é distinto dos catálogos de texto de menus e batalha.
+
+Os catálogos e bridges do projeto representam a infraestrutura/mapeamento disponível, não uma garantia de que todas as linhas PT-BR da ISO local já foram transformadas num mod e demonstradas em runtime. Os testes automatizados sintéticos não provam, sozinhos, que cada texto PT-BR está sendo mostrado na ISO do usuário.
+
+#### Consequência para o plano
+
+1. Tratar menu interno, settlement e mensagens de batalha como lacunas de localização prioritárias para diagnóstico, sem criar traduções novas nem presumir a intenção original do patch PT-BR.
+2. Auditar MAIN/`menus.csv` e OV01/`battle.csv` contra a ISO PT-BR do usuário, com IDs/consumidores e comparação local; confirmar também a origem exata da mensagem de pausa e do label “Crítico”.
+3. Antes de editar, verificar se a tradução existe na ISO nos scripts, nos text tables executáveis ou em data tables; não substituir nomes de ataques por traduções inventadas e não considerar a permanência em inglês automaticamente um erro sem evidência da fonte PT-BR.
+4. Em uma próxima rodada curta de gameplay, registrar somente o nome exato ou uma captura local dos dois rótulos inferiores/“PE” e uma captura da mensagem de pausa/settlement. Nunca enviar imagens/strings/relatórios extraídos da ISO ao GitHub; compartilhar apenas descrições ou IDs sem payload.
+5. Continuar o gate U.M.N. visual/runtime separado. Não preparar/instalar mod ZPK final antes de a origem das strings e a validação visual estarem demonstradas e o usuário aprovar.
+
+Nenhuma mudança de código, ISO, pack ativo ou perfil de jogo foi feita durante o registro dessas observações.
+
