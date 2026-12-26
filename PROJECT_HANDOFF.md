@@ -3672,3 +3672,31 @@ New metadata-only triage utility committed:
 - CI #150 / run 51903689751 was in progress when this note was written. Do not claim it green until completed successfully.
 
 Local reports remain on the user's machine. The next local action is to run the triage utility against the existing manifest JSON and share only the aggregate TXT/console output. Based on that cross-tab, review .id, .arc, .info, .r2d, extensionless resources and path-specific .bin/.dat groups before deciding whether any payload-level header scan is justified. Do not create a ZPK or modify installed packs during this audit phase.
+
+## First aggregate triage results and corrected interpretation (26/12/2026)
+
+The user ran x1_disc_triage.py against the local metadata inventory. The result repeated the union coverage: 9,188 entries, 5,185 covered by at least one selective manifest, 4,003 outside those current manifests.
+
+Path-aware/source-backed interpretation:
+- 568 data/scene/*.txt entries are scene resource-loading command scripts, not dialogue. 20 data/umn/event*.txt guide files are already covered.
+- The visible dialogue and event messages of scenes live in .evt Java class volumes. Zohar has offline shown-string export/import support in games/x1/convert/x1_text_forms.cpp and x1_script_volume.cpp. All 567 scene .evt volumes and the two system/base volumes fall under the existing text/data identity selector; the prior 929-resource audit verified every selected resource byte-identical in the raw Zohar extraction.
+- 209 .id files are all in data/map and describe collision/layout geometry and locators, not text (docs/x1/field.md).
+- .jnt (760) is skeleton hierarchy, .fpk (290) animation/motion, .sed (284) sound-effect sequence, and .smd (115) music sequence. They are asset formats, not missing dialogue tables.
+- The 1,748 entries labeled unclassified by the original extension-only family catalog therefore overstate unknown localization formats. Source-backed roles now account for .jnt/.fpk/.sed/.smd/.id; the remaining unknown-format set includes .arc (77), .info (7), .r2d (4), .new (1) and .rpl (1), plus path-dependent binary/data formats still to inspect.
+
+Manifest coverage gaps exposed by the path-aware triage:
+- .pss: 108 present; 103 selected by the current media manifest; 5 outside data/movie/mpeg2/*.pss. Need exact parent paths before widening media selection.
+- data/carddata .bin: 24 present; 6 selected by data/carddata/*.bin; 18 uncovered. The current selector only matches direct children, so nested card asset containers need parent-path review.
+- data/yamamoto includes 1,195 .bin files, including 535 battle sound containers and 55 battle map visual containers. The latter are already selected; sound containers and the remaining path groups are not language text.
+- data/matumoto contains 84 .dat files outside the selected manifests. data/carddata contains two more .dat; path/function identification remains pending.
+
+Correction to the previous summary note: the 299 residual entries are .id 209, .arc 77, .info 7, .r2d 4, .new 1 and .rpl 1. The earlier mention of two extensionless entries was an incorrect inference from the top-30 extension summary; the actual triage shows .new and .rpl, not extensionless entries.
+
+Updated full-parent-path triage utility:
+- Commit 5556c6bcf43685ab7f59524da9cc6696b5d41ab4.
+- tools/translation/x1_disc_triage.py blob 25a52d5ffc503e78788d27a3e1bf25699584be18.
+- tools/translation/test_x1_disc_triage.py blob 33744907b6be3b9839abb81e1a2ca8ded9a2300a.
+- Adds full parent-directory + extension aggregates and source-backed hints for map .id and MPEG-2 .pss. It reads only the existing inventory JSON and never prints individual filenames or opens resource payloads.
+- CI #151 / run 51904327584 was queued at the time this note was prepared; do not call it green until confirmed.
+
+Next: run the revised tool against the existing local JSON, share only aggregate counts by full parent directory, then decide whether to extend media/visual manifest patterns to include the five PSS and 18 nested carddata BIN files. Do not widen patterns blindly and do not create/install a ZPK during this audit.

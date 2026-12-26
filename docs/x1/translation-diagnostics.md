@@ -671,3 +671,29 @@ Use a new output filename. The summary separates:
 The hints are triage aids, not a language detector or proof of in-game display. In particular .jnt/.fpk are skeleton/motion resources, .sed/.smd are sound/music sequences, .uml pages combine text and embedded pictures, and the .bin role depends on its directory. Scene .txt files are resource-loading scripts; data/umn/event*.txt files are terminal guide text.
 
 Keep the JSON and TXT reports local. Do not attach, upload or commit them. Only aggregate console output should be shared for review.
+
+## Follow-up after the first aggregate triage (26/12/2026)
+
+The count-only triage clarified which uncovered extensions are not localization text:
+- The 568 files under data/scene with .txt are scene resource-loading command scripts, not dialogue. The 20 data/umn .txt files are terminal guide text and were covered by the current text/data manifest.
+- Scene dialogue and event messages live in the .evt Java-class script volumes. The port has a parser/exporter/importer for shown string literals; the .evt files are covered by the selected text/data identity scope. The previous 929-resource identity run confirmed all selected resources byte-identical.
+- The 209 .id files under data/map are collision/layout geometry and locator groups, not language data.
+- .jnt/.fpk are skeleton/motion assets; .sed/.smd are sound/music sequences. They are outside the current text, visual and movie manifests but are not unclassified dialogue.
+
+The triage also exposed two path-coverage questions that must be separated from localization:
+- 108 .pss files exist, but only 103 matched the current media manifest; 5 are outside data/movie/mpeg2/*.pss.
+- 24 .bin files are under data/carddata; 6 matched the current visual manifest and 18 did not. The visual selector currently contains only the direct-child pattern data/carddata/*.bin, so nested paths need to be inspected before widening the manifest.
+
+New triage code commit: 5556c6bcf43685ab7f59524da9cc6696b5d41ab4. The report now groups priority formats by their full parent directory as well as the first two path components, while still printing counts only and no filenames. It includes source-backed hints for map .id and MPEG-2 .pss. The local inventory JSON is reused; no second ISO scan is needed.
+
+Run the updated tool against the existing local JSON, using the new commit-pinned script:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$root = 'D:\Zohar-MediaAudit\disc-inventory-d5b11a7debd74a49a4d62d2ef14867af'
+$tool = Join-Path $root 'x1_disc_triage.py'
+Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/mYagoSec/project-zohar-ptbr/5556c6bcf43685ab7f59524da9cc6696b5d41ab4/tools/translation/x1_disc_triage.py' -OutFile $tool
+python $tool --manifest (Join-Path $root 'output\disc-inventory.json') --output (Join-Path $root 'disc-inventory-triage-parent-groups.txt')
+```
+
+Share only the count report. Keep the JSON and full report local. Do not widen any identity-audit selector until the exact parent-directory groups are reviewed.
