@@ -34,6 +34,18 @@ def main() -> int:
           "scene event containers are selected")
     check(audit.is_selected_resource(r"data\system.evt"),
           "the system library text volume is selected for byte identity")
+    for path, label in (
+        (r"data\matumoto\probe.dat", "field map parameter data"),
+        (r"data\mtnpack\probe.arc", "cutscene motion archives"),
+        (r"data\nisimori\probe.info", "AGWS configuration records"),
+        (r"data\carddata\card.dat", "card definitions and their text offsets"),
+        (r"data\carddata\deckdata\probe.dat", "nested card-game data tables"),
+        (r"data\carddata.new", "the separate carddata.new resource"),
+    ):
+        check(audit.is_selected_resource(path),
+              f"the standard text/data manifest selects {label}")
+    check(not audit.is_selected_resource(r"data\other\probe.dat"),
+          "the additional data patterns remain scoped to their documented directories")
     check(audit.is_selected_resource(r"data\base.evt"),
           "the base library volume is included when present")
     check(audit.matches_path_pattern(r"data\umn\0001.uml", "data/umn/*.uml"),

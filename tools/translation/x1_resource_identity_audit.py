@@ -34,12 +34,19 @@ EXACT_RESOURCES = (
     "data/endou/umn/histree.bin",
 )
 
+# Inventory-backed resources that must also remain byte-identical: field map
+# parameters, cutscene motion packages, minigame configuration and card-game data.
 RESOURCE_PATTERNS = (
     "data/umn/*.uml",
     "data/umn/event*.txt",
     "data/scene/*.evt",
     "data/system.evt",
     "data/base.evt",
+    "data/matumoto/**.dat",
+    "data/mtnpack/**.arc",
+    "data/nisimori/**.info",
+    "data/carddata/**.dat",
+    "data/carddata.new",
 )
 
 # data/base.evt is documented by the Episode I text catalog as containing no
