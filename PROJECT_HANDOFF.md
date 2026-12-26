@@ -3832,7 +3832,7 @@ Nenhum texto desses recursos foi extraído para o GitHub ou compartilhado. Não 
 - Commit: `0e149a785a8e1a12409cbad8ccfcdfe0564c0ce3`
 - Mensagem: `port: bring relevant Project Zohar 0.4.3 X1 and renderer updates`
 - Branch: `work/ptbr-compat`.
-- 24 arquivos atualizados a partir dos commits upstream correspondentes, após comparar os blobs ancestrais e confirmar que esses arquivos locais não tinham divergências não relacionadas antes do porte.
+- 24 arquivos atualizados a partir dos commits upstream correspondentes. Nota de revisão posterior: a primeira verificação de igualdade de alguns arquivos comuns usou um campo de hash ausente e, portanto, não era prova suficiente de identidade; a revisão correta contra o HEAD anterior da branch foi feita depois e está registrada abaixo.
 - Incluído:
   - bump de versão para 0.4.3;
   - limites de iteração nos loops de ajuste `sf_div`/`sf_sqrt` do shader WGSL, evitando loops de refinamento sem limite no caminho GPU;
@@ -3871,3 +3871,42 @@ Nenhum texto desses recursos foi extraído para o GitHub ou compartilhado. Não 
 5. Continuar com o gate U.M.N. de renderização em perfil portátil separado. A identidade binária dos recursos e os testes sintéticos do resolvedor não substituem o teste visual in-game. Não gerar/instalar ZPK final antes de fechar esse gate e obter aprovação do usuário.
 
 A ISO e os packs instalados continuam intocados. Nenhum ZPK foi criado ou instalado neste bloco. Nenhum arquivo de jogo, texto extraído, imagem, vídeo, pack ou relatório privado foi enviado ao repositório.
+
+
+### 26/12/2026 — CI #153 falhou no Build; porte de cutscene corrigido para preservar divergências locais
+
+#### Resultado real da CI #153
+
+- Workflow [#153](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51913694573), commit `0e149a785a8e1a12409cbad8ccfcdfe0564c0ce3): **completed / failure**.
+- Todas as auditorias Python, checks PowerShell 5.1, instalação de ferramentas Windows, restore de biblioteca e CMake Configure passaram.
+- O Build chegou a aproximadamente 2.117/2.466 tarefas e falhou ao compilar `app/session.cpp`.
+- Erros reais:
+  - `zdbg_overlay_wants_text_input`: identificador não declarado; o header do fork declara `zdbg_overlay_takes_input`.
+  - `zdbg_overlay_set_nav_focus`: identificador não declarado.
+- Por causa da falha, CTest não foi executado; nenhum archive/artifact foi criado. Esta execução não conta como aprovação da versão 0.4.3.
+
+#### Causa-raiz e comparação correta de blobs
+
+A falha veio do fato de que três arquivos não eram iguais no HEAD anterior do fork e no pai upstream usado como base de certos arquivos da release 0.4.3:
+- `app/session.cpp`: o fork tinha 98.386 bytes / blob `56a0d9fe...`; o pai upstream tinha 98.777 bytes / blob `4bb822ef...`. O arquivo inteiro do pai continha chamadas de navegação do overlay que dependem de APIs que não existem no fork.
+- `app/lang/en.toml`: o fork tinha 273.242 bytes / blob `1ccdad8d...`; o pai upstream tinha 273.694 bytes / blob `682e15d8...`. O fork contém entradas locais adicionais.
+- `app/lang/es.toml`: o fork tinha 297.087 bytes / blob `96620ea1...`; o pai upstream tinha 297.559 bytes / blob `7e569fcd...`. O fork contém entradas locais adicionais.
+
+Os demais arquivos do porte foram comparados corretamente contra seus respectivos pais upstream: `base/render/gpu/zr_gpu.cpp`, `soft_float.wgsl`, `games/x1/src/main/jnt.c`, `tests/test_x1_actor.c`, `app/launcher/settings_rows.cpp`, `app/settings/display.cpp/.h`, `base/include/zohar/zgame.h`, `base/infra/cfg/zsettings.cpp`, `docs/guide/running.md`, os headers/callbacks X1/X2/X3 e `tests/test_settings.cpp` eram idênticos. `CMakeLists.txt` diferia apenas pelo bump de versão esperado.
+
+#### Correção publicada
+
+- Novo commit: `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`.
+- Em `app/session.cpp`, restaurei o arquivo exato do HEAD anterior do fork e inseri somente as duas linhas do hook `in_cutscene_view` / `display_set_cutscene_active` no loop principal. Nenhuma chamada de navegação do overlay foi portada.
+- Em `app/lang/en.toml` e `app/lang/es.toml`, restaurei integralmente os catálogos do fork e inseri somente as oito novas chaves de `video.cutscene_aspect` antes das opções de largura da interface.
+- Verificação pós-correção do branch: `session.cpp` contém exatamente uma chamada `display_set_cutscene_active`, mantém as duas ocorrências preexistentes de `zdbg_freecam_turn` e não contém `zdbg_overlay_wants_text_input` nem `zdbg_overlay_set_nav_focus`. Ambos os catálogos contêm oito chaves de cutscene e preservam a seção `interface_width`.
+- O mesmo commit incorpora a auditoria suplementar de 171 recursos ao manifesto padrão `RESOURCE_PATTERNS`, testes sintéticos de inclusão/exclusão e documentação. O regex do CTest agora seleciona `test_settings` e `test_settings_rows`, para exercitar a nova configuração da tela e sua linha no launcher.
+- A branch foi atualizada com fast-forward e lease de `b2c01d86d551bd6fdb20744e6d92687ba8469600`; não houve force-push, merge ou rebase.
+
+#### CI #154 — correção ainda pendente
+
+- Workflow [#154](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51914880003), commit `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c).
+- A execução está em andamento. Não contar como verde até que as verificações Python, PowerShell, Configure, Build, CTest (incluindo `test_settings` e `test_settings_rows`) e archive/upload terminem com sucesso.
+- O teste `test_x1_actor` é registrado somente no conjunto de testes com linker GNU e não está no job Windows atual. A compilação Windows cobre `jnt.c`, mas a nova asserção do harness C ainda não foi executada nessa pipeline. Não afirmar que esse teste passou.
+
+Não houve alteração na ISO ou nos packs ativos, nem criação/instalação de ZPK. Nenhum recurso, texto ou asset de jogo foi adicionado ao fork.
