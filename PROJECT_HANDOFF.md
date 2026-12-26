@@ -3617,3 +3617,28 @@ CI #149 / run `51902189693`:
 - A ferramenta não muda converter, runtime, ISO, packs ativos ou arquivos extraídos. O resultado detalhado deve permanecer local e não deve ser anexado, enviado ao GitHub ou compartilhado; somente linhas agregadas do console podem ser repassadas.
 
 Próxima ação local: executar o scanner com o commit pinado e a dependência ao lado, usando a ISO PT-BR já registrada e `C:\\Users\\Yago\\Xenosaga1PythonExtractor`. Os relatórios ficam em uma nova pasta em `D:\\Zohar-MediaAudit`. A varredura é metadata-only e não cria ZPK.
+
+
+## Resultado da execução local — inventário global da ISO X1 (26/12/2026)
+
+O usuário executou com sucesso a ferramenta pinada no commit `3ae43ba1184424937c37cc9b72a7da65f786369d`, contra a ISO PT-BR local e o extractor já existente. Os dois hashes Git blob foram confirmados antes da execução.
+
+Resultados observados no console:
+- Schema: `x1-disc-inventory-v1`.
+- ISO9660: 33 entradas, 32 arquivos e 1 diretório.
+- TOCs das três chains: 9.188 entradas no total; 0 caminhos duplicados.
+- Camada 1: região posterior ao volume ISO9660 com 4.214.226.944 bytes; 58 inícios candidatos alinhados a setor com assinatura MPEG-2 detectados pela heurística. Isso é evidência para triagem, não confirmação de 58 vídeos completos.
+- Cruzamento de manifestos existentes: 931 entradas selecionadas pelo escopo texto/dados, 4.344 pelo escopo visual e 236 pelo escopo filmes/mídia; união coberta por ao menos um manifesto = 5.185; 4.003 fora dos manifestos seletivos atuais. Os escopos se sobrepõem, portanto os três números por escopo não devem ser somados para obter a união.
+- `RESOURCE_PAYLOADS_READ=0`; nenhuma extração de recursos foi feita. A ISO permaneceu somente leitura; nenhum ZPK foi criado ou instalado.
+
+Manifesto e resumo completos permanecem exclusivamente no computador do usuário:
+- `D:\\Zohar-MediaAudit\\disc-inventory-d5b11a7debd74a49a4d62d2ef14867af\\output\\disc-inventory.json`
+- `D:\\Zohar-MediaAudit\\disc-inventory-d5b11a7debd74a49a4d62d2ef14867af\\output\\disc-inventory-summary.txt`
+
+Interpretação e próximo recorte:
+- As 4.003 entradas fora dos manifestos não são automaticamente conteúdo sem localização; são recursos ainda não cobertos pelos levantamentos seletivos e precisam de triagem por extensão, família, diretório e formato real.
+- O resumo local já contém contagens por extensão, família e diretório. A próxima análise deve separar primeiro os formatos conhecidos e os ainda não classificados, depois aprofundar containers/formatos que possam conter material textual ou visual.
+- A contagem de 58 assinaturas MPEG-2 permanece heurística até que os limites/estruturas sejam correlacionados com parsers e evidências específicas, sem extrair ou distribuir mídia no repositório.
+- Não solicitar nem publicar ISO, manifesto JSON, conteúdo de recursos, mídia, textos, CSVs extraídos ou relatórios privados. Para compartilhar progresso, usar somente estatísticas agregadas e não sensíveis.
+
+CI #149 / run `51902189693`: no momento da execução local, os testes dedicados do inventário e das demais ferramentas de diagnóstico, bem como Configure, haviam passado; a etapa Build ainda estava em andamento. Não registrar CI como verde até confirmação do estado final.
