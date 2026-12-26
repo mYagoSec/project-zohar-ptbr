@@ -62,6 +62,9 @@ class EthNameTableTests(unittest.TestCase):
         cls.ov02_pointer_tables = bridge.parse_registered_pointer_cell_files(
             bridge.OV02_POINTER_SOURCES, "OV02"
         )
+        cls.ov02_function_tables = bridge.parse_single_direct_text_call_functions(
+            bridge.OV02_POINTER_SOURCES, "OV02"
+        )
         cls.ov02_valid_keys = bridge.parse_ov01_keys(
             (ROOT / "games/x1/text/ov02.en.txt").read_text(encoding="utf-8")
         )
@@ -156,6 +159,66 @@ class EthNameTableTests(unittest.TestCase):
              "mail_reply_sent_text", "mail_attachment_saved_text",
              "mail_investment_amount_text", "mail_amount_needed_text", "mail_money_unit_text"],
         )
+
+
+    def test_ov02_single_key_direct_text_functions_are_mapped(self):
+        expected = {
+            "HddInstallSync": "title_hdd_install_install_screen_font_text",
+            "x1_tskUmnMailExWin": "mail_number_tag_text",
+            "x1_tskUmnPluginList": "plugin_list_title_text",
+            "x1_tskUmnSimulationInfo": "simulation_period_text",
+            "x1_tskUmnSimulationList": "simulation_info_title_text",
+            "x1_tskUmnDataBaseName": "data_base_row_tag_text",
+            "x1_tskUmnDataBaseMenu": "data_base_menu_tag_text",
+            "x1_tskUmnDataBaseKeyWord": "umn_guno_data_base_get_data_base_number_tag_text",
+        }
+        self.assertEqual(self.ov02_function_tables, expected)
+        self.assertFalse(set(expected) & set(self.ov02_pointer_tables))
+
+    def test_ov02_single_key_function_row_maps_without_using_instruction_offset_as_array_index(self):
+        row = {
+            "id": "ovl:OV02.OVL:00a16100",
+            "grp": "OV02 x1_tskUmnPluginList",
+            "ord": 0x12345 * bridge.ORDER_STRIDE + 0x16100,
+            "ctx": "x1_tskUmnPluginList",
+            "src": "List",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.ov02_valid_keys, self.ov02_pointer_tables,
+            group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+            function_text_tables=self.ov02_function_tables,
+        )
+        self.assertEqual(
+            [item["zohar_key"] for item in report["mappings"]],
+            ["plugin_list_title_text"],
+        )
+        self.assertEqual(report["counts"]["direct_function_rows"], 1)
+        self.assertEqual(report["mappings"][0]["mapping_method"], "function-single-key")
+
+    def test_ov02_function_owner_with_multiple_extracted_rows_is_refused(self):
+        rows = []
+        for address, source_text in (
+            ("00a16100", "List"),
+            ("00a16120", "Another string"),
+        ):
+            rows.append({
+                "id": f"ovl:OV02.OVL:{address}",
+                "grp": "OV02 x1_tskUmnPluginList",
+                "ord": 0x12345 * bridge.ORDER_STRIDE + int(address, 16),
+                "ctx": "x1_tskUmnPluginList",
+                "src": source_text,
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov02_valid_keys, self.ov02_pointer_tables,
+            group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+            function_text_tables=self.ov02_function_tables,
+        )
+        self.assertEqual(report["counts"]["mapped"], 0)
+        self.assertEqual(report["counts"]["direct_function_rows"], 0)
+        self.assertEqual(report["counts"]["unmapped_or_ambiguous"], 2)
+        self.assertTrue(all(item["status"] == "ambiguous" for item in report["unmapped"]))
 
     def test_ov02_rows_map_by_owner_and_pointer_slot(self):
         rows = []

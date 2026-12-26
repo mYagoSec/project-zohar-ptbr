@@ -310,6 +310,14 @@ POINTER_CELL_REG = re.compile(
     r"\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
 )
 
+DIRECT_TEXT_CALL = re.compile(
+    r"x1_text\s*\(\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
+)
+FUNCTION_DECL = re.compile(
+    r"(?m)^[ \t]*(?:(?:static|inline|extern|const|unsigned|signed|volatile|struct|enum)\s+)*"
+    r"(?:[A-Za-z_]\w*\s+|\*\s*)+([A-Za-z_]\w*)\s*\("
+)
+
 NESTED_POINTER_CELL_REG = re.compile(
     r"X1_TEXT_POINTER_CELL\s*\(\s*([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)"
     r"\s*\[\s*(\d+)\s*\]\s*,\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
@@ -510,6 +518,121 @@ def parse_registered_pointer_cell_files(
     if not tables:
         raise ValueError(f"no registered static pointer cells found for {unit}")
     return tables
+
+
+def _mask_c_comments_and_literals(source: str) -> str:
+    """Keep source offsets while replacing C comments and quoted literals with spaces."""
+    chars = list(source)
+    quote: Optional[str] = None
+    escaped = False
+    line_comment = False
+    block_comment = False
+    i = 0
+    while i < len(chars):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+            else:
+                chars[i] = " "
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                chars[i] = chars[i + 1] = " "
+                block_comment = False
+                i += 1
+            elif ch != "\n":
+                chars[i] = " "
+        elif quote:
+            if ch == "\n":
+                chars[i] = "\n"
+            else:
+                chars[i] = " "
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch == "/" and nxt == "/":
+            chars[i] = chars[i + 1] = " "
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            chars[i] = chars[i + 1] = " "
+            block_comment = True
+            i += 1
+        elif ch in ("'", '"'):
+            chars[i] = " "
+            quote = ch
+        i += 1
+    return "".join(chars)
+
+
+def _matching_parenthesis(source: str, opening: int) -> int:
+    """Return the matching ')' for an opening '(' in comment/literal-masked C."""
+    if opening >= len(source) or source[opening] != "(":
+        raise ValueError("expected an opening parenthesis")
+    depth = 0
+    for index in range(opening, len(source)):
+        if source[index] == "(":
+            depth += 1
+        elif source[index] == ")":
+            depth -= 1
+            if depth == 0:
+                return index
+    raise ValueError("unclosed function parameter list")
+
+
+def parse_single_direct_text_call_functions(
+    paths: Sequence[Path], unit: str = "OV02"
+) -> Dict[str, str]:
+    """Map only functions whose visible text calls resolve to one distinct table key.
+
+    A txfam_ovl row owned by a function uses its instruction offset as its order,
+    not an array index. Such rows are safe to map only when the decompiled function
+    contains one distinct x1_text(X1_TEXT_<UNIT>_...) key and the local dump has
+    exactly one string row owned by that function (the latter is checked by
+    build_report). Functions with multiple distinct text keys are intentionally
+    omitted rather than assigning source strings by guessed instruction order.
+    """
+    tables: Dict[str, str] = {}
+    for path in paths:
+        source = Path(path).read_text(encoding="utf-8-sig")
+        masked = _mask_c_comments_and_literals(source)
+        for declaration in FUNCTION_DECL.finditer(masked):
+            owner = declaration.group(1)
+            open_at = declaration.end() - 1
+            try:
+                close_at = _matching_parenthesis(masked, open_at)
+            except ValueError:
+                continue
+            body_open = close_at + 1
+            while body_open < len(masked) and masked[body_open].isspace():
+                body_open += 1
+            if body_open >= len(masked) or masked[body_open] != "{":
+                continue  # a prototype, not a function definition
+            try:
+                body_close = _matching_brace(source, body_open)
+            except ValueError:
+                continue
+            body = masked[body_open + 1:body_close]
+            keys = {
+                match.group(2).lower()
+                for match in DIRECT_TEXT_CALL.finditer(body)
+                if match.group(1) == unit.upper()
+            }
+            if len(keys) != 1:
+                continue
+            key = next(iter(keys))
+            previous = tables.get(owner)
+            if previous is not None and previous != key:
+                raise ValueError(
+                    f"{owner}: direct text function maps to conflicting {unit.upper()} keys"
+                )
+            tables[owner] = key
+    return tables
+
 
 
 def _parse_ov12_registered_struct_pointer_table(
@@ -969,13 +1092,17 @@ def build_report(
     address_map: Optional[Dict[str, str]] = None,
     owner_aliases: Optional[Dict[str, str]] = None,
     address_map_sections: Optional[Dict[str, str]] = None,
+    function_text_tables: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     pointer_tables = pointer_tables or {}
+    function_text_tables = function_text_tables or {}
     address_map = {str(k).lower(): str(v) for k, v in (address_map or {}).items()}
     address_map_sections = {str(k).lower(): str(v) for k, v in (address_map_sections or {}).items()}
     if address_map_sections and not set(address_map_sections).issubset(address_map):
         raise ValueError("address-map section metadata references an unknown address")
-    all_table_names = set(tables) | set(pointer_tables)
+    if set(function_text_tables) & (set(tables) | set(pointer_tables)):
+        raise ValueError("a direct text function owner collides with a static table owner")
+    all_table_names = set(tables) | set(pointer_tables) | set(function_text_tables)
     owner_aliases = dict(owner_aliases or {})
     for source_owner, canonical_owner in owner_aliases.items():
         if not source_owner or canonical_owner not in all_table_names:
@@ -986,6 +1113,14 @@ def build_report(
             raise ValueError(
                 f"owner alias source {source_owner!r} collides with a registered table"
             )
+    function_owner_row_counts: Dict[str, int] = defaultdict(int)
+    for candidate_row in rows:
+        candidate_group = candidate_row.get("grp")
+        if isinstance(candidate_group, str) and candidate_group.startswith(group_prefix):
+            candidate_owner = candidate_group[len(group_prefix):].strip()
+            if candidate_owner in function_text_tables:
+                function_owner_row_counts[candidate_owner] += 1
+
     mapped: List[Dict[str, Any]] = []
     unmapped: List[Dict[str, Any]] = []
     considered = 0
@@ -1037,14 +1172,15 @@ def build_report(
         fields: List[str] = []
         record_index: Optional[int] = None
         pointer_used = False
+        function_used = False
 
         if owner_known:
-            try:
-                record_index = _row_index(row.get("ord"))
-            except (TypeError, ValueError) as exc:
-                unmapped.append({**base, "status": "unmapped", "reason": str(exc)})
-                continue
             if owner in tables:
+                try:
+                    record_index = _row_index(row.get("ord"))
+                except (TypeError, ValueError) as exc:
+                    unmapped.append({**base, "status": "unmapped", "reason": str(exc)})
+                    continue
                 fields = _row_fields(context)
                 if not fields:
                     unmapped.append({**base, "record_index": record_index, "status": "unmapped",
@@ -1060,7 +1196,12 @@ def build_report(
                     if tables[owner][record_index].get(field)
                 )
                 pointer_used = True
-            else:
+            elif owner in pointer_tables:
+                try:
+                    record_index = _row_index(row.get("ord"))
+                except (TypeError, ValueError) as exc:
+                    unmapped.append({**base, "status": "unmapped", "reason": str(exc)})
+                    continue
                 if _row_fields(context):
                     unmapped.append({**base, "record_index": record_index, "fields": _row_fields(context),
                                      "status": "ambiguous",
@@ -1079,6 +1220,24 @@ def build_report(
                     unmapped.append({**base, "record_index": record_index, "status": "ambiguous",
                                      "reason": "the pointer-array slot has no X1_TEXT_CELL, but an address map proposes a key"})
                     continue
+            else:
+                if function_owner_row_counts.get(owner, 0) != 1:
+                    unmapped.append({
+                        **base,
+                        "status": "ambiguous",
+                        "reason": "direct-text function owner has more than one extracted string row; single-key mapping is unsafe",
+                    })
+                    continue
+                if _row_fields(context):
+                    unmapped.append({
+                        **base,
+                        "status": "ambiguous",
+                        "reason": "direct-text function row unexpectedly carries record-table field metadata",
+                    })
+                    continue
+                candidates.add(function_text_tables[owner])
+                fields = ["function"]
+                function_used = True
 
         if direct_key is not None:
             if direct_key not in valid_keys:
@@ -1111,6 +1270,8 @@ def build_report(
             methods.append("elf-address")
         if pointer_used:
             methods.append("pointer-index")
+        if function_used:
+            methods.append("function-single-key")
         mapped_entry = {
             **base,
             "record_index": record_index,
@@ -1150,12 +1311,13 @@ def build_report(
         "schema": "zohar-x1-elf-text-bridge-v1",
         "family": family,
         "input_format": "JessiGodsibb Xenosaga I txfam_ovl.dump rows.json",
-        "method": f"{group_prefix.strip()} symbol/index and recovered ELF address -> X1_TEXT_CELL key",
+        "method": f"{group_prefix.strip()} symbol/index, single-key function and recovered ELF address -> X1_TEXT_CELL key",
         "counts": {
             "input_rows": len(rows),
             "matched_rows": considered,
             "record_table_rows": sum(1 for item in mapped if item["canonical_owner_table"] in tables),
             "pointer_array_rows": sum(1 for item in mapped if item["canonical_owner_table"] in pointer_tables),
+            "direct_function_rows": sum(1 for item in mapped if "function-single-key" in item["mapping_method"]),
             "address_map_rows": sum(1 for item in mapped if "elf-address" in item["mapping_method"]),
             "mapped": len(mapped),
             "unmapped_or_ambiguous": len(unmapped),
@@ -1168,6 +1330,7 @@ def build_report(
             "This is a local correlation report, not an import-ready translation mod.",
             "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
             "Structural pointer/index and recovered ELF-address mappings are checked against each other when both are available.",
+            "A direct function owner is accepted only when its source has one distinct x1_text key and the local dump has exactly one row for that owner; multi-row owners are refused.",
             "Only explicit, checked-in owner aliases are applied; the original executable group name is retained in each mapping.",
             "The recovered MAIN address map is metadata only; it contains addresses and text-table keys, not game text.",
             "The source text is copied only into the generated local report; do not commit that report.",
@@ -1266,11 +1429,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ov02_source_paths = args.source_ov02_c or OV02_POINTER_SOURCES
             ov02_text_table = args.ov02_text_table.read_text(encoding="utf-8-sig")
             ov02_pointer_tables = parse_registered_pointer_cell_files(ov02_source_paths, "OV02")
+            ov02_function_tables = parse_single_direct_text_call_functions(ov02_source_paths, "OV02")
             ov02_valid_keys = parse_ov01_keys(ov02_text_table)
             report = build_report(
                 raw_rows, {}, ov02_valid_keys, ov02_pointer_tables,
                 group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
-                owner_aliases=OV02_OWNER_ALIASES,
+                owner_aliases=OV02_OWNER_ALIASES, function_text_tables=ov02_function_tables,
             )
         elif args.family == "ov10":
             ov10_text_table = args.ov10_text_table.read_text(encoding="utf-8-sig")

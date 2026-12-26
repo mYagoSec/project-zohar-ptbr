@@ -1063,6 +1063,15 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 - Os runs anteriores aprovados (#50929663429 e #50927582732) validam commits anteriores, não substituem a CI do HEAD `ab61ef1`.
 - O handoff desta etapa foi salvo no commit documental `3fc9fea9f5dc0923c8652201ac33b85939804fbd`; a documentação está excluída do gatilho de CI, portanto esse commit não altera o código testado no run #50947258333.
 
+
+#### Extensão adicional do bridge: funções com uma única chave de texto
+
+- Uma segunda classe de chamadas em OV02 usa x1_text(X1_TEXT_OV02_...) diretamente dentro de uma função, e não uma célula de array. Nesses casos txfam_ovl registra a função que referencia a string; a ordem exportada é um deslocamento de instrução, não um índice de array, portanto não pode ser tratado como ponteiro-array.
+- Foi preparada a função parse_single_direct_text_call_functions: ela analisa os corpos das funções nas mesmas fontes OV02, ignora comentários/literais e só aceita funções que chamam uma única chave OV02 distinta. O build_report só aceita o resultado quando o dump local contém exatamente uma linha para aquele owner e não há metadados de tabela concorrentes. Funções com múltiplas strings ou múltiplas linhas extraídas são recusadas, não associadas por ordem presumida.
+- O mapa de código-fonte que os testes esperam inclui HddInstallSync → title_hdd_install_install_screen_font_text; x1_tskUmnMailExWin → mail_number_tag_text; x1_tskUmnPluginList → plugin_list_title_text; x1_tskUmnSimulationInfo → simulation_period_text; x1_tskUmnSimulationList → simulation_info_title_text; x1_tskUmnDataBaseName → data_base_row_tag_text; x1_tskUmnDataBaseMenu → data_base_menu_tag_text; x1_tskUmnDataBaseKeyWord → umn_guno_data_base_get_data_base_number_tag_text.
+- Foram preparados testes para verificar o conjunto exato dessas funções, provar que o deslocamento de instrução não é usado como índice de array e recusar owners com mais de uma linha extraída. Esta extensão está incluída no próximo commit; a CI específica dessa nova extensão ainda precisa ser executada.
+- Esses mapeamentos adicionais aumentam a cobertura estática potencial, mas não provam que a ISO local contenha as strings em PT-BR. A confirmação só pode ocorrer após o dump OV02 local e a revisão de cada linha mapeada.
+
 #### Próxima etapa técnica
 1. Fechar a CI #50947258333 e registrar os resultados exatos de testes Python, Configure, Build, CTest, artifact e job release (o esperado continua ser release skipped; não publicar release).
 2. Fazer o primeiro teste com o dump local de OV11/OV12 somente quando o usuário quiser executar os comandos na própria máquina. Pedir apenas informações/linhas necessárias do relatório; nunca pedir nem receber ISO ou patch.
@@ -4042,12 +4051,12 @@ Depois de iniciar o Episode I a partir da conversão e do perfil isolados da aud
 - As chaves de topo já identificadas incluem top_menu_plugin_title, top_menu_mail_title e top_menu_*_help; as labels de correio incluem mail_path_*, mail_*_label, mail_*_help_text, mail_old_prefix_text, mail_new_prefix_text e mail_no_attachments_text.
 - O bridge OV02 anterior correlacionava 45 slots de arrays/scalars const char * explicitamente registrados. Porém, ele excluía as três estruturas de um único membro usadas por tsk_umn_mail_pas.c: x1_mailInfoCaptionTexts, x1_mailMenuHelpTexts e x1_mailReplyCaptionTexts, que contêm mais 17 ponteiros estáticos de texto e têm registros X1_TEXT_POINTER_CELL explícitos. Essa exclusão deixava de fora estados/anotações do correio, como prefixos de estado, "No attachments", ajuda das ações e textos de confirmação/resposta.
 - Foi preparada uma ampliação de tools/translation/x1_ovl_table_bridge.py para incluir esses 17 slots somente quando a declaração C comprova que a estrutura contém exclusivamente um array fixo const char *text[N], o inicializador preenche todas as posições e cada posição concorda com o respectivo X1_TEXT_POINTER_CELL. Layouts com membros extras, contagem divergente, slots ausentes ou chaves em conflito são recusados; X1_TEXT_ARRAY_CELL (buffers mutáveis) permanece fora do mapa.
-- O total estrutural previsto passa de 45 para 62 slots registrados. A alteração de código e os testes correspondentes foram preparados nesta etapa; a aprovação depende da CI a executar após o commit. Ainda não houve importação de strings da ISO local nem geração de mod.
+- O total estrutural passou de 45 para 62 slots registrados. A CI #155 (run 51979197280), sobre o commit 60796b0851c0904515e9b6888a726f926d197578, concluiu com sucesso: as suítes Python, Configure, Build e testes de conversores sintéticos passaram. A CI validou a expansão das três estruturas e os testes de rejeição de divergências. Ainda não houve importação de strings da ISO local nem geração de mod.
 - Mesmo com 62 slots, o mapeamento não cobre automaticamente os 104 textos da tabela inteira. Itens restantes, buffers mutáveis e strings sem mapeamento comprovado continuam pendentes até haver correlação exata com a ISO.
 
 #### Próxima etapa
 
-1. Confirmar a expansão com os testes Python/CI, inclusive os casos que recusam mudanças de layout e divergências entre inicializadores e registros.
+1. Confirmar a extensão de funções com a CI seguinte, inclusive os casos que recusam mais de uma linha por owner.
 2. Usar o txfam_ovl.py dump do extractor local para gerar, somente no computador do usuário, o relatório de strings do OV02 da ISO PT-BR e revisar contagens/owners realmente encontrados. O dump e os relatórios com texto extraído não devem ser enviados ao GitHub nem ao chat.
 3. Aplicar o x1_text_import_adapter.py somente às linhas OV02 comprovadamente mapeadas e traduzidas na ISO, preservando a fonte/codec de cada linha. Gerar a árvore de mod local e executar zmod diff/zmod check.
 4. Não traduzir manualmente labels que permaneçam em inglês na ISO e não substituir os conteúdos UML/e-mails/diagramas já confirmados em PT-BR. Qualquer lacuna sem tradução na fonte permanece aberta.
