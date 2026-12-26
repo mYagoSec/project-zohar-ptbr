@@ -3724,3 +3724,42 @@ Next local gate after CI #152 succeeds: reuse the existing `main.zpk` read-only;
 CI #152 / run `51904921941`, commit `ecee02f69e28e33201ce21e0551e98d5bd686cad`, completed with conclusion `success`. Windows x86_64 job passed Configure, Build, `Test synthetic disc converters`, the Python diagnostics/identity-manifest tests (including the updated custom identity selectors), and the PowerShell 5.1 syntax/self-test steps. The release job was skipped by workflow policy; no release was published.
 
 The targeted local supplemental identity audit is now unblocked. It should use the exact commit-pinned `x1_resource_identity_audit.py` blob `448609d201ea810bb5430794fcd14d43e7fe9be0`, active `main.zpk` read-only, and only these two patterns: `data/carddata/**.bin`, `data/yamamoto/mv/*.pss`. Keep all extracted resources/logs local; do not alter/install packs.
+
+## Resultado local — auditoria incremental dos containers de cartas e PSS de batalha (26/12/2026)
+
+O usuário executou a auditoria direcionada com a ferramenta pinada no commit `ecee02f69e28e33201ce21e0551e98d5bd686cad`; o hash Git blob do script foi confirmado antes da execução (`448609d201ea810bb5430794fcd14d43e7fe9be0`). O `zmod.exe` 0.4.2 usou o `main.zpk` instalado exclusivamente como fonte de leitura.
+
+Escopo selecionado:
+- `data/carddata/**.bin`: 24 containers de cartas, incluindo os 18 arquivos em subdiretórios que estavam fora do seletor antigo.
+- `data/yamamoto/mv/*.pss`: cinco streams PSS de batalha que estavam fora do seletor de mídia anterior.
+- Total da auditoria direcionada: 29 recursos-fonte selecionados.
+
+Resultado do comparador ISO → extração raw do Zohar:
+- Recursos selecionados na ISO: 29.
+- Arquivos raw selecionados no Zohar: 29.
+- Byte-identical: 29.
+- Different bytes: 0.
+- Missing from Zohar raw extraction: 0.
+- Raw files without ISO entry: 0.
+- Compressed entries with read/decode errors: 0.
+- Duplicate ISO paths: 0.
+- Duplicate raw paths: 0.
+- Expected exact resources absent from ISO: 0.
+- Wildcard patterns without ISO matches: 0.
+- `AUDIT_COMPLETE: YES`; resultado final `ALL_SELECTED_CUSTOM_SOURCES_BYTE_IDENTICAL`.
+
+A extração levou 93,3 segundos e reportou 141,5 MiB escritos durante a etapa; o diretório raw temporário foi removido automaticamente após a comparação limpa. Os logs locais permaneceram em `D:\\Zohar-MediaAudit\\identity-gap-422fb7cd41e143a5b063208f8109aa49\\logs`. A contagem física de arquivos na pasta raw durante a extração não altera o escopo: o comparador selecionou e validou os 29 caminhos-fonte esperados.
+
+Consolidação com os marcos anteriores:
+- Recursos visuais: 20.778 previamente idênticos + 18 containers aninhados adicionais = 20.796 recursos verificados.
+- Mídia: 236 previamente idênticos + cinco PSS adicionais = 241 recursos verificados.
+- Os seis containers carddata diretos e os 103 PSS anteriores já estavam contemplados nos respectivos resultados anteriores; os números adicionais acima representam somente as lacunas recém-cobertas.
+
+Limites da conclusão:
+- Este marco confirma identidade binária entre a ISO PT-BR e o raw pack atual para os 29 recursos selecionados; não comprova sozinho que todo recurso do disco esteja coberto por auditorias, nem que cada imagem/vídeo seja apresentado corretamente em runtime.
+- O gate visual/runtime da U.M.N. permanece pendente e obrigatório.
+- A ISO permaneceu somente leitura; o `main.zpk` não foi modificado; nenhum ZPK foi criado ou instalado.
+- Nenhum dado extraído, conteúdo de jogo ou relatório local foi enviado ao repositório.
+
+Próxima linha de investigação: continuar a classificação dos grupos restantes ainda sem cobertura seletiva, especialmente `data/matumoto/*.dat`, o `data/carddata.new`, o sétimo `.info` sem consumidor identificado e os `.arc` de `data/mtnpack`. Fazer revisão por caminho e consumidor no código antes de atribuir relevância textual/visual; não inferir lacuna de localização apenas pela extensão.
+
