@@ -166,8 +166,11 @@ function Send-AuditCompletionAlert {
     }
 
     try {
-        $systemSound = [System.Media.SystemSounds]::$soundKind
-        $systemSound.Play()
+        switch ($Outcome) {
+            'SUCCESS' { [System.Media.SystemSounds]::Asterisk.Play() }
+            'FAILED' { [System.Media.SystemSounds]::Hand.Play() }
+            default { [System.Media.SystemSounds]::Exclamation.Play() }
+        }
     } catch {
         try {
             if ($Outcome -eq 'SUCCESS') {
