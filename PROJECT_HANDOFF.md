@@ -4288,3 +4288,13 @@ Assim, para o escopo específico da auditoria de mapeamento de texto OV02, ambas
 - O bootstrap usa diretórios únicos por execução: \`_ov02-ci154-source-staging-<timestamp-guid>\` e \`x1-ov02-local-audit-ci154-<timestamp-guid>\`. O caminho real deve ser registrado depois que a execução local o imprimir.
 - A CI #172 (run \`52020932748\`, commit \`b067933e65a87dd5b406621ec197d3f8ec0ee1cf\`) executou com sucesso o passo Windows **Check the PowerShell 5.1 OV02 bootstrap**, incluindo ParseFile e \`-SelfTest\`. Na última consulta, o job Windows ainda estava em \`Configure\`; build/testes sintéticos posteriores não foram confirmados.
 - Próximo passo operacional: baixar o bootstrap do commit \`b067933e65a87dd5b406621ec197d3f8ec0ee1cf\`, validar o blob \`313176bd0a497e984b2440ff8ba259c5802078fa\`, executar primeiro \`-SelfTest\` e só então executar o bootstrap completo. Compartilhar apenas caminhos do staging/WorkRoot, resultados de hashes e indicadores agregados \`OV02_*\` / \`OV02_ADAPTER_*\` / \`OV02_CHANGED_MOD_FILES\` / \`OV02_LOCAL_MOD_CHECK\`; nunca compartilhar rows JSON, CSV, logs ou textos extraídos.
+
+
+#### 26/12/2026 — correção do endereço de download do bootstrap
+
+- O comando local de download falhou com HTTP 404 porque a URL publicada no launcher misturou parte do SHA do blob do arquivo com o SHA do commit. O usuário não causou a falha; nenhum bootstrap foi gravado por essa chamada HTTP.
+- URL correta, conferida pelo caminho de arquivo do GitHub no commit \`b067933e65a87dd5b406621ec197d3f8ec0ee1cf\`:
+  \`https://raw.githubusercontent.com/mYagoSec/project-zohar-ptbr/b067933e65a87dd5b406621ec197d3f8ec0ee1cf/tools/translation/x1_ov02_local_bootstrap.ps1\`
+- O blob do arquivo nesse commit foi reconfirmado como \`313176bd0a497e984b2440ff8ba259c5802078fa\`, 19.273 caracteres. A resposta do GitHub contém o autoteste esperado. O launcher deve usar o commit SHA completo (40 caracteres), não o hash do blob do arquivo.
+- CI #172 (run \`52020932748\`) passou pelo passo **Check the PowerShell 5.1 OV02 bootstrap**, incluindo o autoteste. Na última consulta, o job Windows estava em \`Build\`; ainda sem conclusão global.
+- Próximo passo: repetir somente a transferência do bootstrap com a URL acima, verificar o blob exato e executar \`-SelfTest\` antes da auditoria. Se o download retornar outro erro, não tentar URL alternativa por inferência; registrar a resposta e interromper.
