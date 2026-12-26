@@ -2,7 +2,7 @@
 
 > **Documento principal de continuidade do projeto.** Leia este arquivo inteiro antes de alterar qualquer coisa. Ele registra a finalidade do fork, as regras que não podem ser quebradas, o histórico técnico relevante, o estado real do código, os testes e a próxima ordem de trabalho.
 >
-> Última atualização: **23/12/2026**  
+> Última atualização: **26/12/2026**  
 > Branch documentada: `work/ptbr-compat`  
 > Repositório: [mYagoSec/project-zohar-ptbr](https://github.com/mYagoSec/project-zohar-ptbr)
 
@@ -4023,3 +4023,34 @@ Os catálogos e bridges do projeto representam a infraestrutura/mapeamento dispo
 
 Nenhuma mudança de código, ISO, pack ativo ou perfil de jogo foi feita durante o registro dessas observações.
 
+
+
+### 26/12/2026 — inspeção visual do U.M.N. e expansão segura do mapeamento OV02
+
+#### Observação de runtime fornecida pelo usuário
+
+Depois de iniciar o Episode I a partir da conversão e do perfil isolados da auditoria visual, o usuário avançou até a primeira batalha e abriu o U.M.N. O usuário nunca havia jogado Xenosaga; a inspeção foi guiada pelo conteúdo que encontrou naturalmente no terminal.
+
+- Os rótulos/controles da interface do U.M.N. continuam em inglês: opções e comandos como "Plugin Mode", "Mail", "Query", "History", "Download", "Cancel", "Menu", além de estados como "New"/"Old" e "No attachments".
+- Ao abrir as entradas, o conteúdo dos e-mails que estavam disponíveis nessa partida apareceu em português. O usuário também abriu instruções sobre ataques Tech; descrições, explicações e diagramas/imagens associados apareceram em PT-BR.
+- O usuário relatou que as páginas/imagens que abriu estavam visualmente corretas e bem apresentadas, sem imagens quebradas. Isso é uma observação de amostra, não uma inspeção de todas as 326 páginas ou de todos os e-mails disponíveis no jogo.
+- A interface fixa e o conteúdo de páginas/e-mails não são a mesma origem: a primeira vem do catálogo de texto do programa no overlay OV02; o segundo vem das tabelas binárias/dados do terminal (tables/terminal/* e recursos UML). Não substituir as tabelas de conteúdo já confirmadas em português ao corrigir os rótulos da interface.
+
+#### Diagnóstico do código
+
+- A documentação técnica identifica text/title-and-terminal.csv como a tabela dos 104 textos de programa associados ao overlay 2 (título/instalação/U.M.N.). O conteúdo dos e-mails, páginas, palavras-chave, lista de plug-ins, árvore de e-mails e guia é exportado separadamente como tabelas de dados.
+- As chaves de topo já identificadas incluem top_menu_plugin_title, top_menu_mail_title e top_menu_*_help; as labels de correio incluem mail_path_*, mail_*_label, mail_*_help_text, mail_old_prefix_text, mail_new_prefix_text e mail_no_attachments_text.
+- O bridge OV02 anterior correlacionava 45 slots de arrays/scalars const char * explicitamente registrados. Porém, ele excluía as três estruturas de um único membro usadas por tsk_umn_mail_pas.c: x1_mailInfoCaptionTexts, x1_mailMenuHelpTexts e x1_mailReplyCaptionTexts, que contêm mais 17 ponteiros estáticos de texto e têm registros X1_TEXT_POINTER_CELL explícitos. Essa exclusão deixava de fora estados/anotações do correio, como prefixos de estado, "No attachments", ajuda das ações e textos de confirmação/resposta.
+- Foi preparada uma ampliação de tools/translation/x1_ovl_table_bridge.py para incluir esses 17 slots somente quando a declaração C comprova que a estrutura contém exclusivamente um array fixo const char *text[N], o inicializador preenche todas as posições e cada posição concorda com o respectivo X1_TEXT_POINTER_CELL. Layouts com membros extras, contagem divergente, slots ausentes ou chaves em conflito são recusados; X1_TEXT_ARRAY_CELL (buffers mutáveis) permanece fora do mapa.
+- O total estrutural previsto passa de 45 para 62 slots registrados. A alteração de código e os testes correspondentes foram preparados nesta etapa; a aprovação depende da CI a executar após o commit. Ainda não houve importação de strings da ISO local nem geração de mod.
+- Mesmo com 62 slots, o mapeamento não cobre automaticamente os 104 textos da tabela inteira. Itens restantes, buffers mutáveis e strings sem mapeamento comprovado continuam pendentes até haver correlação exata com a ISO.
+
+#### Próxima etapa
+
+1. Confirmar a expansão com os testes Python/CI, inclusive os casos que recusam mudanças de layout e divergências entre inicializadores e registros.
+2. Usar o txfam_ovl.py dump do extractor local para gerar, somente no computador do usuário, o relatório de strings do OV02 da ISO PT-BR e revisar contagens/owners realmente encontrados. O dump e os relatórios com texto extraído não devem ser enviados ao GitHub nem ao chat.
+3. Aplicar o x1_text_import_adapter.py somente às linhas OV02 comprovadamente mapeadas e traduzidas na ISO, preservando a fonte/codec de cada linha. Gerar a árvore de mod local e executar zmod diff/zmod check.
+4. Não traduzir manualmente labels que permaneçam em inglês na ISO e não substituir os conteúdos UML/e-mails/diagramas já confirmados em PT-BR. Qualquer lacuna sem tradução na fonte permanece aberta.
+5. Só preparar ZPK de teste/runtimes adicionais após o relatório real confirmar os mapeamentos; nenhum ZPK final deve ser criado/instalado sem a aprovação explícita do usuário.
+
+A auditoria visual binária limpa já registrada acima não substitui esta etapa de importação textual. Nenhum arquivo da ISO, pack ativo ou perfil %APPDATA%\zohar foi alterado.

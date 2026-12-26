@@ -310,6 +310,108 @@ POINTER_CELL_REG = re.compile(
     r"\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
 )
 
+NESTED_POINTER_CELL_REG = re.compile(
+    r"X1_TEXT_POINTER_CELL\s*\(\s*([A-Za-z_]\w*)\s*\.\s*([A-Za-z_]\w*)"
+    r"\s*\[\s*(\d+)\s*\]\s*,\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
+)
+STRUCT_POINTER_OBJECT = re.compile(
+    r"\bstruct\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*=\s*\{"
+)
+STRUCT_POINTER_LAYOUT = re.compile(
+    r"\bstruct\s+{type_name}\s*\{{\s*const\s+char\s*\*\s*{member}\s*"
+    r"\[\s*(\d+)\s*\]\s*;\s*\}}",
+    re.DOTALL,
+)
+
+
+def parse_registered_struct_pointer_tables(
+    source: str, unit: str = "OV02"
+) -> Dict[str, List[Optional[str]]]:
+    """Map nested member pointers only when their complete C layout is proven.
+
+    This accepts only one-member structs whose sole field is a fixed-size
+    const-char pointer array, and verifies every initializer against its
+    explicit X1_TEXT_POINTER_CELL registration. It does not infer arbitrary
+    struct offsets or member layouts from naming alone.
+    """
+    registrations: Dict[str, List[Optional[str]]] = {}
+    registered_members: Dict[str, str] = {}
+    for match in NESTED_POINTER_CELL_REG.finditer(source):
+        owner, member, raw_index, found_unit, suffix = match.groups()
+        if found_unit != unit.upper():
+            continue
+        prior_member = registered_members.setdefault(owner, member)
+        if prior_member != member:
+            raise ValueError(
+                f"{owner}: nested pointer registrations name more than one struct member"
+            )
+        _merge_registered_cell(registrations, owner, int(raw_index), suffix.lower())
+
+    tables: Dict[str, List[Optional[str]]] = {}
+    for owner, registered in registrations.items():
+        objects = [
+            match for match in STRUCT_POINTER_OBJECT.finditer(source)
+            if match.group(2) == owner
+        ]
+        if len(objects) != 1:
+            raise ValueError(
+                f"{owner}: expected exactly one initialized struct object, found {len(objects)}"
+            )
+        declaration = objects[0]
+        type_name = declaration.group(1)
+        member = registered_members[owner]
+        layout_pattern = STRUCT_POINTER_LAYOUT.pattern.format(
+            type_name=re.escape(type_name), member=re.escape(member)
+        )
+        layout = re.search(layout_pattern, source, re.DOTALL)
+        if layout is None:
+            raise ValueError(
+                f"{owner}: {type_name} must be a one-member struct containing "
+                f"only const char *{member}[N]"
+            )
+        declared_count = int(layout.group(1))
+        open_at = declaration.end() - 1
+        close_at = _matching_brace(source, open_at)
+        fields = _split_top_level(source[open_at + 1:close_at])
+        if len(fields) != 1:
+            raise ValueError(
+                f"{owner}: struct initializer no longer contains exactly one pointer-array member"
+            )
+        field = fields[0]
+        designated = re.fullmatch(
+            rf"\.{re.escape(member)}\s*=\s*(.+)", field, re.DOTALL
+        )
+        initializer = designated.group(1).strip() if designated else field
+        if not initializer.startswith("{"):
+            raise ValueError(f"{owner}: expected an initializer for {member}[N]")
+        initializer_end = _matching_brace(initializer, 0)
+        if initializer[initializer_end + 1:].strip():
+            raise ValueError(f"{owner}: unexpected expression after {member} initializer")
+        entries = _split_top_level(initializer[1:initializer_end])
+        if len(entries) != declared_count:
+            raise ValueError(
+                f"{owner}.{member}: declaration has {declared_count} pointer slots "
+                f"but initializes {len(entries)}"
+            )
+        initialized = [_cell_key(entry, unit) for entry in entries]
+        if any(key is None for key in initialized):
+            raise ValueError(
+                f"{owner}.{member}: every pointer slot must be an explicit {unit.upper()} text cell"
+            )
+        if len(registered) != declared_count or any(key is None for key in registered):
+            raise ValueError(
+                f"{owner}.{member}: registrations do not cover all {declared_count} pointer slots"
+            )
+        if registered != initialized:
+            raise ValueError(
+                f"{owner}.{member}: pointer initializer keys disagree with "
+                "X1_TEXT_POINTER_CELL registrations"
+            )
+        tables[owner] = initialized
+    return tables
+
+
+
 
 def _merge_registered_cell(
     tables: Dict[str, List[Optional[str]]], owner: str, index: int, key: str
@@ -360,11 +462,11 @@ def parse_pointer_cell_files(paths: Sequence[Path], unit: str = "OV01") -> Dict[
 def parse_registered_pointer_cell_files(
     paths: Sequence[Path], unit: str = "OV02"
 ) -> Dict[str, List[Optional[str]]]:
-    """Map only static pointer arrays/scalars whose text initializers match explicit registrations.
+    """Map static pointers only when their initializers match explicit registrations.
 
-    X1_TEXT_ARRAY_CELL is intentionally excluded: it registers writable character
-    buffers, not pointer slots. Nested struct-member expressions are also excluded
-    until their containing record layout is proven separately.
+    Simple arrays/scalars and nested structs with one proven fixed-size pointer
+    array are supported. X1_TEXT_ARRAY_CELL remains excluded because it registers
+    writable character buffers, not pointer slots.
     """
     tables: Dict[str, List[Optional[str]]] = {}
     for path in paths:
@@ -378,6 +480,13 @@ def parse_registered_pointer_cell_files(
                     registered, owner, int(raw_index) if raw_index is not None else 0,
                     suffix.lower(),
                 )
+
+        nested_structs = parse_registered_struct_pointer_tables(source, unit)
+        for owner, entries in nested_structs.items():
+            if owner in initialized or owner in registered:
+                raise ValueError(f"{owner}: nested struct owner collides with a simple pointer owner")
+            initialized[owner] = entries
+            registered[owner] = entries
 
         if set(initialized) != set(registered):
             missing = sorted(set(initialized) - set(registered))

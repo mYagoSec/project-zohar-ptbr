@@ -122,22 +122,40 @@ class EthNameTableTests(unittest.TestCase):
             "text_3_00A10720": 5,
             "text2_2": 3,
             "msg00_0_00A106F8": 1,
+            "x1_mailInfoCaptionTexts": 6,
+            "x1_mailMenuHelpTexts": 4,
+            "x1_mailReplyCaptionTexts": 7,
         }
         self.assertEqual(
             {owner: len(entries) for owner, entries in self.ov02_pointer_tables.items()},
             expected,
         )
-        self.assertEqual(sum(map(len, self.ov02_pointer_tables.values())), 45)
+        self.assertEqual(sum(map(len, self.ov02_pointer_tables.values())), 62)
         self.assertTrue(all(
             key is not None and key in self.ov02_valid_keys
             for entries in self.ov02_pointer_tables.values()
             for key in entries
         ))
-        # Writable byte buffers and nested structs are deliberately outside this pointer-only map.
+        # Writable byte buffers stay outside this pointer-only map; nested pointer
+        # structs are included only through their proven one-field array layout.
         self.assertNotIn("sikaku_1", self.ov02_pointer_tables)
         self.assertNotIn("text_2", self.ov02_pointer_tables)
-        self.assertNotIn("x1_mailInfoCaptionTexts", self.ov02_pointer_tables)
-        self.assertNotIn("x1_mailMenuHelpTexts", self.ov02_pointer_tables)
+        self.assertEqual(
+            self.ov02_pointer_tables["x1_mailInfoCaptionTexts"],
+            ["mail_old_prefix_text", "mail_new_prefix_text", "mail_file_attached_text",
+             "mail_no_attachments_text", "mail_from_text", "mail_reply_to_text"],
+        )
+        self.assertEqual(
+            self.ov02_pointer_tables["x1_mailMenuHelpTexts"],
+            ["mail_view_mail_help_text", "mail_view_history_help_text",
+             "mail_download_attachment_help_text", "mail_cancel_help_text"],
+        )
+        self.assertEqual(
+            self.ov02_pointer_tables["x1_mailReplyCaptionTexts"],
+            ["mail_select_reply_prompt_text", "mail_reply_confirm_text",
+             "mail_reply_sent_text", "mail_attachment_saved_text",
+             "mail_investment_amount_text", "mail_amount_needed_text", "mail_money_unit_text"],
+        )
 
     def test_ov02_rows_map_by_owner_and_pointer_slot(self):
         rows = []
@@ -170,6 +188,60 @@ class EthNameTableTests(unittest.TestCase):
         )
         self.assertEqual(report["counts"]["mapped"], 4)
         self.assertEqual(report["counts"]["pointer_array_rows"], 4)
+
+    def test_ov02_nested_mail_caption_rows_map_by_member_pointer_slot(self):
+        rows = []
+        expected_keys = [
+            "mail_old_prefix_text", "mail_new_prefix_text", "mail_file_attached_text",
+            "mail_no_attachments_text", "mail_from_text", "mail_reply_to_text",
+            "mail_view_mail_help_text", "mail_view_history_help_text",
+            "mail_download_attachment_help_text", "mail_cancel_help_text",
+            "mail_select_reply_prompt_text", "mail_reply_confirm_text",
+            "mail_reply_sent_text", "mail_attachment_saved_text",
+            "mail_investment_amount_text", "mail_amount_needed_text", "mail_money_unit_text",
+        ]
+        index = 0
+        for owner in (
+            "x1_mailInfoCaptionTexts", "x1_mailMenuHelpTexts", "x1_mailReplyCaptionTexts",
+        ):
+            for slot, key in enumerate(self.ov02_pointer_tables[owner]):
+                address = 0x00A16000 + index * 0x10
+                rows.append({
+                    "id": f"ovl:OV02.OVL:{address:x}",
+                    "grp": f"OV02 {owner}",
+                    "ord": slot * bridge.ORDER_STRIDE + (address & 0xFFFFF),
+                    "ctx": owner,
+                    "src": "Texto PT-BR",
+                    "font": "field",
+                })
+                index += 1
+        report = bridge.build_report(
+            rows, {}, self.ov02_valid_keys, self.ov02_pointer_tables,
+            group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+        )
+        self.assertEqual([item["zohar_key"] for item in report["mappings"]], expected_keys)
+        self.assertEqual(report["counts"]["mapped"], 17)
+        self.assertEqual(report["counts"]["pointer_array_rows"], 17)
+
+    def test_ov02_nested_mail_caption_layout_drift_is_refused(self):
+        source = (ROOT / "games/x1/src/ov02/tsk_umn_mail_pas.c").read_text(encoding="utf-8")
+        changed = source.replace("const char *text[6];", "const char *text[7];", 1)
+        with self.assertRaisesRegex(ValueError, "declaration has 7 pointer slots but initializes 6"):
+            bridge.parse_registered_struct_pointer_tables(changed, "OV02")
+
+    def test_ov02_nested_mail_caption_registration_mismatch_is_refused(self):
+        source = (ROOT / "games/x1/src/ov02/tsk_umn_mail_pas.c").read_text(encoding="utf-8")
+        original = (
+            "X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[3], "
+            "X1_TEXT_OV02_MAIL_NO_ATTACHMENTS_TEXT)"
+        )
+        changed = (
+            "X1_TEXT_POINTER_CELL(x1_mailInfoCaptionTexts.text[3], "
+            "X1_TEXT_OV02_MAIL_FILE_ATTACHED_TEXT)"
+        )
+        self.assertIn(original, source)
+        with self.assertRaisesRegex(ValueError, "pointer initializer keys disagree"):
+            bridge.parse_registered_struct_pointer_tables(source.replace(original, changed), "OV02")
 
     def test_ov02_punctuation_aliases_map_only_registered_pointer_slots(self):
         rows = []
