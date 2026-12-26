@@ -80,15 +80,43 @@ function Get-GitBlobSha1 {
     }
 }
 
-function Get-GitBlobSha1FromFile {
+function Get-GitBlobSha1CandidatesFromFile {
     param([Parameter(Mandatory = $true)][string]$Path)
 
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "Arquivo não encontrado: $Path"
     }
 
-    [byte[]]$bytes = [System.IO.File]::ReadAllBytes($Path)
-    return (Get-GitBlobSha1 -Bytes $bytes)
+    $candidates = New-Object 'System.Collections.Generic.List[string]'
+    [byte[]]$rawBytes = [System.IO.File]::ReadAllBytes($Path)
+    [void]$candidates.Add((Get-GitBlobSha1 -Bytes $rawBytes))
+
+    try {
+        $text = [System.IO.File]::ReadAllText($Path, [System.Text.Encoding]::UTF8)
+        $crlf = [string][char]13 + [char]10
+        $lf = [string][char]10
+        $normalized = $text.Replace($crlf, $lf).Replace([string][char]13, $lf)
+        [byte[]]$normalizedBytes = [System.Text.UTF8Encoding]::new($false).GetBytes($normalized)
+        $normalizedHash = Get-GitBlobSha1 -Bytes $normalizedBytes
+        if (-not $candidates.Contains($normalizedHash)) {
+            [void]$candidates.Add($normalizedHash)
+        }
+    }
+    catch {
+        # Um arquivo que não seja UTF-8 válido ainda tem seu hash bruto conferido.
+    }
+
+    return $candidates.ToArray()
+}
+
+function Get-GitBlobSha1FromFile {
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $candidates = @(Get-GitBlobSha1CandidatesFromFile -Path $Path)
+    if ($candidates.Count -eq 0) {
+        throw "Não foi possível calcular o hash Git: $Path"
+    }
+    return [string]$candidates[0]
 }
 
 function Assert-ExactHash {
@@ -98,13 +126,13 @@ function Assert-ExactHash {
         [Parameter(Mandatory = $true)][string]$Label
     )
 
-    $actual = Get-GitBlobSha1FromFile -Path $Path
-    if ($actual -ne $Expected) {
-        throw ("Hash incorreto em {0}. Esperado: {1}; encontrado: {2}" -f $Label, $Expected, $actual)
+    $candidates = @(Get-GitBlobSha1CandidatesFromFile -Path $Path)
+    if ($candidates -notcontains $Expected) {
+        throw ("Hash incorreto em {0}. Esperado: {1}; hashes encontrados: {2}" -f $Label, $Expected, ($candidates -join ', '))
     }
 
     Write-Host ("HASH OK: {0}" -f $Label) -ForegroundColor Green
-    return $actual
+    return $Expected
 }
 
 function Send-BootstrapFailureAlert {
@@ -272,7 +300,17 @@ try {
 
     $tyaRelativePath = 'games\x1\src\ov02\tya_uml.c'
     $localTyaPath = Join-Path $script:RepositoryRoot $tyaRelativePath
-    $localTyaHash = Get-GitBlobSha1FromFile -Path $localTyaPath
+    $localTyaHashes = @(Get-GitBlobSha1CandidatesFromFile -Path $localTyaPath)
+
+    if ($localTyaHashes -contains $script:TyaBuildHash) {
+        $localTyaHash = $script:TyaBuildHash
+    }
+    elseif ($localTyaHashes -contains $script:TyaKnownHistoricalHash) {
+        $localTyaHash = $script:TyaKnownHistoricalHash
+    }
+    else {
+        $localTyaHash = $localTyaHashes -join ', '
+    }
 
     if ($localTyaHash -ne $script:TyaBuildHash -and $localTyaHash -ne $script:TyaKnownHistoricalHash) {
         throw ((
