@@ -275,10 +275,10 @@ try {
     $localTyaHash = Get-GitBlobSha1FromFile -Path $localTyaPath
 
     if ($localTyaHash -ne $script:TyaBuildHash -and $localTyaHash -ne $script:TyaKnownHistoricalHash) {
-        throw (
+        throw ((
             "tya_uml.c tem uma versão não reconhecida. Esperado o arquivo CI #154 ({0}) " +
             "ou a versão histórica comprovada ({1}); encontrado: {2}. Nada foi sobrescrito."
-        ) -f $script:TyaBuildHash, $script:TyaKnownHistoricalHash, $localTyaHash
+        ) -f $script:TyaBuildHash, $script:TyaKnownHistoricalHash, $localTyaHash)
     }
 
     if ($localTyaHash -eq $script:TyaKnownHistoricalHash) {
@@ -349,10 +349,10 @@ try {
         $remoteHash = Get-GitBlobSha1 -Bytes $remoteBytes
 
         if ($remoteHash -ne $script:TyaBuildHash) {
-            throw (
+            throw ((
                 "O download de tya_uml.c não passou na validação. Esperado: {0}; encontrado: {1}. " +
                 "O arquivo não será gravado no staging."
-            ) -f $script:TyaBuildHash, $remoteHash
+            ) -f $script:TyaBuildHash, $remoteHash)
         }
 
         [System.IO.File]::WriteAllBytes($tyaDestination, $remoteBytes)
