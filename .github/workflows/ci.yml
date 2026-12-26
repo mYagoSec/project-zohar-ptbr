@@ -214,6 +214,33 @@ jobs:
           }
           Write-Host "PowerShell 5.1 isolated OV02 text audit syntax and safety markers passed"
 
+      - name: Check the PowerShell 5.1 OV02 bootstrap
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bootstrapPath = Join-Path $PWD.Path "tools/translation/x1_ov02_local_bootstrap.ps1"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($bootstrapPath, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
+          $bootstrapSource = [IO.File]::ReadAllText($bootstrapPath)
+          foreach ($marker in @("Get-GitBlobSha1", "TyaBuildHash", "TyaKnownHistoricalHash", "Get-RemoteFileBytes", "SOURCE_STAGING_ROOT", "CHECKOUT_MODIFIED: NO", "BUILD_SOURCE_COMMIT", "Write-Progress", "-ExecutionPolicy", "System.Media.SystemSounds", "NotifyIcon", "OV02_BOOTSTRAP_SELF_TEST: PASS")) {
+            if ($bootstrapSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
+              throw "The OV02 bootstrap is missing required marker: $marker"
+            }
+          }
+          foreach ($forbidden in @("Set-ExecutionPolicy", "Start-Process", "zmod pack", "$env:APPDATA", "%APPDATA%", "zohar.exe")) {
+            if ($bootstrapSource.IndexOf($forbidden, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+              throw "The OV02 bootstrap contains a forbidden action or path: $forbidden"
+            }
+          }
+          & $bootstrapPath -SelfTest
+          Write-Host "PowerShell 5.1 OV02 bootstrap syntax, safety markers and Git-blob self-tests passed"
+
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
         run: |
