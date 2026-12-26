@@ -3718,3 +3718,9 @@ Code commit `ecee02f69e28e33201ce21e0551e98d5bd686cad` updates `tools/translatio
 - CI #152 / run `51904921941` remained in progress at the documentation checkpoint; Python tests, manifest tests, PowerShell checks and Configure passed, Windows Build was still running. Do not mark CI green until the final workflow conclusion is success.
 
 Next local gate after CI #152 succeeds: reuse the existing `main.zpk` read-only; extract only `data/carddata/**.bin` and `data/yamamoto/mv/*.pss` into a unique new D: raw directory; run the helper with those exact two repeated `--pattern` arguments. Inventory counts imply 24 card `.bin` files (six overlap the older visual gate; 18 are additional) and five PSS. No ISO conversion, full visual extraction, pack writing or installation is required.
+
+## CI confirmation — recursive card/media identity selector update (26/12/2026)
+
+CI #152 / run `51904921941`, commit `ecee02f69e28e33201ce21e0551e98d5bd686cad`, completed with conclusion `success`. Windows x86_64 job passed Configure, Build, `Test synthetic disc converters`, the Python diagnostics/identity-manifest tests (including the updated custom identity selectors), and the PowerShell 5.1 syntax/self-test steps. The release job was skipped by workflow policy; no release was published.
+
+The targeted local supplemental identity audit is now unblocked. It should use the exact commit-pinned `x1_resource_identity_audit.py` blob `448609d201ea810bb5430794fcd14d43e7fe9be0`, active `main.zpk` read-only, and only these two patterns: `data/carddata/**.bin`, `data/yamamoto/mv/*.pss`. Keep all extracted resources/logs local; do not alter/install packs.
