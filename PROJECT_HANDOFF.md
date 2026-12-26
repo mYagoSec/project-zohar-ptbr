@@ -4254,7 +4254,7 @@ A validação estrita do bootstrap interrompeu a auditoria porque o arquivo loca
 #### Proveniência confirmada
 
 - O hash local `5780cac3605f723d6c1f538343e3faed19b08f3f` corresponde exatamente a `tya_uml.c` no commit `fa8b0e80e60ce9ab0ac8497da832947f0e4d2f58` (20/12/2026).
-- O BuildRoot usado no teste local foi produzido a partir da CI #154, run `51914880003`, cujo commit é `ddae d1f8e8764f416b07f52ca8ae83342e04ec3c` (SHA completo: `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`). Nesse commit, `tya_uml.c` tem o hash esperado `657331cfaf3e25513ad4aada63b83fa88041f49b`.
+- O BuildRoot usado no teste local foi produzido a partir da CI #154, run `51914880003`, cujo commit é `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`. Nesse commit, `tya_uml.c` tem o hash esperado `657331cfaf3e25513ad4aada63b83fa88041f49b`.
 - Os outros sete arquivos do conjunto OV02, inclusive `ov02.en.txt`, têm os mesmos hashes na CI #154 e na validação do checkout local. A divergência isolada é `tya_uml.c`.
 - A branch `work/ptbr-compat` introduziu depois o resolvedor de imagens UML no commit `efb7ca8a4db0486f510ddfe63a08f54f694d864c` (24/12/2026), seguido de correções `c113a352196af2cd7b5dc3441cd2345d59168e57` e `d0347800276a02dfb39442d192305fd7df827ee8`. Portanto, o arquivo local é uma versão histórica válida, mas não corresponde ao código-fonte do BuildRoot CI #154.
 
