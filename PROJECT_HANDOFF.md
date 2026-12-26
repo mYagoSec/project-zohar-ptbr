@@ -4171,3 +4171,18 @@ O usuário solicitou também sinalização de conclusão, além da barra de prog
 - Manter barra de progresso e ETA somente quando houver dados reais; se o processo nativo não expuser progresso interno, mostrar fase e tempo decorrido, sem inventar porcentagem/ETA.
 
 **Próxima etapa:** executar uma única vez `tools/translation/x1_ov02_local_audit.ps1` com o BuildRoot 0.4.3 acima, ISO e packs já registrados. WorkRoot deve ser um diretório novo e inexistente. Continuam valendo os limites: ISO em somente leitura; runtime-profile intacto; usar perfil isolado `WorkRoot\\zmod-profile`; sem criar ZPK, sem instalar mod e sem reiniciar o jogo. Compartilhar somente linhas agregadas `OV02_*`, `OV02_ADAPTER_*`, `OV02_CHANGED_MOD_FILES` e `OV02_LOCAL_MOD_CHECK`, nunca logs/JSON/CSV/textos extraídos.
+
+
+### 26/12/2026 — monitoramento e alertas no runner OV02
+
+Depois de o usuário confirmar o BuildRoot do pacote 0.4.3, o runner `tools/translation/x1_ov02_local_audit.ps1` foi atualizado na branch `work/ptbr-compat`:
+- Commit `997576e592916f51a9d25f2d371694c6b67cd8d3`: progresso indeterminado durante cada processo nativo, com identificação da fase e relógio de tempo decorrido atualizado a cada segundo; ao concluir, informa a duração daquela etapa.
+- Commit `b5463567524cc6fae068eba0e90cb5598e44957d`: alerta sonoro diferenciado para sucesso, falha e interrupção, usando sons do Windows e fallback de beep; notificação Windows Toast quando disponível, com fallback para aviso da área de notificação.
+- O extractor `txfam_ovl.py` e o `zmod.exe` não expõem percentual interno nem eventos de avanço. Portanto, o runner não simula percentual ou ETA; durante esses processos mostra a fase ativa e o tempo decorrido. O tempo restante só será incluído em scripts quando houver uma métrica real para calculá-lo.
+- As notificações nativas podem ser suprimidas pelo Não Perturbe/Assistente de Foco; o som é tentado independentemente. Falha na notificação não deve mascarar o resultado da auditoria.
+- A proteção operacional permanece igual: ISO em somente leitura; `main.zpk` e `render.zpk` apenas como entradas; perfil runtime ativo preservado; operações do zmod no perfil isolado `WorkRoot\\zmod-profile`; o runner não cria ZPK, não instala mod e não reinicia o jogo.
+- A CI #161 (run `52014071350`, commit `b5463567524cc6fae068eba0e90cb5598e44957d`) foi disparada por push e estava **em andamento** no momento deste registro. O passo dedicado de parser PowerShell 5.1 para o runner OV02 ainda precisava concluir. Não executar a auditoria local até confirmar esse resultado.
+- A execução anterior #160 (run `52014028893`, commit intermediário `997576e592916f51a9d25f2d371694c6b67cd8d3`) foi cancelada pelo push seguinte; não conta como validação.
+- Nenhum script foi executado no Windows do usuário nesta etapa; nenhuma ISO, pack, perfil ou dado do jogo foi alterado.
+
+Próximo passo depois da CI #161: fornecer um comando completo que obtenha os três arquivos do runner por codeload, valide todos os caminhos conhecidos (incluindo o BuildRoot agora confirmado), use um WorkRoot novo, e rode a auditoria uma vez. O comando deve mostrar progresso real de download com percentual/ETA; durante processos nativos, fase + tempo decorrido; avisar ao final com som e notificação. Receber somente linhas agregadas OV02; nunca solicitar logs, CSV, JSON, ISO, packs ou textos extraídos.
