@@ -3516,3 +3516,22 @@ Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi en
 - Próxima ação local autorizada: executar uma única vez a auditoria `-MediaOnly -ExistingMainPack` com os scripts baixados do commit imutável `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`. Reutilizar os packs instalados em modo somente leitura; extrair e comparar PSS e IPU em um WorkRoot novo sob `%TEMP%`; CAP permanece opcional; não repetir conversão, não gerar ZPK e não tocar nos packs ativos.
 - O PS1 baixado de Raw GitHub deve ser regravado em UTF-8 com BOM para a saída acentuada ficar legível no Windows PowerShell 5.1. O comando fornecido ao usuário deve validar os arquivos, caminhos e sintaxe PS1 antes de iniciar a extração.
 - O usuário compartilhará somente o resumo de contagens e status do console, sem enviar logs completos, ISO, packs, imagens, vídeos, arquivos raw, JSONs ou strings.
+
+
+### 25/12/2026 — auditoria local MediaOnly concluída: 236 recursos byte-identical
+
+- O usuário executou o runner da CI #148 com os scripts originais verificados pelos Git blob SHA-1 e a cópia PS1 em UTF-8 com BOM.
+- Execução: `-MediaOnly -ExistingMainPack`, reutilizando `%APPDATA%\\zohar\\data\\x1\\main.zpk` e `render.zpk` somente para leitura; sem conversão ISO, sem escrita nos packs ativos.
+- WorkRoot em D: `D:\\Zohar-MediaAudit\\media-ci148-e6573387fb0e40a6acb9b26955537a97\\`; os logs permanecem em sua subpasta `logs`.
+- Resultado local: `Arquivos brutos extraídos: 236`; comparador retornou exit 0 e `AUDIT_RESULT: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL`; runner emitiu `MEDIA_AUDIT_COMPLETE: ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL` e código final 0.
+- A pasta de extração bruta `media-raw` foi removida automaticamente após a comparação limpa. Os packs ativos, ISO e arquivos de tradução não foram modificados.
+- Isso fecha a identidade byte-a-byte dos recursos de mídia selecionados pelo manifesto atual (IPU recursivos, PSS e CAP opcional). Não equivale a aprovação visual de todas as texturas/U.M.N. nem a teste runtime; os gates visuais e de gameplay permanecem separados.
+- Duas tentativas anteriores pararam antes da extração: falta de espaço na unidade C: e uma verificação de hash feita sobre a cópia PS1 já convertida para BOM. A terceira execução corrigiu ambos, baixou/verificou os originais e concluiu; não tratar os erros anteriores como falhas da ISO.
+
+#### Próximo bloco — validar OV10 v2 contra o dump real
+
+- O código de bridge atual no commit testado `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d` contém o manifesto OV10 v2: 11 endereços `.rodata` + 284 endereços `.data`, total 295/416 chaves; cinco células registradas continuam excluídas sem prova suficiente.
+- O dump histórico local conhecido de `txfam_ovl.py dump` tem 8.660 linhas, incluindo 564 registros OV10. Caminho histórico: `%TEMP%\\x1-ovl-rows-0407b0579e474735bf32ef87d4da0f90.json`. Reutilizá-lo somente se ainda existir e passar validação estrutural; caso contrário, regenerar o dump localmente na unidade D: a partir da ISO já registrada.
+- Preparar uma execução exclusivamente `--family ov10`, usando bridge, tabela `ov10.en.txt`, manifesto v2 e os três arquivos C de registro baixados do commit imutável. Report JSON e dump ficam locais. Mostrar apenas contagens agregadas: total de rows, OV10 IDs/endereço esperados presentes, .rodata/.data, mapped, unmapped/ambiguous/conflict, hide/lock e duplicatas. Nunca mostrar/compartilhar `source_text`, JSONs ou IDs individuais.
+- Não executar o adaptador ainda. Primeiro comparar presença real dos endereços com o mapa, inspecionar flags e conflitos por contagem, e só então preparar a próxima etapa com `txcodec.py` e CSV-base em uma saída candidata separada. Sem `--include-hidden`, sem `--allow-warnings`, sem promoção do draft, sem `zmod diff/check` até a revisão das contagens.
+- Nenhum ZPK novo será gerado/instalado e a instalação ativa permanece intocada durante esse bloco.
