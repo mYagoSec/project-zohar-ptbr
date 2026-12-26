@@ -3778,3 +3778,96 @@ Revisão complementar da documentação técnica do extractor e dos consumidores
 
 Os dados da ISO continuam somente leitura. Esta classificação veio de código/documentação; nenhuma leitura de payload da ISO foi executada pelo assistente e nenhum conteúdo do jogo foi enviado ao repositório. A próxima auditoria local deve ser read-only e comparar os caminhos `matumoto`, `mtnpack`, `nisimori/*.info`, os arquivos `.dat` de `carddata` e `data/carddata.new` entre a ISO e o raw do `main.zpk`, sem criar ou instalar ZPK.
 
+
+
+### 26/12/2026 — Auditoria suplementar de identidade X1: 171/171 recursos preservados
+
+#### Resultado local confirmado pelo usuário
+
+Foi concluída a comparação somente leitura entre a ISO PT-BR de Episode I e a extração raw do `main.zpk` existente para cinco grupos que ainda não estavam cobertos pelos manifestos seletivos anteriores:
+
+- `data/matumoto/**/*.dat`: 84 recursos de parâmetros de mapas de campo.
+- `data/mtnpack/**/*.arc`: 77 pacotes de movimento de cutscenes.
+- `data/nisimori/**/*.info`: sete arquivos de configuração do minigame A.G.W.S.
+- `data/carddata/**/*.dat`: dois arquivos de dados do card game.
+- `data/carddata.new`: um recurso separado.
+
+Resultado agregado:
+- ISO selecionada: 171.
+- Raw do Zohar: 171.
+- Byte-identical: **171**.
+- Diferentes: 0.
+- Ausentes no raw: 0.
+- Raw-only: 0.
+- Erros de leitura/decodificação: 0.
+- Duplicatas nos caminhos ISO/raw: 0.
+- Padrões obrigatórios sem correspondência: 0.
+- Auditoria completa: sim.
+
+A extração raw temporária foi removida depois da comparação limpa. O relatório e os logs ficaram somente na máquina do usuário. ISO e packs ativos permaneceram somente leitura; nenhum ZPK foi criado/instalado e nenhum recurso protegido foi enviado ao GitHub.
+
+#### Interpretação técnica — preservação não equivale a localização
+
+A revisão de consumidores do port separa os grupos:
+- `matumoto/*.dat` são parâmetros de mapas/posicionamento/movimento de inimigos; não são diálogo.
+- `mtnpack/*.arc` são pacotes de movimento de cutscenes. A contagem do inventário (77) ainda difere do subconjunto de 44 wrappers FL00 descrito na referência antiga de formatos; manter essa diferença explícita até reconciliar os caminhos/chains.
+- Os sete `.info` são configurações estruturadas do A.G.W.S.; seis consumidores estão identificados e um permanece sem consumidor localizado.
+- `data/carddata/card.dat` é um recurso próprio de dados do card game. O runtime `x1_CardDataLoad` lê cabeçalho, tag e 148 registros `CardDefinition`; os registros contêm offsets de nomes, captions e descrições. Os nomes/captions são apresentados ao jogador. Esse recurso é distinto de `text/card-game.csv` (catálogo de texto do overlay OV10).
+- O teste de código `tests/test_x1_card_data.c` documenta o layout esperado e verifica nomes/captions em sua fixture/test environment, mas isso não substitui uma medição do conteúdo linguístico da ISO local. O resultado 171/171 comprova que os bytes de `card.dat` foram preservados, não que os nomes/captions estejam em PT-BR.
+- `data/carddata/deckdata/*.dat` permanece sem parser/consumidor confirmado; `data/carddata.new` também continua sem consumidor conhecido. Não inferir seu significado apenas pela extensão.
+
+Nenhum texto desses recursos foi extraído para o GitHub ou compartilhado. Não criar tradução nova nem reescrever `card.dat` sem evidência direta de uma variante PT-BR na ISO e de como o runtime deve consumi-la.
+
+### 26/12/2026 — Porte seletivo do upstream Project Zohar 0.4.3
+
+#### Verificação de upstream
+
+- Release mais recente confirmada: [Project Zohar 0.4.3](https://github.com/OpokXeno/project-zohar/releases/tag/0.4.3), publicada em 25/12/2026.
+- Upstream `main`: `86cafef3273c5b1a5d5893cb112c345bb9491df3`.
+- A tag 0.4.2 estava em `b9614546a4ea3404fe13d57d6652da23225e16a6`; foram revisados os 12 commits posteriores.
+- O fork já continha as mudanças relevantes do 0.4.2 verificadas anteriormente. Entre as mudanças 0.4.3 foram selecionadas as que afetam Episode I, o renderer compartilhado ou a estabilidade geral. Correções exclusivas de Episode II/III não foram copiadas.
+
+#### Commit aplicado ao fork
+
+- Commit: `0e149a785a8e1a12409cbad8ccfcdfe0564c0ce3`
+- Mensagem: `port: bring relevant Project Zohar 0.4.3 X1 and renderer updates`
+- Branch: `work/ptbr-compat`.
+- 24 arquivos atualizados a partir dos commits upstream correspondentes, após comparar os blobs ancestrais e confirmar que esses arquivos locais não tinham divergências não relacionadas antes do porte.
+- Incluído:
+  - bump de versão para 0.4.3;
+  - limites de iteração nos loops de ajuste `sf_div`/`sf_sqrt` do shader WGSL, evitando loops de refinamento sem limite no caminho GPU;
+  - ampliação do aquecimento de pipelines de desenho para reduzir compilações/pausas durante frames posteriores ao warm-up, incluindo estados relevantes ao renderer de Episode I;
+  - correção de Episode I em `games/x1/src/main/jnt.c`: ao abortar o cálculo da junta de um ator oculto, preservar a matriz identidade do root em vez de copiar a matriz anterior. O teste de ator correspondente foi atualizado;
+  - opção compartilhada `video.cutscene_aspect` (match/4:3/16:10/16:9/21:9/32:9), com detecção de cutscene in-engine em X1, X2 e X3, configuração e documentação. Filmes pré-renderizados continuam fora dessa troca.
+- Não incluído:
+  - alterações específicas de sombras, áudio, scissor/menu, quebra de objetos e cache de modelos de X2/X3 sem relação com o escopo atual;
+  - qualquer dado de jogo, ISO, string extraída, pack ou asset.
+- `recomplauncher.json` continua marcado como `Project Zohar PT-BR (Local)`, apontando ao fork e destinado somente à biblioteca local. Nenhuma publicação no catálogo público ou GitHub Release foi feita.
+
+#### CI #153 — ainda não registrar como verde
+
+- Workflow: [run #153](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51913694573), ID `51913694573`.
+- Commit testado: `0e149a785a8e1a12409cbad8ccfcdfe0564c0ce3`.
+- As suítes Python de bridge/adaptador/auditoria de cena/inventário/triage/identidade/U.M.N. passaram.
+- As duas verificações PowerShell 5.1 passaram.
+- Instalação de ferramentas Windows e restore da biblioteca de vídeo passaram.
+- CMake Configure terminou com sucesso.
+- No momento deste registro, o Build Windows ainda estava `in_progress`; CTest, geração e upload do pacote ainda não tinham conclusão.
+- **Não** considerar a atualização 0.4.3 aprovada até o workflow terminar `completed/success`, conferir o Build e executar os testes selecionados. Não usar artefato antes disso.
+
+#### Estado de branch
+
+- Após o porte, `work/ptbr-compat` está **389 commits à frente e 0 atrás** da `main` do fork.
+- Merge-base continua `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- Comparação com upstream `main` agora mostra o fork 389 commits à frente / 19 atrás, resultado esperado de uma branch de trabalho divergente; não executar merge ou rebase.
+- Nenhuma escrita foi feita em `main` ou no repositório `OpokXeno/project-zohar`. Não houve force-push, alteração de base ou release pública.
+
+#### Próximas ações
+
+1. Confirmar o resultado completo da CI #153. Se houver falha, ler o log Windows e corrigir a causa real; não fazer retry cego.
+2. A nova opção `video.cutscene_aspect` possui cobertura em `tests/test_settings.cpp`, mas o regex selecionado do CTest no workflow atual não inclui `test_settings` nem `test_settings_rows`. Corrigir a seleção para executar esses testes em uma CI subsequente, sem cancelar a execução #153 em andamento.
+3. Incorporar os cinco padrões de recursos já auditados (matumoto, mtnpack, nisimori info, carddata dat e carddata.new) ao manifesto padrão de identidade `RESOURCE_PATTERNS`, com testes sintéticos de inclusão/exclusão por caminho e documentação. Isso fará a comparação 171/171 parte das auditorias futuras sem exigir um escopo custom manual.
+4. Manter `card.dat` separado do catálogo OV10; qualquer análise de tradução deve partir da evidência da ISO local, nunca da tradução inferida pelo assistente. Não alterar o recurso na etapa de inventário.
+5. Continuar com o gate U.M.N. de renderização em perfil portátil separado. A identidade binária dos recursos e os testes sintéticos do resolvedor não substituem o teste visual in-game. Não gerar/instalar ZPK final antes de fechar esse gate e obter aprovação do usuário.
+
+A ISO e os packs instalados continuam intocados. Nenhum ZPK foi criado ou instalado neste bloco. Nenhum arquivo de jogo, texto extraído, imagem, vídeo, pack ou relatório privado foi enviado ao repositório.
