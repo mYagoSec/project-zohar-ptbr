@@ -3910,3 +3910,21 @@ Os demais arquivos do porte foram comparados corretamente contra seus respectivo
 - O teste `test_x1_actor` é registrado somente no conjunto de testes com linker GNU e não está no job Windows atual. A compilação Windows cobre `jnt.c`, mas a nova asserção do harness C ainda não foi executada nessa pipeline. Não afirmar que esse teste passou.
 
 Não houve alteração na ISO ou nos packs ativos, nem criação/instalação de ZPK. Nenhum recurso, texto ou asset de jogo foi adicionado ao fork.
+
+### 26/12/2026 — Verificação estática da cobertura dos testes de proporção de cutscene
+
+Revisão direta das fixtures e da configuração CMake no commit de código `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`:
+
+- `tests/test_settings.cpp` registra `video.cutscene_aspect` no grupo `display/picture`, confirma o padrão `match` e os nomes de enumeração `4:3`, `16:9` e `32:9`. Também verifica o cálculo de apresentação: a proporção de gameplay permanece 21:9, `match` mantém a proporção da janela durante a cutscene, a opção 4:3 muda o cálculo somente durante a cutscene e 16:9 produz a largura correspondente.
+- `app/launcher/settings_rows.cpp` inclui explicitamente `video.cutscene_aspect` na lista da seção de imagem.
+- `tests/test_settings_rows.cpp` não contém um caso nominal dedicado a essa chave, mas executa uma auditoria genérica de todas as opções registradas/listadas: cada opção visível deve aparecer exatamente uma vez e toda linha precisa ter nome; linhas de valor também precisam produzir valor não vazio. Assim, cobre a presença e integridade da linha de cutscene por meio da regra geral, não por uma asserção específica com `row_of("video.cutscene_aspect")`.
+- `tests/CMakeLists.txt` registra os dois executáveis como testes CTest; o regex do workflow seleciona ambos. A execução CI #154 ainda precisa confirmar que foram compilados e executados de fato.
+
+#### Estado da CI #154 nesta revisão
+
+- [Workflow #154](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51914880003), commit `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`: API ainda informa `in_progress`.
+- O job `windows-x86_64` continua com o passo `Build` ativo; `Test synthetic disc converters`, `Release archive` e `Keep the release archive` ainda aparecem como pendentes.
+- O endpoint de artefatos retorna lista vazia. Portanto, ainda não há binário/arquivo CI para inspecionar ou usar em perfil portátil.
+- Nenhuma conclusão adicional de build, CTest, runtime ou pacote é afirmada. Não cancelar nem relançar a execução enquanto ela permanecer ativa sem diagnóstico de falha.
+
+A próxima etapa técnica permanece: receber o resultado final da CI; inspecionar o artefato Windows se houver sucesso; então preparar o perfil local isolado para conversão/teste visual U.M.N. O gate visual/runtime continua obrigatório. Nenhum ZPK final deve ser criado/instalado antes da validação e aprovação do usuário.
