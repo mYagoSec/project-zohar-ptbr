@@ -3535,3 +3535,20 @@ Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi en
 - Preparar uma execução exclusivamente `--family ov10`, usando bridge, tabela `ov10.en.txt`, manifesto v2 e os três arquivos C de registro baixados do commit imutável. Report JSON e dump ficam locais. Mostrar apenas contagens agregadas: total de rows, OV10 IDs/endereço esperados presentes, .rodata/.data, mapped, unmapped/ambiguous/conflict, hide/lock e duplicatas. Nunca mostrar/compartilhar `source_text`, JSONs ou IDs individuais.
 - Não executar o adaptador ainda. Primeiro comparar presença real dos endereços com o mapa, inspecionar flags e conflitos por contagem, e só então preparar a próxima etapa com `txcodec.py` e CSV-base em uma saída candidata separada. Sem `--include-hidden`, sem `--allow-warnings`, sem promoção do draft, sem `zmod diff/check` até a revisão das contagens.
 - Nenhum ZPK novo será gerado/instalado e a instalação ativa permanece intocada durante esse bloco.
+
+
+### 26/12/2026 — OV10 v2 validado contra o dump real: 128 endereços únicos mapeados
+
+- O usuário executou o bridge OV10 v2 com arquivos baixados do commit imutável `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`; os seis blobs passaram na verificação SHA-1. O dump antigo foi reutilizado após validação estrutural: 8.660 linhas e 564 linhas/IDs OV10. Não foi necessária nova extração da ISO.
+- Manifesto comprovado: **295 endereços/chaves** (11 `.rodata`, 284 `.data`). No dump da ISO, foram encontrados **128 endereços únicos presentes**: dois em `.rodata` e 126 em `.data`; 167 endereços do manifesto não aparecem nesse dump. A ausência não deve ser interpretada automaticamente como texto faltante ou endereço defeituoso.
+- Bridge: **128 mapeamentos**, 128 linhas associadas ao mapa de endereços, zero unmapped, zero ambiguities, zero linhas de conflito e zero key conflicts.
+- Flags nos 128 mapeamentos: 128 sem flags; zero hide-only, zero lock-only e zero hide+lock.
+- Integridade da associação: zero chaves Zohar duplicadas e zero endereços de origem duplicados.
+- Interpretação: conjunto estruturalmente limpo para avançar ao adaptador real. Isso ainda não prova que todos os 128 valores podem ser codificados pela fonte/face de fonte do port. O próximo gate é executar `x1_text_import_adapter.py` contra a base limpa original `text/card-game.csv` e o `txcodec.py` local, sem `--include-hidden` nem `--allow-warnings`, produzindo uma tabela candidata em diretório novo na unidade D:. Revisar contagens agregadas e recusas; não imprimir nem compartilhar source_text/JSON.
+- Caminhos:
+  - Dump reutilizado: `%TEMP%\\x1-ovl-rows-0407b0579e474735bf32ef87d4da0f90.json`.
+  - Bridge report local: `D:\\Zohar-MediaAudit\\ov10-v2-8f09a205c51f422a9ed062b5fe2099e4\\reports\\ov10-map.json`.
+  - CSV-base original: `%TEMP%\\x1-zohar-base-babb94a78ded4fa59b5e089b6f9768c2\\text\\card-game.csv`, exportado anteriormente com o zmod.exe 0.4.1 e com 416 linhas de dados (conforme inventário salvo).
+  - Extractor/codec: `C:\\Users\\Yago\\Xenosaga1PythonExtractor\\txcodec.py` (requer `font.py` ao lado).
+  - Adaptador fixado no mesmo commit: `tools/translation/x1_text_import_adapter.py`, blob `fb3242375a74b30b9b6e8fda6693351f44b89106`.
+- A saída candidata será uma nova cópia derivada do CSV-base, nunca escrita sobre o base ou o draft anterior. Nenhuma alteração de CSV, mod, ZPK, ISO ou pack instalado foi realizada nesta etapa.
