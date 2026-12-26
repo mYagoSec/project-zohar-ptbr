@@ -182,7 +182,7 @@ jobs:
           }
           Write-Host "PowerShell 5.1 isolated visual audit syntax, native process, visual manifest and log-directory self-tests passed"
 
-      # Progress percentages must reflect completed audit phases only; never fake in-phase extractor progress.
+      # Regression contract: PercentComplete and progress by completed phases must remain explicit.
       - name: Check the PowerShell 5.1 isolated OV02 text audit script
         if: runner.os == 'Windows'
         shell: powershell
