@@ -4275,3 +4275,16 @@ Assim, para o escopo específico da auditoria de mapeamento de texto OV02, ambas
 - O staging deve ser registrado com seu caminho e hashes finais após ser criado.
 - CI #167 (run `52017716847`, commit `b799f95b056939ac6695a4a0f91a238d13412f5a`) terminou com sucesso integral no job Windows; o job de release ficou `skipped`. Isso valida a CI do runner/bridge, mas não substitui a execução local contra a ISO.
 - Próximo passo: executar o bootstrap revisado com criação e validação do staging root; depois, se todas as precondições forem aprovadas, rodar uma única auditoria usando esse root isolado.
+
+
+### 26/12/2026 — bootstrap OV02 com staging alinhado ao BuildRoot CI #154
+
+- O arquivo local \`tools/translation/x1_ov02_local_bootstrap.ps1\` foi adicionado no commit \`066ec8d36ce39c43f3d2e4acf934ebfb5e72ea33\` e atualizado pelos commits \`cbe7d3c4faad63b5bcd2a8de39639fcf28f7bafc\` e \`b067933e65a87dd5b406621ec197d3f8ec0ee1cf\`.
+- Git blob do conteúdo final do bootstrap: \`313176bd0a497e984b2440ff8ba259c5802078fa\`.
+- O bootstrap usa somente Windows PowerShell 5.1/.NET para calcular Git blob SHA-1; não depende de Git instalado. Os autotestes incluem hashes conhecidos de blob vazio e do conteúdo \`abc\`.
+- O bootstrap reconhece \`tya_uml.c\` local apenas se corresponder à versão da CI #154 (\`657331cfaf3e25513ad4aada63b83fa88041f49b\`) ou à versão histórica comprovada do commit \`fa8b0e80e60ce9ab0ac8497da832947f0e4d2f58\` (\`5780cac3605f723d6c1f538343e3faed19b08f3f\`). Em ambos os casos, o checkout original é preservado.
+- No caso histórico observado, copia os sete fontes/tabela locais já validados e obtém apenas \`tya_uml.c\` do commit exato da CI #154 (\`ddaed1f8e8764f416b07f52ca8ae83342e04ec3c\`) para um staging root temporário sob \`D:\Zohar-MediaAudit\`. Todos os oito arquivos do staging são verificados novamente antes de executar o runner.
+- O runner recebe \`-RepositoryRoot\` apontando para esse staging isolado. A ISO, BuildRoot, packs, runtime profile e checkout não são escritos pelo bootstrap.
+- O bootstrap usa diretórios únicos por execução: \`_ov02-ci154-source-staging-<timestamp-guid>\` e \`x1-ov02-local-audit-ci154-<timestamp-guid>\`. O caminho real deve ser registrado depois que a execução local o imprimir.
+- A CI #172 (run \`52020932748\`, commit \`b067933e65a87dd5b406621ec197d3f8ec0ee1cf\`) executou com sucesso o passo Windows **Check the PowerShell 5.1 OV02 bootstrap**, incluindo ParseFile e \`-SelfTest\`. Na última consulta, o job Windows ainda estava em \`Configure\`; build/testes sintéticos posteriores não foram confirmados.
+- Próximo passo operacional: baixar o bootstrap do commit \`b067933e65a87dd5b406621ec197d3f8ec0ee1cf\`, validar o blob \`313176bd0a497e984b2440ff8ba259c5802078fa\`, executar primeiro \`-SelfTest\` e só então executar o bootstrap completo. Compartilhar apenas caminhos do staging/WorkRoot, resultados de hashes e indicadores agregados \`OV02_*\` / \`OV02_ADAPTER_*\` / \`OV02_CHANGED_MOD_FILES\` / \`OV02_LOCAL_MOD_CHECK\`; nunca compartilhar rows JSON, CSV, logs ou textos extraídos.
