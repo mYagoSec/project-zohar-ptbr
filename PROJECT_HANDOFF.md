@@ -3552,3 +3552,22 @@ Nenhuma ISO, pack, recurso, extração, texto de jogo ou relatório local foi en
   - Extractor/codec: `C:\\Users\\Yago\\Xenosaga1PythonExtractor\\txcodec.py` (requer `font.py` ao lado).
   - Adaptador fixado no mesmo commit: `tools/translation/x1_text_import_adapter.py`, blob `fb3242375a74b30b9b6e8fda6693351f44b89106`.
 - A saída candidata será uma nova cópia derivada do CSV-base, nunca escrita sobre o base ou o draft anterior. Nenhuma alteração de CSV, mod, ZPK, ISO ou pack instalado foi realizada nesta etapa.
+## Marco local — OV10 real: adapter/codec (26/12/2026)
+
+Foi executado localmente o adapter `tools/translation/x1_text_import_adapter.py` do commit imutável `10aa3aefbd33d9680f0d624275a0ce1e2ab1db7d`, com integridade confirmada pelo Git blob SHA-1 esperado `fb3242375a74b30b9b6e8fda6693351f44b89106`. O pré-check validou o relatório OV10 v2 com 128 mappings únicos (2 `.rodata`, 126 `.data`), sem mappings ambíguos/conflitantes, e o CSV-base limpo com 416 linhas.
+
+Resultado agregado do codec real:
+- 128 mappings recebidos pelo adapter.
+- 120 linhas codificadas com sucesso no formato de texto do Zohar.
+- 8 linhas recusadas deliberadamente: 3 ocultas e 5 bloqueadas no CSV-base. Nenhuma flag foi ignorada; não foi usado `--include-hidden` nem `--allow-warnings`.
+- 0 warnings do codec; 0 erros de codificação; 0 chaves ausentes no CSV-base; 0 conflitos de bytes; 0 entradas vazias; 0 outros motivos de recusa.
+- Contabilização fechada: 120 codificadas + 8 recusadas = 128 mappings.
+- CSV candidato com 416 linhas; 0 alterações em `id`, `context` e `original`; 120 alterações em `text`; 0 IDs duplicados no CSV-base e no candidato.
+- Exit code do adapter = 1 exclusivamente pelas 8 recusas de segurança hide/lock esperadas; não indica falha do codec.
+
+Arquivos locais privados:
+- Candidato: `D:\\Zohar-MediaAudit\\ov10-adapter-a5eeb786668f488590c456e13ba7c941\\candidate\\text\\card-game.csv`
+- Relatório detalhado (contém conteúdo textual privado; não compartilhar): `D:\\Zohar-MediaAudit\\ov10-adapter-a5eeb786668f488590c456e13ba7c941\\adapter-report.json`
+- Logs e scripts da execução: `D:\\Zohar-MediaAudit\\ov10-adapter-a5eeb786668f488590c456e13ba7c941\\`
+
+O candidato continua isolado. O CSV-base e o draft consolidado anterior não foram alterados; nenhum `ZPK` foi criado ou instalado. As 8 linhas hide/lock permanecem sem importação. Próximo passo: comparar o candidato com o `card-game.csv` do draft consolidado anterior, substituir somente essa tabela numa nova cópia de trabalho e rodar `zmod diff`/ `zmod check`; preservar integralmente o draft anterior e os estados hide/lock.
