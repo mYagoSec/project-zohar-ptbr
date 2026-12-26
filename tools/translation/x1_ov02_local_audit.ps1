@@ -25,6 +25,44 @@ $ErrorActionPreference = 'Stop'
 $script:AuditOutcome = 'CANCELLED'
 $script:AuditStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
+# Seven native phases are the maximum path through this audit. The extractor and
+# zmod do not expose byte-level progress, so the bar advances only after a real
+# phase exits; it never invents in-phase percentages or an ETA.
+$script:AuditProgressTotalSteps = 7
+$script:AuditProgressStartedSteps = 0
+$script:AuditProgressCompletedSteps = 0
+
+function Get-AuditProgressPercent {
+    $completed = [Math]::Min($script:AuditProgressCompletedSteps, $script:AuditProgressTotalSteps)
+    return [int][Math]::Floor(($completed * 100.0) / $script:AuditProgressTotalSteps)
+}
+
+function Write-AuditProgress {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$ActivityLabel,
+        [Parameter(Mandatory = $true)]
+        [string]$PhaseStatus
+    )
+
+    $percent = Get-AuditProgressPercent
+    $completed = [Math]::Min($script:AuditProgressCompletedSteps, $script:AuditProgressTotalSteps)
+    $status = "{0}% concluído por etapas ({1}/{2}) | {3} | sem percentual interno/ETA da ferramenta" -f $percent, $completed, $script:AuditProgressTotalSteps, $PhaseStatus
+    Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -CurrentOperation $ActivityLabel -PercentComplete $percent -Status $status
+}
+
+function Complete-AuditProgress {
+    $completed = [Math]::Min($script:AuditProgressCompletedSteps, $script:AuditProgressTotalSteps)
+    $notNeeded = $script:AuditProgressTotalSteps - $completed
+    if ($notNeeded -gt 0) {
+        $status = "100% | auditoria concluída; $notNeeded etapa(s) condicional(is) não eram necessárias neste caminho"
+    } else {
+        $status = '100% | todas as etapas necessárias foram concluídas'
+    }
+
+    Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -CurrentOperation 'Auditoria concluída' -PercentComplete 100 -Status $status
+}
+
 function Assert-File([string]$Path, [string]$Label) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw "$Label not found: $Path"
@@ -104,10 +142,17 @@ function Invoke-NativeProcess {
 
     $process = New-Object System.Diagnostics.Process
     try {
+        if ($script:AuditProgressStartedSteps -ge $script:AuditProgressTotalSteps) {
+            throw "O runner ultrapassou o limite documentado de $($script:AuditProgressTotalSteps) fases nativas."
+        }
+
         $process.StartInfo = $startInfo
         if (-not $process.Start()) {
             throw "Não foi possível iniciar o processo nativo: $FilePath"
         }
+
+        $script:AuditProgressStartedSteps++
+        $currentStepNumber = $script:AuditProgressStartedSteps
 
         # Read both streams asynchronously so native stderr never becomes a
         # PowerShell NativeCommandError under ErrorActionPreference Stop.
@@ -116,14 +161,13 @@ function Invoke-NativeProcess {
         $stepStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 
         while (-not $process.WaitForExit(1000)) {
-            $elapsedText = $stepStopwatch.Elapsed.ToString('hh\:mm\:ss')
-            Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -CurrentOperation $ActivityLabel -Status ("{0} | tempo decorrido nesta etapa: {1} | ferramenta sem percentual/ETA interno" -f $ActivityLabel, $elapsedText)
+            Write-AuditProgress -ActivityLabel $ActivityLabel -PhaseStatus ("Etapa {0}/{1} em andamento; aguardando conclusão real" -f $currentStepNumber, $script:AuditProgressTotalSteps)
         }
 
         $process.WaitForExit()
         $stepStopwatch.Stop()
-        $elapsedText = $stepStopwatch.Elapsed.ToString('hh\:mm\:ss')
-        Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -CurrentOperation $ActivityLabel -Status ("Etapa concluída: {0} | duração: {1}" -f $ActivityLabel, $elapsedText)
+        $script:AuditProgressCompletedSteps = $currentStepNumber
+        Write-AuditProgress -ActivityLabel $ActivityLabel -PhaseStatus ("Etapa {0}/{1} concluída após {2}" -f $currentStepNumber, $script:AuditProgressTotalSteps, $stepStopwatch.Elapsed.ToString('hh\:mm\:ss'))
 
         return [pscustomobject]@{
             ExitCode = $process.ExitCode
@@ -265,6 +309,7 @@ function Save-ProcessLog {
 }
 
 try {
+Write-AuditProgress -ActivityLabel 'Validando caminhos e preparando a auditoria' -PhaseStatus 'preparação inicial'
 Assert-File $IsoPath 'Source ISO'
 Assert-File (Join-Path $ExtractorRoot 'txfam_ovl.py') 'txfam_ovl.py'
 Assert-File (Join-Path $ExtractorRoot 'txcodec.py') 'txcodec.py'
@@ -485,6 +530,11 @@ catch {
 }
 finally {
     $script:AuditStopwatch.Stop()
-    Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -Completed
+    if ($script:AuditOutcome -eq 'SUCCESS') {
+        Complete-AuditProgress
+    } else {
+        Write-AuditProgress -ActivityLabel 'Auditoria encerrada sem sucesso' -PhaseStatus ("Resultado: {0}" -f $script:AuditOutcome)
+    }
     Send-AuditCompletionAlert -Outcome $script:AuditOutcome
+    Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -Completed
 }
