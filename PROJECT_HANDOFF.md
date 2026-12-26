@@ -3928,3 +3928,47 @@ Revisão direta das fixtures e da configuração CMake no commit de código `dda
 - Nenhuma conclusão adicional de build, CTest, runtime ou pacote é afirmada. Não cancelar nem relançar a execução enquanto ela permanecer ativa sem diagnóstico de falha.
 
 A próxima etapa técnica permanece: receber o resultado final da CI; inspecionar o artefato Windows se houver sucesso; então preparar o perfil local isolado para conversão/teste visual U.M.N. O gate visual/runtime continua obrigatório. Nenhum ZPK final deve ser criado/instalado antes da validação e aprovação do usuário.
+
+### 26/12/2026 — CI #154 aprovada; pacote Windows 0.4.3 inspecionado
+
+#### Resultado final da pipeline
+
+- Workflow [#154](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/51914880003), run ID `51914880003`, commit de código `ddaed1f8e8764f416b07f52ca8ae83342e04ec3c`: **completed / success**.
+- Job `windows-x86_64` (`160508333735`): sucesso.
+- CMake Configure e Build Windows concluíram com sucesso; o build atingiu a última tarefa `2466/2466`.
+- Todas as sete suítes Python passaram, assim como os dois checks PowerShell 5.1. Instalação de ferramentas, restore da dependência de vídeo e Configure passaram.
+- O CTest selecionou 15 testes: **13 Passed, 2 Skipped, 0 Failed**. Resultados individuais:
+  - Passed: `test_x1_uml_picture_resolver`, `test_settings`, `test_settings_rows`, `test_zmod_tool`, `test_zv_filter`, `package_archive`, `legal_scan_archive`, `test_x1_gsmem`, `test_x1_render_pack`, `test_x1_texture_twin`, `test_x1_convert`, `test_game_convert`, `test_x1_fixed_text_tables`.
+  - Skipped: `test_text_forms` e `test_zr_image_replace_default`. A saída resumida reportou `100% tests passed, 0 tests failed out of 15`; manter os dois skips explícitos, sem convertê-los em aprovação executada.
+- A etapa `Release archive` e o upload do artefato concluíram com sucesso.
+- O job `release` foi skipped; não houve criação de GitHub Release pública nem publicação de versão.
+
+#### Artefato Windows e integridade
+
+- Artefato Actions: `zohar-windows-x86_64`, ID `17899074301`, 33.079.398 bytes.
+- SHA-256 do ZIP externo do Actions: `ae460913a5920550672a202e30e98e5f4045fe2ad1fde1edda4fe4f0626a5999`.
+- O ZIP externo do Actions contém apenas o pacote interno `zohar-0.4.3-windows-x86_64.zip`; o pacote interno foi extraído para inspeção e seu SHA-256 é `03c0ce8d045ab0508c50561ce4bf638a4da8088c0b872ed8543d9ef24ac8fe46`.
+- O ZIP interno contém uma única pasta raiz `zohar-0.4.3-windows-x86_64/`, 91 entradas e nenhuma segunda archive aninhada. O teste CRC do ZIP terminou sem erro.
+- Contém `zohar.exe`, `zconv.exe`, `zmod.exe`, DLLs, UI, fontes, licenças e os três descritores de projeto `x1.project.zpk`, `x2.project.zpk`, `x3.project.zpk`.
+- Os três executáveis principais foram inspecionados estruturalmente como PE32+ x86-64 (machine `0x8664`, optional header `0x20b`). `zohar.exe` é GUI; `zconv.exe` e `zmod.exe` são console.
+- `recomplauncher.json` mantém o nome `Project Zohar PT-BR (Local)` e o repositório `mYagoSec/project-zohar-ptbr`.
+- Não há ISO, `main.zpk`, `render.zpk`, `.chd`, `.ipu`, `.pss` ou payload de jogo no pacote. Os arquivos `*.project.zpk` são descritores/projeto do programa, não os packs de jogo do usuário. O README do pacote também declara que não há game data incluído.
+- O pacote interno não contém `portable.txt`; isso é intencional para o teste planejado, pois o arranque usará `--data-dir` explícito e `--pack` apontando para a conversão isolada.
+
+#### O que a aprovação cobre — e o que não cobre
+
+- A integração 0.4.3 corrigida passou compilação e os testes Windows selecionados, incluindo a configuração `video.cutscene_aspect`, sua linha no launcher, os conversores sintéticos e os testes de pack/render.
+- `test_x1_actor` continua fora deste job: sua fixture/harness com linker GNU não é registrada na configuração Windows atual. A compilação de `jnt.c` não equivale à execução da nova asserção de ator.
+- A inspeção do pacote foi estática em ambiente Linux; não executei os binários Windows neste ambiente. Ainda falta validar a inicialização e a aparência real no computador Windows do usuário.
+- A CI não criou nem instalou ZPK com dados da ISO do usuário. O teste U.M.N. visual/runtime permanece obrigatório, incluindo imagens JPEG diretas/vizinhas/APP13, páginas com RST0 e os grupos de hash já inventariados.
+- Nenhum conteúdo de jogo, ISO, pack convertido, imagem, vídeo ou relatório privado foi enviado ao GitHub. Nenhuma release pública foi publicada.
+
+#### Próxima etapa
+
+1. Usar o ZIP interno Windows 0.4.3, com uma única extração para a pasta raiz acima.
+2. Em PowerShell 5.1 no Windows do usuário, verificar os caminhos locais da ISO, do extractor, do checkout do fork e dos executáveis do pacote; confirmar pelo menos 16 GB livres no destino escolhido.
+3. Executar `x1_visual_preservation_audit.ps1` em um `WorkRoot` novo, usando o `zconv.exe`/`zmod.exe` deste pacote. A conversão, os raw extracts e os logs devem ficar somente nesse WorkRoot; a ISO, `%APPDATA%\\zohar` e packs ativos continuam somente leitura.
+4. Após a auditoria binária limpa, iniciar `zohar.exe` com `--game x1`, `--data-dir` para perfil novo e `--pack` para o `main.zpk` isolado. Conferir que o `render.zpk` correspondente está ao lado. Não usar o perfil ativo.
+5. Fechar o gate visual/runtime da U.M.N. e testar também a opção de proporção em cutscene in-engine. Só depois dessa validação e de autorização explícita considerar qualquer mod ZPK final.
+
+Não houve instalação local, conversão adicional da ISO, criação de mod ZPK ou alteração de `%APPDATA%\\zohar` neste bloco.
