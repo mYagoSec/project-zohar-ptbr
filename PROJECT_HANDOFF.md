@@ -3700,3 +3700,21 @@ Updated full-parent-path triage utility:
 - CI #151 / run 51904327584 was queued at the time this note was prepared; do not call it green until confirmed.
 
 Next: run the revised tool against the existing local JSON, share only aggregate counts by full parent directory, then decide whether to extend media/visual manifest patterns to include the five PSS and 18 nested carddata BIN files. Do not widen patterns blindly and do not create/install a ZPK during this audit.
+
+## Source-backed classification of residual formats and targeted identity selectors (26/12/2026)
+
+Inspected Project Zohar source for the remaining Nisimori configuration formats and the card/battle resources found by the whole-disc inventory.
+
+- `.r2d`: four names in `games/x1/src/ov12/rg_select_agws.c` (`agwsseltop.r2d`, `agwssel.r2d`, `wepseltop.r2d`, `wepsel.r2d`) are the AGWS character/weapon selection picture lists. `rg_piclist.c` reads serialized picture records with a 32-byte BXX picture name, X/Y position, alpha, dark and visibility fields, then resolves the picture by name. These are visual layout/placement records, not dialogue.
+- `.rpl`: `games/x1/src/ov12/rg_effect_env.c` loads `particle_effect.rpl` from `data/nisimori` and resolves named particle-effect essence entries through `RgLinkData`. This is an effect-data container, not a dialogue table.
+- Six `.info` names are source-backed: `rg_robot_spec.info` (robot-spec database), `rg_shot.info` (shot data), `rg_weapon.info` (weapon data), `rg_motion.info` (motion action/timing/character metadata), `rg_bg.info` (battle background geometry/assets/light/fog configuration), and `rg_camera.info` (battle camera configuration). Their parser call sites are in `rg_main.c`, `rg_motion_info_db.c`, `rg_battle_init.c`, `rg_battlemgr.c`, `rg_shot_db.c` and `rg_weapon_db.c`. The text reader is rooted at `data/nisimori` (`rg_read_text.c`). They store structured identifiers, resource refs and gameplay/render parameters; source review does not establish these as player-facing dialogue. The seventh inventory `.info` remains without a located source consumer.
+- Still unclassified by source review: 84 `data/matumoto/*.dat` resources and one `data/carddata.new`. Do not infer text or irrelevance from extension.
+
+Code commit `ecee02f69e28e33201ce21e0551e98d5bd686cad` updates `tools/translation/x1_resource_identity_audit.py` and its tests:
+- Recursive card visual selection: `data/carddata/**.bin` now includes 18 nested XTX chains as well as six direct-child chains. The card loader source confirms `.bin` files hold concatenated XTX sets (`games/x1/port/x1_card_files.c`, `register_chain`).
+- Media selection: `**.pss` includes all 108 MPEG-2 program streams, including five at `data/yamamoto/mv`; `**.ipu` and optional CAP remain included.
+- A repeatable `--pattern GLOB` custom identity scope allows a narrow supplemental comparison and returns `AUDIT_RESULT: ALL_SELECTED_CUSTOM_SOURCES_BYTE_IDENTICAL` only when the requested ISO sources and raw pack files match with no missing, different, decode-error or duplicate entries.
+- Helper blob `448609d201ea810bb5430794fcd14d43e7fe9be0`; test blob `48c9a0f250d6e44b1fd0d96b2795651c629fd48d`.
+- CI #152 / run `51904921941` remained in progress at the documentation checkpoint; Python tests, manifest tests, PowerShell checks and Configure passed, Windows Build was still running. Do not mark CI green until the final workflow conclusion is success.
+
+Next local gate after CI #152 succeeds: reuse the existing `main.zpk` read-only; extract only `data/carddata/**.bin` and `data/yamamoto/mv/*.pss` into a unique new D: raw directory; run the helper with those exact two repeated `--pattern` arguments. Inventory counts imply 24 card `.bin` files (six overlap the older visual gate; 18 are additional) and five PSS. No ISO conversion, full visual extraction, pack writing or installation is required.

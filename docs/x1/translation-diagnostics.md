@@ -697,3 +697,14 @@ python $tool --manifest (Join-Path $root 'output\disc-inventory.json') --output 
 ```
 
 Share only the count report. Keep the JSON and full report local. Do not widen any identity-audit selector until the exact parent-directory groups are reviewed.
+## Targeted follow-up for nested card chains and battle PSS (26/12/2026)
+
+The path-aware triage found 18 nested card-game `.bin` chains outside the previous direct-child selector, plus five MPEG-2 program streams under `data/yamamoto/mv` outside the earlier `data/movie/mpeg2/*.pss` selector. Prior successful visual/media identity results remain valid for their original selected sets; they do not include these additional resources.
+
+Code commit `ecee02f69e28e33201ce21e0551e98d5bd686cad` updates the identity helper: visual selection now includes `data/carddata/**.bin`; media selection includes `**.pss` in every game directory; and repeatable `--pattern GLOB` arguments support narrow, explicit supplemental identity comparisons. The custom result label is `ALL_SELECTED_CUSTOM_SOURCES_BYTE_IDENTICAL`.
+
+After CI #152 succeeds, use the existing `main.zpk` in read-only mode and extract only `data/carddata/**.bin` and `data/yamamoto/mv/*.pss` into a new local raw folder. Run the helper with those same two `--pattern` arguments. The metadata inventory expects 24 card bins (six already included in the older visual audit and 18 additional nested bins) plus five PSS. This targeted pass should be reported separately until its actual local counts are known; do not repeat the 20,778-file visual extraction or reconvert the ISO.
+
+Further source-backed classification from `games/x1/src/ov12`: `.r2d` names four AGWS/weapon-selection picture lists; the reader decodes records into named BXX pictures with position, alpha and display fields (`rg_select_agws.c`, `rg_piclist.c`). `.rpl` identifies `particle_effect.rpl`, read as named particle-effect essence records (`rg_effect_env.c`). Six `.info` names are identified: robot specification, shot, weapon, motion, background and camera configs. They are structured minigame data, not established dialogue. The seventh `.info` remains without an identified consumer.
+
+The 84 `data/matumoto/*.dat` resources and the single `data/carddata.new` resource remain unclassified by source review. Keep them in the unknown-format queue; do not infer text or irrelevance from the extension.
