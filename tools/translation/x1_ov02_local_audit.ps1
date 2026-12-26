@@ -47,7 +47,7 @@ function Write-AuditProgress {
 
     $percent = Get-AuditProgressPercent
     $completed = [Math]::Min($script:AuditProgressCompletedSteps, $script:AuditProgressTotalSteps)
-    $status = "{0}% concluído por etapas ({1}/{2}) | {3} | sem percentual interno/ETA da ferramenta" -f $percent, $completed, $script:AuditProgressTotalSteps, $PhaseStatus
+    $status = "{0}% concluído | progresso por etapas ({1}/{2}) | {3} | sem percentual interno/ETA da ferramenta" -f $percent, $completed, $script:AuditProgressTotalSteps, $PhaseStatus
     Write-Progress -Id 1 -Activity 'Project Zohar — auditoria OV02' -CurrentOperation $ActivityLabel -PercentComplete $percent -Status $status
 }
 
