@@ -4088,3 +4088,16 @@ Depois de iniciar o Episode I a partir da conversão e do perfil isolados da aud
 6. Preservar todos os e-mails, descrições Tech, páginas UML e imagens que o usuário já confirmou em PT-BR; nenhuma tradução manual deve ser adicionada às lacunas da ISO.
 
 A auditoria visual binária limpa já registrada acima não substitui esta etapa de importação textual. Nenhum arquivo da ISO, pack ativo ou perfil %APPDATA%\zohar foi alterado.
+
+### 26/12/2026 — revalidação do estado do fork e upstream antes da auditoria OV02
+
+Antes de continuar a etapa OV02, foi feita uma nova leitura dos refs e das execuções diretamente no GitHub, sem editar código:
+
+- `work/ptbr-compat` está no commit documental `833ac412763713b4c65876b87aec3d2913ecf8ea`, filho do último commit de código `a7a8d25afcba6188a26d19287640053d5b285bcf`. A alteração de `833ac41` é apenas o registro do runner isolado.
+- A comparação atual de `main...work/ptbr-compat` confirma 401 commits à frente e 0 atrás; a base comum e o HEAD de `main` continuam em `edad942ec37448c0740d9e282a8aaea24f88583e`. Nenhuma alteração foi feita em `main`, na base da branch ou no repositório original.
+- A release mais recente do upstream `OpokXeno/project-zohar` continua sendo `0.4.3` (publicada em 25/12/2026); o HEAD atual de upstream é `86cafef3273c5b1a5d5893cb112c345bb9491df3`. A comparação desde a base da release anterior `b9614546a4ea3404fe13d57d6652da23225e16a6` confirma 12 commits à frente e 0 atrás. As mudanças X1/compartilhadas relevantes já foram portadas seletivamente nos commits documentados acima; as correções exclusivas de Episode II/III não foram importadas.
+- A CI #159 (run `51984053837`) permanece concluída com `success` para o commit de código `a7a8d25`. Foram confirmados os passos de bridge/adaptor, auditorias X1, verificações PowerShell 5.1, Configure, Build Windows, conversores sintéticos e archive/artifact; o job separado de Release ficou `skipped`. O commit `833ac41` é só documentação e o workflow ignora `PROJECT_HANDOFF.md`, `PROJECT_CONTEXT.md` e `docs/**` em pushes.
+- Foram relidos o runner `x1_ov02_local_audit.ps1`, o bridge, o importador e os consumers de OV02. O mapeamento permanece fail-closed: owner/registro/inicializador devem concordar; texto precisa mapear a uma chave presente; conflitos, avisos de codec e recusas inesperadas bloqueiam a criação do mod. Buffers alterados por bytes pelo runtime permanecem excluídos.
+- Nenhuma execução local foi feita nesta revisão, pois a ISO, os packs convertidos e o perfil pertencem ao computador do usuário. Nenhuma ISO, pack, perfil, texto ou asset foi lido/alterado por esta sessão; nenhum ZPK foi criado/instalado.
+
+**Próxima ação inalterada:** executar uma vez o runner OV02 em PowerShell 5.1 com a ISO em somente leitura e o `main.zpk`/ `render.zpk` já convertidos em `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196`. Compartilhar somente as linhas agregadas `OV02_*`, `OV02_ADAPTER_*`, `OV02_CHANGED_MOD_FILES` e `OV02_LOCAL_MOD_CHECK`; nunca os relatórios/CSV/JSON ou os textos extraídos. Não criar pack nem instalar mod nesta etapa.
