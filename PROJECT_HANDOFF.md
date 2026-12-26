@@ -3596,3 +3596,24 @@ Candidato consolidado privado:
 - Work root/logs: `D:\\Zohar-MediaAudit\\ov10-integrated-1a94d947caf2427abd38f1e1bff2d693\\`
 
 Status: seis tabelas consolidadas e estruturalmente aceitas pelo ZMOD. Isso ainda não confirma apresentação visual/runtime in-game. O gate U.M.N. visual/runtime permanece obrigatório antes de qualquer ZPK final ou instalação; manter as oito recusas hide/lock sem importação e não retraduzir conteúdo que não esteja localizado na ISO.
+## Novo marco — inventário global metadata-only da ISO X1 (26/12/2026)
+
+Foi adicionada a ferramenta local `tools/translation/x1_disc_inventory.py` no commit `3ae43ba1184424937c37cc9b72a7da65f786369d`, com testes sintéticos em `tools/translation/test_x1_disc_inventory.py` e etapa dedicada no CI.
+
+Escopo da varredura:
+- Índice de arquivos e diretórios ISO9660 (caminhos, LBA e tamanhos).
+- Todos os TOCs de todas as chains disponibilizadas pelo extractor (caminhos virtuais, chain, offset, tamanho armazenado, tamanho indicado pelo TOC e flag packed).
+- Varredura da região além do volume ISO9660 para identificar limites de streams MPEG-2 da camada 1, sem extrair os vídeos.
+- Classificação preliminar por extensão/família e cruzamento de cada caminho com os manifestos seletivos de identidade de texto/dados, visual e mídia já existentes.
+- Manifesto JSON local com metadados e resumo TXT agregado. Nenhum conteúdo dos recursos, texto, imagem, áudio, vídeo ou bytes de arquivos é lido/exportado pela ferramenta; apenas diretórios ISO e bytes dos TOCs são lidos.
+
+Hashes Git blob para execução pinada:
+- `x1_disc_inventory.py`: `f6b04b94540797291a0a85b7bfb282ba362385a7`
+- Dependência `x1_resource_identity_audit.py`: `652ba5e55374c2ba185abca5025258f1a54eb209`
+
+CI #149 / run `51902189693`:
+- Todos os testes Python de bridge, adapter, scene/data audit, novo disc inventory, resource identity, UML image audit e as duas validações PowerShell concluíram com sucesso.
+- No momento deste registro, a etapa geral Configure da build ainda estava em andamento; o resultado final do workflow deve ser confirmado separadamente.
+- A ferramenta não muda converter, runtime, ISO, packs ativos ou arquivos extraídos. O resultado detalhado deve permanecer local e não deve ser anexado, enviado ao GitHub ou compartilhado; somente linhas agregadas do console podem ser repassadas.
+
+Próxima ação local: executar o scanner com o commit pinado e a dependência ao lado, usando a ISO PT-BR já registrada e `C:\\Users\\Yago\\Xenosaga1PythonExtractor`. Os relatórios ficam em uma nova pasta em `D:\\Zohar-MediaAudit`. A varredura é metadata-only e não cria ZPK.
