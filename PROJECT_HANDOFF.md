@@ -4120,7 +4120,7 @@ Este registro consolida os caminhos operacionais conhecidos para evitar que o us
 | Runner da auditoria OV02 | `tools\translation\x1_ov02_local_audit.ps1` dentro do checkout local | Caminho relativo confirmado no fork. |
 | ZMOD antigo 0.4.1 | `C:\Users\Yago\Desktop\Demais pastas\zohar-0.4.1-windows-x86_64\zohar-0.4.1-windows-x86_64\zmod.exe` | Caminho histórico confirmado, mas **não usar como substituto automático do pacote 0.4.3**. |
 | Pacote Windows 0.4.3 | ZIP interno `zohar-0.4.3-windows-x86_64.zip`; raiz interna `zohar-0.4.3-windows-x86_64\` | Estrutura/arquivo validados no artefato CI #154; isso **não registra o diretório onde o usuário o extraiu**. SHA-256 do ZIP interno: `03c0ce8d045ab0508c50561ce4bf638a4da8088c0b872ed8543d9ef24ac8fe46`. |
-| BuildRoot local do pacote 0.4.3 | `D:\\Zohar-MediaAudit\\zohar-0.4.3-ci154-test\\zohar-0.4.3-windows-x86_64` | **Confirmado pelo usuário em 26/12/2026**: `zmod.exe` e `x1.project.zpk` foram encontrados lado a lado. |
+| BuildRoot local do pacote 0.4.3 | `D:\Zohar-MediaAudit\zohar-0.4.3-ci154-test\zohar-0.4.3-windows-x86_64` | **Confirmado pelo usuário em 26/12/2026**: `zmod.exe` e `x1.project.zpk` foram encontrados lado a lado. |
 
 #### Regras permanentes de documentação de caminhos
 
