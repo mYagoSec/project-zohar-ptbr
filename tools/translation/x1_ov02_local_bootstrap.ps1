@@ -88,7 +88,7 @@ function Get-GitBlobSha1FromFile {
     }
 
     [byte[]]$bytes = [System.IO.File]::ReadAllBytes($Path)
-    return Get-GitBlobSha1 -Bytes $bytes
+    return (Get-GitBlobSha1 -Bytes $bytes)
 }
 
 function Assert-ExactHash {
