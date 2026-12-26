@@ -1066,11 +1066,23 @@ Continue da próxima tarefa indicada no handoff. Não recomece do zero e não me
 
 #### Extensão adicional do bridge: funções com uma única chave de texto
 
+- A CI #156 (run 51980274845), sobre o commit f787d45a73e8e22e6934266e3f394717c31633f6, concluiu com sucesso: testes Python, checks PowerShell 5.1, Configure, Build e testes de conversores sintéticos passaram. O arquivo de build foi armazenado como artefato interno de Actions; não houve publicação de GitHub Release.
 - Uma segunda classe de chamadas em OV02 usa x1_text(X1_TEXT_OV02_...) diretamente dentro de uma função, e não uma célula de array. Nesses casos txfam_ovl registra a função que referencia a string; a ordem exportada é um deslocamento de instrução, não um índice de array, portanto não pode ser tratado como ponteiro-array.
 - Foi preparada a função parse_single_direct_text_call_functions: ela analisa os corpos das funções nas mesmas fontes OV02, ignora comentários/literais e só aceita funções que chamam uma única chave OV02 distinta. O build_report só aceita o resultado quando o dump local contém exatamente uma linha para aquele owner e não há metadados de tabela concorrentes. Funções com múltiplas strings ou múltiplas linhas extraídas são recusadas, não associadas por ordem presumida.
 - O mapa de código-fonte que os testes esperam inclui HddInstallSync → title_hdd_install_install_screen_font_text; x1_tskUmnMailExWin → mail_number_tag_text; x1_tskUmnPluginList → plugin_list_title_text; x1_tskUmnSimulationInfo → simulation_period_text; x1_tskUmnSimulationList → simulation_info_title_text; x1_tskUmnDataBaseName → data_base_row_tag_text; x1_tskUmnDataBaseMenu → data_base_menu_tag_text; x1_tskUmnDataBaseKeyWord → umn_guno_data_base_get_data_base_number_tag_text.
 - Foram preparados testes para verificar o conjunto exato dessas funções, provar que o deslocamento de instrução não é usado como índice de array e recusar owners com mais de uma linha extraída. Esta extensão está incluída no próximo commit; a CI específica dessa nova extensão ainda precisa ser executada.
 - Esses mapeamentos adicionais aumentam a cobertura estática potencial, mas não provam que a ISO local contenha as strings em PT-BR. A confirmação só pode ocorrer após o dump OV02 local e a revisão de cada linha mapeada.
+
+
+#### Arrays de caracteres fixos e pipeline local de importação
+
+- Foi preparada uma terceira extensão de `tools/translation/x1_ovl_table_bridge.py` para mapear buffers fixos de caracteres apenas quando o código-fonte contém, no mesmo arquivo, uma declaração `char name[N] = X1_TEXT_ARRAY(X1_TEXT_OV02_KEY)` e o registro `X1_TEXT_ARRAY_CELL(name, X1_TEXT_OV02_KEY)` com a mesma chave. Contagem/tamanho fixo, nome de owner e chave precisam concordar; divergências ou duplicações são recusadas.
+- Os cinco owners simples encontrados na fonte são `sikaku_1` (`tsk_umn_mail_pas_sikaku_1`), `text_2` (`tsk_umn_mail_pas_text_2`), `x1_mailHistoryCaption` (`mail_history_caption`), `msg00_1_00A10C48` (`tsk_umn_plugin_pas_msg00_1_00_a10_c48`) e `msg00_4` (`umn_guno_data_base_get_msg00_4`). Cada owner só será correlacionado se o dump real da ISO contiver exatamente uma linha; um owner com várias linhas é recusado porque o offset de instrução não é índice de array.
+- `x1_mailSetCancelCaption` e `x1_mailReplyBackCaption` são intencionalmente excluídos: o código do jogo modifica bytes em posições fixas dessas legendas durante a execução. A identidade da chave do buffer não basta para provar que uma substituição PT-BR preserva esses offsets; é necessária uma análise de layout separada.
+- O teste OV02 agora cobre os 62 ponteiros estáticos (45 anteriores + 17 dos três structs de e-mail), as oito funções com uma única chave de texto, os cinco owners de arrays fixos, aliases dos nomes de grupo e a recusa de múltiplas linhas/alterações de layout/chaves inconsistentes.
+- Foi preparado `tools/translation/x1_ov02_local_audit.ps1`, um pipeline PowerShell 5.1 executado uma única vez no computador do usuário. Ele lê a ISO em modo somente leitura via `txfam_ovl.py dump`, gera um relatório local de mapeamento OV02, extrai `text/title-and-terminal.csv` do pack convertido isolado, usa `x1_text_import_adapter.py` com `txcodec.py`, e só cria uma pasta de mod local quando não há recusas inesperadas nem avisos de codec; então executa `zmod diff` e `zmod check`.
+- O runner não usa Git, não inicia/fecha o jogo, não instala mod, não cria ZPK, não altera ISO, `%APPDATA%\\zohar` ou packs ativos. Os processos nativos capturam stdout/stderr separadamente via `System.Diagnostics.Process` e `ReadToEndAsync()`, evitando que avisos de stderr sejam confundidos com falhas do PowerShell 5.1. Saídas completas ficam apenas em logs locais; erros no console mostram código de saída e caminho do log, não o conteúdo extraído. Dumps, CSVs e relatórios com texto extraído ficam em `WorkRoot\\logs` no computador do usuário; somente contagens e estados resumidos devem voltar ao chat. A ferramenta e seus marcadores de segurança serão validados na próxima CI antes de pedir a execução local.
+- O pipeline importa somente o texto que estiver realmente presente no ISO local e que seja mapeado para uma chave do catálogo. Não introduz traduções manuais, não inclui linhas ocultas e não aceita automaticamente linhas com warnings/codec incerto.
 
 #### Próxima etapa técnica
 1. Fechar a CI #50947258333 e registrar os resultados exatos de testes Python, Configure, Build, CTest, artifact e job release (o esperado continua ser release skipped; não publicar release).
@@ -4034,7 +4046,7 @@ Nenhuma mudança de código, ISO, pack ativo ou perfil de jogo foi feita durante
 
 
 
-### 26/12/2026 — inspeção visual do U.M.N. e expansão segura do mapeamento OV02
+### 26/12/2026 — inspeção visual do U.M.N., mapeamento OV02 e auditoria local
 
 #### Observação de runtime fornecida pelo usuário
 
@@ -4056,10 +4068,11 @@ Depois de iniciar o Episode I a partir da conversão e do perfil isolados da aud
 
 #### Próxima etapa
 
-1. Confirmar a extensão de funções com a CI seguinte, inclusive os casos que recusam mais de uma linha por owner.
-2. Usar o txfam_ovl.py dump do extractor local para gerar, somente no computador do usuário, o relatório de strings do OV02 da ISO PT-BR e revisar contagens/owners realmente encontrados. O dump e os relatórios com texto extraído não devem ser enviados ao GitHub nem ao chat.
-3. Aplicar o x1_text_import_adapter.py somente às linhas OV02 comprovadamente mapeadas e traduzidas na ISO, preservando a fonte/codec de cada linha. Gerar a árvore de mod local e executar zmod diff/zmod check.
-4. Não traduzir manualmente labels que permaneçam em inglês na ISO e não substituir os conteúdos UML/e-mails/diagramas já confirmados em PT-BR. Qualquer lacuna sem tradução na fonte permanece aberta.
-5. Só preparar ZPK de teste/runtimes adicionais após o relatório real confirmar os mapeamentos; nenhum ZPK final deve ser criado/instalado sem a aprovação explícita do usuário.
+1. Executar CI #157 após integrar a extensão de arrays de caracteres e o runner PowerShell, confirmando os testes Python, o parse PowerShell 5.1, Configure, Build e testes de conversores sintéticos.
+2. Com a CI verde, pedir ao usuário uma única execução de `x1_ov02_local_audit.ps1`, usando a ISO somente como fonte local/read-only e os packs/perfil convertidos que já estão em `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196`. O comando completo deve baixar o código pelo codeload em vez de depender de Git.
+3. Receber somente as linhas-resumo `OV02_*`, `OV02_ADAPTER_*`, `OV02_CHANGED_MOD_FILES` e `OV02_LOCAL_MOD_CHECK`. Não pedir rows.json, CSV, relatórios, ISO, packs, assets ou textos extraídos.
+4. Se a importação local não produzir diferenças, registrar quais textos do ISO já coincidem com o alvo ou quais owners continuam sem mapeamento, sem inventar traduções. Se produzir mod local validado, inspecionar o diff/relatório de chaves e então preparar uma rodada de runtime isolada.
+5. Não instalar o mod nem criar ZPK. Uma eventual revisão visual exige fechar/reiniciar somente a instância isolada com a pasta do mod, em momento posterior; nenhum ZPK final deve ser criado/instalado sem aprovação explícita do usuário.
+6. Preservar todos os e-mails, descrições Tech, páginas UML e imagens que o usuário já confirmou em PT-BR; nenhuma tradução manual deve ser adicionada às lacunas da ISO.
 
 A auditoria visual binária limpa já registrada acima não substitui esta etapa de importação textual. Nenhum arquivo da ISO, pack ativo ou perfil %APPDATA%\zohar foi alterado.

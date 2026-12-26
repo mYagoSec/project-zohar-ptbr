@@ -65,6 +65,9 @@ class EthNameTableTests(unittest.TestCase):
         cls.ov02_function_tables = bridge.parse_single_direct_text_call_functions(
             bridge.OV02_POINTER_SOURCES, "OV02"
         )
+        cls.ov02_array_tables = bridge.parse_registered_static_text_arrays(
+            bridge.OV02_POINTER_SOURCES, "OV02"
+        )
         cls.ov02_valid_keys = bridge.parse_ov01_keys(
             (ROOT / "games/x1/text/ov02.en.txt").read_text(encoding="utf-8")
         )
@@ -219,6 +222,83 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(report["counts"]["direct_function_rows"], 0)
         self.assertEqual(report["counts"]["unmapped_or_ambiguous"], 2)
         self.assertTrue(all(item["status"] == "ambiguous" for item in report["unmapped"]))
+
+    def test_ov02_registered_static_text_arrays_require_matching_initializer_and_registration(self):
+        self.assertEqual(
+            self.ov02_array_tables,
+            {
+                "sikaku_1": "tsk_umn_mail_pas_sikaku_1",
+                "text_2": "tsk_umn_mail_pas_text_2",
+                "x1_mailHistoryCaption": "mail_history_caption",
+                "msg00_1_00A10C48": "tsk_umn_plugin_pas_msg00_1_00_a10_c48",
+                "msg00_4": "umn_guno_data_base_get_msg00_4",
+            },
+        )
+        self.assertTrue(all(key in self.ov02_valid_keys for key in self.ov02_array_tables.values()))
+        # These two buffers have runtime writes at fixed byte offsets; never auto-import them.
+        self.assertNotIn("x1_mailSetCancelCaption", self.ov02_array_tables)
+        self.assertNotIn("x1_mailReplyBackCaption", self.ov02_array_tables)
+
+    def test_ov02_registered_static_text_array_maps_by_unique_owner_without_offset_indexing(self):
+        row = {
+            "id": "ovl:OV02.OVL:00a16200",
+            "grp": "OV02 sikaku.1",
+            "ord": 0x54321 * bridge.ORDER_STRIDE + 0x16200,
+            "ctx": "sikaku.1",
+            "src": "Topic Search",
+            "font": "field",
+        }
+        report = bridge.build_report(
+            [row], {}, self.ov02_valid_keys, self.ov02_pointer_tables,
+            group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+            owner_aliases=bridge.OV02_OWNER_ALIASES,
+            function_text_tables=self.ov02_function_tables,
+            array_text_tables=self.ov02_array_tables,
+        )
+        self.assertEqual(
+            [item["zohar_key"] for item in report["mappings"]],
+            ["tsk_umn_mail_pas_sikaku_1"],
+        )
+        self.assertEqual(report["counts"]["array_cell_rows"], 1)
+        self.assertEqual(report["mappings"][0]["mapping_method"], "array-cell-single-row")
+
+    def test_ov02_registered_static_text_array_owner_with_multiple_rows_is_refused(self):
+        rows = []
+        for address, source_text in (("00a16200", "Topic Search"), ("00a16220", "Another row")):
+            rows.append({
+                "id": f"ovl:OV02.OVL:{address}",
+                "grp": "OV02 sikaku.1",
+                "ord": 0x54321 * bridge.ORDER_STRIDE + int(address, 16),
+                "ctx": "sikaku.1",
+                "src": source_text,
+                "font": "field",
+            })
+        report = bridge.build_report(
+            rows, {}, self.ov02_valid_keys, self.ov02_pointer_tables,
+            group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
+            owner_aliases=bridge.OV02_OWNER_ALIASES,
+            function_text_tables=self.ov02_function_tables,
+            array_text_tables=self.ov02_array_tables,
+        )
+        self.assertEqual(report["counts"]["mapped"], 0)
+        self.assertEqual(report["counts"]["array_cell_rows"], 0)
+        self.assertEqual(report["counts"]["unmapped_or_ambiguous"], 2)
+        self.assertTrue(all(item["status"] == "ambiguous" for item in report["unmapped"]))
+
+    def test_ov02_static_text_array_initializer_registration_mismatch_is_refused(self):
+        source = (ROOT / "games/x1/src/ov02/tsk_umn_mail_pas.c").read_text(encoding="utf-8")
+        original = (
+            "X1_TEXT_ARRAY_CELL(sikaku_1, X1_TEXT_OV02_TSK_UMN_MAIL_PAS_SIKAKU_1)"
+        )
+        changed = (
+            "X1_TEXT_ARRAY_CELL(sikaku_1, X1_TEXT_OV02_TSK_UMN_MAIL_PAS_TEXT_2)"
+        )
+        self.assertIn(original, source)
+        mutated = source.replace(original, changed)
+        with self.assertRaisesRegex(ValueError, "initializer key .* disagrees"):
+            bridge.parse_registered_static_text_arrays_from_source(
+                mutated, "OV02"
+            )
 
     def test_ov02_rows_map_by_owner_and_pointer_slot(self):
         rows = []

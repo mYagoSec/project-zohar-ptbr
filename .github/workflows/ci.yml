@@ -182,6 +182,34 @@ jobs:
           }
           Write-Host "PowerShell 5.1 isolated visual audit syntax, native process, visual manifest and log-directory self-tests passed"
 
+      - name: Check the PowerShell 5.1 isolated OV02 text audit script
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          $ov02AuditPath = Join-Path $PWD.Path "tools/translation/x1_ov02_local_audit.ps1"
+          [System.Management.Automation.Language.Parser]::ParseFile($ov02AuditPath, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
+          $ov02AuditSource = [IO.File]::ReadAllText($ov02AuditPath)
+          foreach ($marker in @("txfam_ovl.py", "x1_ovl_table_bridge.py", "x1_text_import_adapter.py", "title-and-terminal.csv", "--data-dir", "--pack", "--project-pack", "--report-out", "text/**", "'extract'", "'diff'", "'check'", "Invoke-NativeProcess", "RedirectStandardError", "ReadToEndAsync()", "Save-ProcessLog", "$extractArgs", "$diffArgs", "$checkArgs", "OV02_LOCAL_MOD_CHECK: PASS", "SOURCE_TEXT_FILES_STAY_LOCAL")) {
+            if ($ov02AuditSource.IndexOf($marker, [StringComparison]::Ordinal) -lt 0) {
+              throw "The isolated OV02 text audit script is missing required marker: $marker"
+            }
+          }
+          foreach ($forbidden in @('Start-Process', '--include-hidden', 'zmod pack', '$env:APPDATA', '%APPDATA%', 'zohar.exe')) {
+            if ($ov02AuditSource.IndexOf($forbidden, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+              throw "The isolated OV02 text audit script contains a forbidden action or path: $forbidden"
+            }
+          }
+          if ($ov02AuditSource.Contains('$LASTEXITCODE')) {
+            throw "The isolated OV02 text audit script must capture native stdout/stderr without PowerShell's native error pipeline."
+          }
+          Write-Host "PowerShell 5.1 isolated OV02 text audit syntax and safety markers passed"
+
       - name: Install tools (Linux)
         if: runner.os == 'Linux'
         run: |

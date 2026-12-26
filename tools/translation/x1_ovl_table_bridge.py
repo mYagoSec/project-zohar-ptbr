@@ -79,6 +79,10 @@ OV02_OWNER_ALIASES = {
     "mes.7": "mes_7",
     "text2.2": "text2_2",
     "text2.4": "text2_4",
+    "sikaku.1": "sikaku_1",
+    "text.2": "text_2",
+    "msg00.1.00A10C48": "msg00_1_00A10C48",
+    "msg00.4": "msg00_4",
 }
 OV12_OWNER_ALIASES = {
     # The event-weapon names are cross-checked against recovered ELF addresses.
@@ -305,6 +309,12 @@ def parse_pointer_cell_arrays(source: str, unit: str = "OV01") -> Dict[str, List
 ARRAY_CELL_REG = re.compile(
     r"X1_TEXT_ARRAY_CELL\s*\(\s*([A-Za-z_]\w*)\s*,\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
 )
+
+STATIC_TEXT_ARRAY_DECL = re.compile(
+    r"\b(?:(?:static|extern|const)\s+)*(?:unsigned\s+)?char\s+([A-Za-z_]\w*)"
+    r"\s*\[\s*(\d+)\s*\]\s*=\s*X1_TEXT_ARRAY\s*\(\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)\s*;"
+)
+
 POINTER_CELL_REG = re.compile(
     r"X1_TEXT_POINTER_CELL\s*\(\s*([A-Za-z_]\w*)(?:\s*\[\s*(\d+)\s*\])?\s*,"
     r"\s*X1_TEXT_([A-Z0-9]+)_([A-Z0-9_]+)\s*\)"
@@ -630,6 +640,71 @@ def parse_single_direct_text_call_functions(
                 raise ValueError(
                     f"{owner}: direct text function maps to conflicting {unit.upper()} keys"
                 )
+            tables[owner] = key
+    return tables
+
+
+
+def parse_registered_static_text_arrays_from_source(
+    source: str, unit: str = "OV02", source_name: str = "<memory>"
+) -> Dict[str, str]:
+    """Validate and map registered fixed char arrays from one source file."""
+    masked = _mask_c_comments_and_literals(source)
+    declared: Dict[str, Tuple[int, str]] = {}
+    for match in STATIC_TEXT_ARRAY_DECL.finditer(masked):
+        owner, raw_size, found_unit, suffix = match.groups()
+        if found_unit != unit.upper():
+            continue
+        if owner in declared:
+            raise ValueError(f"{owner}: more than one initialized static text-array declaration")
+        size = int(raw_size)
+        if size <= 0:
+            raise ValueError(f"{owner}: static text-array size must be positive")
+        declared[owner] = (size, suffix.lower())
+
+    registered: Dict[str, str] = {}
+    for match in ARRAY_CELL_REG.finditer(masked):
+        owner, found_unit, suffix = match.groups()
+        if found_unit != unit.upper():
+            continue
+        if owner in registered:
+            raise ValueError(f"{owner}: more than one X1_TEXT_ARRAY_CELL registration")
+        registered[owner] = suffix.lower()
+
+    if set(declared) != set(registered):
+        missing = sorted(set(registered) - set(declared))
+        unregistered = sorted(set(declared) - set(registered))
+        raise ValueError(
+            f"{source_name}: static text-array declarations and registrations differ "
+            f"(registration without proven array: {missing}; array without registration: {unregistered})"
+        )
+    tables: Dict[str, str] = {}
+    for owner, (_, key) in declared.items():
+        if registered[owner] != key:
+            raise ValueError(
+                f"{owner}: X1_TEXT_ARRAY initializer key {key!r} disagrees with "
+                f"X1_TEXT_ARRAY_CELL key {registered[owner]!r}"
+            )
+        # Two mail captions are rewritten at fixed byte offsets by the game.
+        # Their translated layouts need a separate byte-position proof.
+        if owner in {"x1_mailSetCancelCaption", "x1_mailReplyBackCaption"}:
+            continue
+        tables[owner] = key
+    return tables
+
+
+def parse_registered_static_text_arrays(
+    paths: Sequence[Path], unit: str = "OV02"
+) -> Dict[str, str]:
+    """Map only registered fixed char arrays whose owner/key metadata agrees."""
+    tables: Dict[str, str] = {}
+    for path in paths:
+        local = parse_registered_static_text_arrays_from_source(
+            Path(path).read_text(encoding="utf-8-sig"), unit, str(path)
+        )
+        for owner, key in local.items():
+            if owner in tables:
+                raise ValueError(f"{owner}: static text-array owner is registered in more than one source file")
             tables[owner] = key
     return tables
 
@@ -1093,16 +1168,20 @@ def build_report(
     owner_aliases: Optional[Dict[str, str]] = None,
     address_map_sections: Optional[Dict[str, str]] = None,
     function_text_tables: Optional[Dict[str, str]] = None,
+    array_text_tables: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     pointer_tables = pointer_tables or {}
     function_text_tables = function_text_tables or {}
+    array_text_tables = array_text_tables or {}
     address_map = {str(k).lower(): str(v) for k, v in (address_map or {}).items()}
     address_map_sections = {str(k).lower(): str(v) for k, v in (address_map_sections or {}).items()}
     if address_map_sections and not set(address_map_sections).issubset(address_map):
         raise ValueError("address-map section metadata references an unknown address")
-    if set(function_text_tables) & (set(tables) | set(pointer_tables)):
-        raise ValueError("a direct text function owner collides with a static table owner")
-    all_table_names = set(tables) | set(pointer_tables) | set(function_text_tables)
+    if set(function_text_tables) & set(array_text_tables):
+        raise ValueError("a direct function owner collides with a registered text-array owner")
+    if (set(function_text_tables) | set(array_text_tables)) & (set(tables) | set(pointer_tables)):
+        raise ValueError("a single-owner text row collides with a static table owner")
+    all_table_names = set(tables) | set(pointer_tables) | set(function_text_tables) | set(array_text_tables)
     owner_aliases = dict(owner_aliases or {})
     for source_owner, canonical_owner in owner_aliases.items():
         if not source_owner or canonical_owner not in all_table_names:
@@ -1113,13 +1192,14 @@ def build_report(
             raise ValueError(
                 f"owner alias source {source_owner!r} collides with a registered table"
             )
-    function_owner_row_counts: Dict[str, int] = defaultdict(int)
+    single_owner_text_tables = {**function_text_tables, **array_text_tables}
+    single_owner_row_counts: Dict[str, int] = defaultdict(int)
     for candidate_row in rows:
         candidate_group = candidate_row.get("grp")
         if isinstance(candidate_group, str) and candidate_group.startswith(group_prefix):
             candidate_owner = candidate_group[len(group_prefix):].strip()
-            if candidate_owner in function_text_tables:
-                function_owner_row_counts[candidate_owner] += 1
+            if candidate_owner in single_owner_text_tables:
+                single_owner_row_counts[candidate_owner] += 1
 
     mapped: List[Dict[str, Any]] = []
     unmapped: List[Dict[str, Any]] = []
@@ -1173,6 +1253,7 @@ def build_report(
         record_index: Optional[int] = None
         pointer_used = False
         function_used = False
+        array_used = False
 
         if owner_known:
             if owner in tables:
@@ -1221,23 +1302,27 @@ def build_report(
                                      "reason": "the pointer-array slot has no X1_TEXT_CELL, but an address map proposes a key"})
                     continue
             else:
-                if function_owner_row_counts.get(owner, 0) != 1:
+                if single_owner_row_counts.get(owner, 0) != 1:
                     unmapped.append({
                         **base,
                         "status": "ambiguous",
-                        "reason": "direct-text function owner has more than one extracted string row; single-key mapping is unsafe",
+                        "reason": "single-owner text source has more than one extracted string row; index-free mapping is unsafe",
                     })
                     continue
                 if _row_fields(context):
                     unmapped.append({
                         **base,
                         "status": "ambiguous",
-                        "reason": "direct-text function row unexpectedly carries record-table field metadata",
+                        "reason": "single-owner text row unexpectedly carries record-table field metadata",
                     })
                     continue
-                candidates.add(function_text_tables[owner])
-                fields = ["function"]
-                function_used = True
+                candidates.add(single_owner_text_tables[owner])
+                if owner in function_text_tables:
+                    fields = ["function"]
+                    function_used = True
+                else:
+                    fields = ["array"]
+                    array_used = True
 
         if direct_key is not None:
             if direct_key not in valid_keys:
@@ -1272,6 +1357,8 @@ def build_report(
             methods.append("pointer-index")
         if function_used:
             methods.append("function-single-key")
+        if array_used:
+            methods.append("array-cell-single-row")
         mapped_entry = {
             **base,
             "record_index": record_index,
@@ -1311,13 +1398,14 @@ def build_report(
         "schema": "zohar-x1-elf-text-bridge-v1",
         "family": family,
         "input_format": "JessiGodsibb Xenosaga I txfam_ovl.dump rows.json",
-        "method": f"{group_prefix.strip()} symbol/index, single-key function and recovered ELF address -> X1_TEXT_CELL key",
+        "method": f"{group_prefix.strip()} symbol/index, single-key function, registered char-array cell and recovered ELF address -> X1_TEXT_CELL key",
         "counts": {
             "input_rows": len(rows),
             "matched_rows": considered,
             "record_table_rows": sum(1 for item in mapped if item["canonical_owner_table"] in tables),
             "pointer_array_rows": sum(1 for item in mapped if item["canonical_owner_table"] in pointer_tables),
             "direct_function_rows": sum(1 for item in mapped if "function-single-key" in item["mapping_method"]),
+            "array_cell_rows": sum(1 for item in mapped if "array-cell-single-row" in item["mapping_method"]),
             "address_map_rows": sum(1 for item in mapped if "elf-address" in item["mapping_method"]),
             "mapped": len(mapped),
             "unmapped_or_ambiguous": len(unmapped),
@@ -1331,6 +1419,7 @@ def build_report(
             "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
             "Structural pointer/index and recovered ELF-address mappings are checked against each other when both are available.",
             "A direct function owner is accepted only when its source has one distinct x1_text key and the local dump has exactly one row for that owner; multi-row owners are refused.",
+            "A static char-array owner is accepted only when X1_TEXT_ARRAY initializer and X1_TEXT_ARRAY_CELL registration agree, and the local dump has exactly one row; two fixed-offset runtime-mutated captions remain excluded.",
             "Only explicit, checked-in owner aliases are applied; the original executable group name is retained in each mapping.",
             "The recovered MAIN address map is metadata only; it contains addresses and text-table keys, not game text.",
             "The source text is copied only into the generated local report; do not commit that report.",
@@ -1430,11 +1519,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ov02_text_table = args.ov02_text_table.read_text(encoding="utf-8-sig")
             ov02_pointer_tables = parse_registered_pointer_cell_files(ov02_source_paths, "OV02")
             ov02_function_tables = parse_single_direct_text_call_functions(ov02_source_paths, "OV02")
+            ov02_array_tables = parse_registered_static_text_arrays(ov02_source_paths, "OV02")
             ov02_valid_keys = parse_ov01_keys(ov02_text_table)
             report = build_report(
                 raw_rows, {}, ov02_valid_keys, ov02_pointer_tables,
                 group_prefix="OV02 ", source_id_prefix="ovl:OV02.OVL:", family="ov02",
                 owner_aliases=OV02_OWNER_ALIASES, function_text_tables=ov02_function_tables,
+                array_text_tables=ov02_array_tables,
             )
         elif args.family == "ov10":
             ov10_text_table = args.ov10_text_table.read_text(encoding="utf-8-sig")
