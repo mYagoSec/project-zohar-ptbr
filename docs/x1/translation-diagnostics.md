@@ -654,3 +654,20 @@ python tools/translation/x1_disc_inventory.py --iso "C:\path\to\translated-xenos
 The output directory must be new and must remain local. The scan does not call entry payload readers, decode ARX resources, export CSV/text values, create images, or write to the ISO or Zohar packs. It does not claim that file extensions prove semantic content or translation state. Existing data/visual/media audit matches are shown as coverage of their current selective manifests, not as a complete translation-coverage claim. Layer-1 video output contains stream boundaries and sizes only.
 
 Keep `disc-inventory.json` and all reports on the user's PC; do not attach, upload, or commit them. Share only the aggregate console lines when requested.
+
+## Aggregate metadata triage (local only)
+
+After the whole-disc metadata inventory, use tools/translation/x1_disc_triage.py to cross-tab archive TOC entries by extension, first two path components, existing audit-manifest coverage and documented resource role. The script reads only the local disc-inventory.json; it does not open the ISO, resource files or any payload. The TXT report contains aggregate counts and directory groups, never individual resource paths or contents.
+
+```powershell
+python tools/translation/x1_disc_triage.py --manifest "D:\Zohar-MediaAudit\disc-inventory\disc-inventory.json" --output "D:\Zohar-MediaAudit\disc-inventory\disc-inventory-triage.txt"
+```
+
+Use a new output filename. The summary separates:
+- coverage by extension and directory, including covered/uncovered totals and overlapping manifest scopes;
+- still-unclassified extensions and the directory/extension combinations that need review;
+- path-aware hints for mixed .bin containers and source-backed semantic groups.
+
+The hints are triage aids, not a language detector or proof of in-game display. In particular .jnt/.fpk are skeleton/motion resources, .sed/.smd are sound/music sequences, .uml pages combine text and embedded pictures, and the .bin role depends on its directory. Scene .txt files are resource-loading scripts; data/umn/event*.txt files are terminal guide text.
+
+Keep the JSON and TXT reports local. Do not attach, upload or commit them. Only aggregate console output should be shared for review.

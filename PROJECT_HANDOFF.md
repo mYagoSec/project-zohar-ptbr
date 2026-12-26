@@ -3642,3 +3642,33 @@ Interpretação e próximo recorte:
 - Não solicitar nem publicar ISO, manifesto JSON, conteúdo de recursos, mídia, textos, CSVs extraídos ou relatórios privados. Para compartilhar progresso, usar somente estatísticas agregadas e não sensíveis.
 
 CI #149 / run `51902189693`: no momento da execução local, os testes dedicados do inventário e das demais ferramentas de diagnóstico, bem como Configure, haviam passado; a etapa Build ainda estava em andamento. Não registrar CI como verde até confirmação do estado final.
+
+## Local whole-disc inventory interpretation and metadata triage tool (26/12/2026)
+
+The user supplied the count-only output from the local whole-disc metadata inventory. Recorded results:
+- Image size: 8,470,298,624 bytes; ISO9660 volume ends at 4,256,071,680 bytes; post-volume region: 4,214,226,944 bytes.
+- ISO9660: 33 entries (32 files, one directory).
+- Archive TOCs: 3 chains, 9,188 entries (chain 0 = 8,573; chain 1 = 349; chain 2 = 266); 0 duplicate virtual paths; 2,168 TOC entries carry the packed flag.
+- Existing selective manifests: text/data 931, visual 4,344, media 236; union covered 5,185; 4,003 outside the current selective manifests. Scope totals overlap and must not be added as though disjoint.
+- Layer-1 MPEG-2 signature heuristic: 58 sector-aligned candidate stream starts in the 4,214,226,944-byte tail. This is not yet confirmation of 58 complete/usable videos.
+- No resource payloads were read. ISO was not modified; no ZPK was created or installed.
+
+The 1,748-entry unclassified family is extension-driven and should not be interpreted as 1,748 unknown localization resources. Repository source/documentation already identifies:
+- .jnt: model skeleton/joint hierarchy (games/x1/convert/x1_model_forms.cpp, paired with .lex).
+- .fpk: character motion/animation packs (games/x1/convert/x1_model_forms.cpp).
+- .sed: sound-effect sequences; .smd: music sequences (docs/x1/sound.md and games/x1/convert/x1_sound_forms.cpp).
+- .txt under data/scene: scene resource-loading scripts, determined by games/x1/src/main/res_get_path.c; data/umn/event*.txt is terminal guide text (games/x1/convert/x1_terminal_tables.cpp).
+- .uml: terminal page files with a text section and embedded JPEG picture references (games/x1/convert/x1_terminal_tables.cpp).
+- .bin is path-dependent: data tables, battle sound containers (data/yamamoto/snd/sed), battle map visual containers (data/yamamoto/map) and card-game visual containers (data/carddata) are distinct cases (games/x1/convert/x1_sound_forms.cpp, games/x1/convert/x1_table_forms.cpp, docs on files/resources and data tables).
+
+The inventory extension counts list 760 .jnt, 290 .fpk, 284 .sed and 115 .smd: 1,449 entries in the prior unclassified bucket now have source-backed semantic roles. The remaining 299 are .id (209), .arc (77), .info (7), .r2d (4) and two extensionless entries; these remain candidates for format-signature and path-based review, not presumed text. The .txt total of 588 also needs a directory cross-tab before stating the exact split between scene resource scripts and guide files.
+
+New metadata-only triage utility committed:
+- Code commit: 800c184f95f24f64c7f96538d8d07348c1886794 — feat: add aggregate triage for X1 disc inventory.
+- tools/translation/x1_disc_triage.py, blob c4c50a5f5e632f0ae6c8b8d5f37cd623cf46b804.
+- tools/translation/test_x1_disc_triage.py, blob 50fa5808a79a6bf51257070304d176541fec3464.
+- CI adds the synthetic triage test. The utility reads only the local metadata JSON and prints count aggregates by extension, directory, manifest scope and source-backed semantic hint. It never prints individual game-resource paths or reads resource payloads.
+- CI #149 / run 51902189693 completed successfully, conclusion success, including Windows build and synthetic disc converter tests.
+- CI #150 / run 51903689751 was in progress when this note was written. Do not claim it green until completed successfully.
+
+Local reports remain on the user's machine. The next local action is to run the triage utility against the existing manifest JSON and share only the aggregate TXT/console output. Based on that cross-tab, review .id, .arc, .info, .r2d, extensionless resources and path-specific .bin/.dat groups before deciding whether any payload-level header scan is justified. Do not create a ZPK or modify installed packs during this audit phase.
