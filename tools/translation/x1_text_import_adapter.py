@@ -14,7 +14,9 @@ generated CSV local until they have been checked with zmod diff and zmod check.
 from __future__ import annotations
 
 import argparse
+import base64
 import csv
+import hashlib
 import importlib.util
 import json
 import sys
@@ -97,6 +99,7 @@ def prepare_rows(
     face: str = "font1",
     include_hidden: bool = False,
     allow_warnings: bool = False,
+    raw_readback: Optional[Dict[str, Any]] = None,
 ) -> Tuple[List[Dict[str, str]], Dict[str, Any]]:
     """Return a complete CSV table and a report of applied/refused mapping rows."""
     if report.get("schema") != "zohar-x1-elf-text-bridge-v1":
@@ -107,9 +110,11 @@ def prepare_rows(
         raise ValueError(
             f"report family {report_family!r} does not match the requested family {selected_family!r}"
         )
-    face_constant = getattr(codec, face.upper(), None)
-    if face_constant is None:
+    face_constant = getattr(codec, face.upper(), None) if codec is not None else None
+    if raw_readback is None and face_constant is None:
         raise ValueError(f"txcodec.py does not provide the requested face {face!r}")
+    if raw_readback is not None and not isinstance(raw_readback, dict):
+        raise ValueError("raw executable read-back rows must be a JSON object keyed by source id")
 
     if face != PROGRAM_FACE:
         raise ValueError(
@@ -132,6 +137,8 @@ def prepare_rows(
     hidden_rows = 0
     locked_rows = 0
     included_hidden_rows = 0
+    unchanged_rows_skipped = 0
+    readback_rows_missing = 0
 
     for item in mappings:
         if not isinstance(item, dict):
@@ -168,18 +175,78 @@ def prepare_rows(
                 "reason": f"source row is hidden ({hide}); pass --include-hidden only after confirming it appears in game",
             })
             continue
-        try:
-            if font_name not in SUPPORTED_FONTS:
-                raise ValueError(f"unknown source font {font_name!r}; expected field, battle or ascii")
-            font = getattr(codec, font_name.upper())
-            raw, warnings = codec.from_display(text, font=font, ctl="c0", face=face_constant)
-            raw = bytes(raw)
-        except Exception as exc:
+        if font_name not in SUPPORTED_FONTS:
             refused.append({
                 "source_id": source_id, "key": key,
-                "reason": f"{font_name or 'unknown'} font encoding failed: {exc}",
+                "reason": f"unknown source font {font_name!r}; expected field, battle or ascii",
             })
             continue
+
+        if raw_readback is not None:
+            record = raw_readback.get(source_id)
+            if not isinstance(record, dict):
+                readback_rows_missing += 1
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": "the executable read-back has no record for this source id",
+                })
+                continue
+            if record.get("references_agree") is not True:
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": "retail references do not all resolve to one agreeing translated string",
+                })
+                continue
+            original_sha = record.get("original_sha256")
+            translated_sha = record.get("translated_sha256")
+            valid_hashes = all(
+                isinstance(value, str) and len(value) == 64 and
+                all(ch in "0123456789abcdef" for ch in value.lower())
+                for value in (original_sha, translated_sha)
+            )
+            changed = record.get("changed")
+            if not valid_hashes or not isinstance(changed, bool) or changed != (original_sha != translated_sha):
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": "the executable read-back has inconsistent source hashes/change status",
+                })
+                continue
+            if not changed:
+                unchanged_rows_skipped += 1
+                continue
+            payload = record.get("translated_bytes_b64")
+            if not isinstance(payload, str):
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": "the changed executable read-back row has no base64 byte payload",
+                })
+                continue
+            try:
+                raw = base64.b64decode(payload, validate=True)
+            except (ValueError, base64.binascii.Error) as exc:
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": f"the executable read-back byte payload is invalid base64: {exc}",
+                })
+                continue
+            if hashlib.sha256(raw).hexdigest() != translated_sha:
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": "the executable read-back payload does not match its translated SHA-256",
+                })
+                continue
+            warnings = []
+        else:
+            try:
+                font = getattr(codec, font_name.upper())
+                raw, warnings = codec.from_display(text, font=font, ctl="c0", face=face_constant)
+                raw = bytes(raw)
+            except Exception as exc:
+                refused.append({
+                    "source_id": source_id, "key": key,
+                    "reason": f"{font_name or 'unknown'} font encoding failed: {exc}",
+                })
+                continue
 
         if warnings:
             message = "; ".join(str(w) for w in warnings)
@@ -223,6 +290,9 @@ def prepare_rows(
         "encoded_rows": len(applied),
         "refused_rows": len(refused),
         "warning_rows": len(warning_rows),
+        "byte_source": "translated-executable-readback" if raw_readback is not None else "txcodec-font-aware-encoding",
+        "unchanged_source_rows_skipped": unchanged_rows_skipped,
+        "readback_rows_missing": readback_rows_missing,
         "hidden_rows_seen": hidden_rows,
         "locked_rows_refused": locked_rows,
         "hidden_rows_included": included_hidden_rows,
@@ -292,8 +362,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         help="the matching original CSV from zmod extract (menus.csv, battle.csv, title-and-terminal.csv, card-game.csv, casino.csv or agws-game.csv)")
     parser.add_argument("--out-csv", required=True, type=Path,
                         help="destination CSV in a separate edited tree")
-    parser.add_argument("--txcodec", required=True, type=Path,
-                        help="txcodec.py from the Xenosaga1PythonExtractor checkout")
+    parser.add_argument("--txcodec", type=Path,
+                        help="txcodec.py from the Xenosaga1PythonExtractor checkout; required without --raw-readback")
+    parser.add_argument("--raw-readback", type=Path,
+                        help="local JSON from the patched-executable read-back; imports its exact bytes without decoding or re-encoding")
     parser.add_argument("--include-hidden", action="store_true",
                         help="also encode hide-only rows after confirming each appears in game; locked rows are always refused")
     parser.add_argument("--allow-warnings", action="store_true",
@@ -317,13 +389,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.out_csv.resolve() == args.base_csv.resolve():
             raise ValueError("--out-csv must be separate from --base-csv; keep the zmod extract tree intact")
 
-        codec = load_txcodec(args.txcodec)
+        if args.raw_readback is None and args.txcodec is None:
+            raise ValueError("--txcodec is required unless --raw-readback is supplied")
+        codec = load_txcodec(args.txcodec) if args.txcodec is not None else None
+        raw_readback_rows = None
+        raw_readback_meta = None
+        if args.raw_readback is not None:
+            raw_readback_meta = json.loads(args.raw_readback.read_text(encoding="utf-8-sig"))
+            if not isinstance(raw_readback_meta, dict) or raw_readback_meta.get("schema") != "zohar-x1-executable-readback-v1":
+                raise ValueError("--raw-readback does not have the expected executable read-back schema")
+            raw_readback_rows = raw_readback_meta.get("rows")
+            if not isinstance(raw_readback_rows, dict):
+                raise ValueError("--raw-readback must contain a rows object keyed by retail source id")
         base_rows, base_by_id = read_base_csv(args.base_csv)
         output_rows, summary = prepare_rows(
             report, base_rows, base_by_id, codec,
             family=family, face=PROGRAM_FACE,
             include_hidden=args.include_hidden, allow_warnings=args.allow_warnings,
+            raw_readback=raw_readback_rows,
         )
+        if raw_readback_meta is not None:
+            summary["original_iso_sha256"] = raw_readback_meta.get("original_iso_sha256")
+            summary["translated_iso_sha256"] = raw_readback_meta.get("translated_iso_sha256")
 
         report_path = args.report_out or default_report_path(args.out_csv)
         report_path = validate_report_path(args.base_csv, args.out_csv, report_path)

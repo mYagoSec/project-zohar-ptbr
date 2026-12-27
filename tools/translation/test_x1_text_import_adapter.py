@@ -1,8 +1,10 @@
 """Tests for the local X1 font-aware import CSV adapter."""
 
 from pathlib import Path
+import base64
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import os
@@ -94,6 +96,65 @@ class ImportAdapterTests(unittest.TestCase):
             ],
         )
 
+    def test_readback_mode_imports_exact_translated_executable_bytes_without_calling_codec(self):
+        payload = b"\x0c\x80\x80\x80A\x8c\xa4"
+        digest = hashlib.sha256(payload).hexdigest()
+        source_id = "source:main_key"
+        rpt = report([mapping("main_key", "English", "field", source_id)])
+        readback = {
+            source_id: {
+                "changed": True,
+                "references_agree": True,
+                "original_sha256": "0" * 64,
+                "translated_sha256": digest,
+                "translated_bytes_b64": base64.b64encode(payload).decode("ascii"),
+            }
+        }
+        output, summary = adapter.prepare_rows(
+            rpt, self.rows, self.by_id, None, family="main", raw_readback=readback
+        )
+        self.assertEqual(output[0]["text"], "{0c 80 80 80 41 8c a4}")
+        self.assertEqual(self.codec.calls, [])
+        self.assertEqual(summary["encoded_rows"], 1)
+        self.assertEqual(summary["byte_source"], "translated-executable-readback")
+
+    def test_readback_mode_skips_unchanged_rows_and_refuses_disagreement_or_bad_hashes(self):
+        source_ids = ["source:main_key", "source:battle_key", "source:ascii_key"]
+        rpt = report([
+            mapping("main_key", "English", "field", source_ids[0]),
+            mapping("battle_key", "Enemy", "battle", source_ids[1]),
+            mapping("ascii_key", "Current", "ascii", source_ids[2]),
+        ])
+        same = hashlib.sha256(b"same").hexdigest()
+        different = hashlib.sha256(b"changed").hexdigest()
+        readback = {
+            source_ids[0]: {
+                "changed": False, "references_agree": True,
+                "original_sha256": same, "translated_sha256": same,
+            },
+            source_ids[1]: {
+                "changed": True, "references_agree": False,
+                "original_sha256": same, "translated_sha256": different,
+                "translated_bytes_b64": base64.b64encode(b"changed").decode("ascii"),
+            },
+            source_ids[2]: {
+                "changed": False, "references_agree": True,
+                "original_sha256": same, "translated_sha256": different,
+            },
+        }
+        output, summary = adapter.prepare_rows(
+            rpt, self.rows, self.by_id, None, family="main", raw_readback=readback
+        )
+        by_id = {row["id"]: row for row in output}
+        self.assertEqual(by_id["main_key"]["text"], "English")
+        self.assertEqual(by_id["battle_key"]["text"], "Enemy")
+        self.assertEqual(by_id["ascii_key"]["text"], "Current")
+        self.assertEqual(summary["unchanged_source_rows_skipped"], 1)
+        self.assertEqual(summary["encoded_rows"], 0)
+        self.assertEqual(summary["refused_rows"], 2)
+        self.assertTrue(any("references do not all resolve" in x["reason"] for x in summary["refused"]))
+        self.assertTrue(any("inconsistent source hashes" in x["reason"] for x in summary["refused"]))
+
     def test_ov01_requires_battle_csv_and_keeps_battle_profile(self):
         rpt = report([mapping("battle_key", "Batalha", "battle")], family="ov01")
         output, summary = adapter.prepare_rows(
@@ -183,6 +244,34 @@ class ImportAdapterTests(unittest.TestCase):
         rpt = report([mapping("main_key", "HAS NUL", "field")])
         _, summary = adapter.prepare_rows(rpt, self.rows, self.by_id, NulCodec())
         self.assertIn("zero byte", summary["refused"][0]["reason"])
+
+    def test_raw_readback_still_respects_hidden_and_locked_safety(self):
+        payload = b"PT"
+        digest = hashlib.sha256(payload).hexdigest()
+        rpt = report([
+            mapping("battle_key", "Enemy", "battle", "source:hidden", hide="not confirmed"),
+            mapping("ascii_key", "Current", "ascii", "source:locked", lock="shared pointer"),
+        ])
+        readback = {
+            "source:hidden": {
+                "changed": True, "references_agree": True,
+                "original_sha256": "0" * 64, "translated_sha256": digest,
+                "translated_bytes_b64": base64.b64encode(payload).decode("ascii"),
+            },
+            "source:locked": {
+                "changed": True, "references_agree": True,
+                "original_sha256": "0" * 64, "translated_sha256": digest,
+                "translated_bytes_b64": base64.b64encode(payload).decode("ascii"),
+            },
+        }
+        output, summary = adapter.prepare_rows(
+            rpt, self.rows, self.by_id, None, family="main",
+            raw_readback=readback, include_hidden=False,
+        )
+        self.assertEqual(summary["encoded_rows"], 0)
+        self.assertEqual(summary["refused_rows"], 2)
+        self.assertEqual(summary["hidden_rows_seen"], 1)
+        self.assertEqual(summary["locked_rows_refused"], 1)
 
     def test_warnings_hidden_and_locked_rows_are_refused_by_default(self):
         rpt = report([
