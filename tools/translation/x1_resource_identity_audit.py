@@ -255,9 +255,15 @@ def run_audit(
             f"Expected zmod --raw output folder not found: {files_root}"
         )
 
-    if scope not in ("data", "visual", "media", "custom"):
+    if scope not in ("data", "visual", "media", "custom", "all"):
         raise ValueError(f"Unknown audit scope: {scope}")
-    if scope == "custom":
+    if scope == "all":
+        # The complete archive view: every logical resource in all three TOC chains.
+        selected = lambda _path: True
+        selected_patterns = ()
+        expected_exact = ()
+        optional_patterns = ()
+    elif scope == "custom":
         if not custom_patterns or any(not pattern.strip() for pattern in custom_patterns):
             raise ValueError("Custom identity scope requires one or more non-empty --pattern values.")
         selected_patterns = tuple(custom_patterns)
@@ -319,6 +325,10 @@ def run_audit(
             game_path = normalize_game_path(file_path.relative_to(files_root).as_posix())
             if not selected(game_path):
                 continue
+            # zmod --raw also exports synthetic scene-archive members as path#N;
+            # they have no independent TOC entry and are covered by their parent archive.
+            if scope == "all" and "#" in game_path:
+                continue
             if game_path in raw_files:
                 duplicate_raw.append(game_path)
             else:
@@ -331,13 +341,17 @@ def run_audit(
             path for path in expected_exact
             if normalize_game_path(path) not in source_entries
         ]
-        empty_patterns = unmatched_required_patterns(
-            source_entries, selected_patterns, optional_patterns
-        )
-        unmatched_optional_patterns = [
-            pattern for pattern in optional_patterns
-            if not any(matches_path_pattern(path, pattern) for path in source_entries)
-        ]
+        if scope == "all":
+            empty_patterns = []
+            unmatched_optional_patterns = []
+        else:
+            empty_patterns = unmatched_required_patterns(
+                source_entries, selected_patterns, optional_patterns
+            )
+            unmatched_optional_patterns = [
+                pattern for pattern in optional_patterns
+                if not any(matches_path_pattern(path, pattern) for path in source_entries)
+            ]
 
         identical: list[tuple[str, int]] = []
         different: list[tuple[str, int, int, str, str]] = []
@@ -376,6 +390,7 @@ def run_audit(
             "media": "MOVIE AND CAPTION SOURCE IDENTITY AUDIT",
             "data": "RESOURCE IDENTITY AUDIT",
             "custom": "TARGETED RESOURCE IDENTITY AUDIT",
+            "all": "COMPLETE ARCHIVE RESOURCE IDENTITY AUDIT",
         }[scope]
         print("XENOSAGA EPISODE I - ISO -> ZOHAR " + scope_title)
         print(f"ISO: {iso_path}")
@@ -393,7 +408,8 @@ def run_audit(
         print(f"Duplicate ISO paths: {len(source_duplicates)}")
         print(f"Duplicate raw paths: {len(duplicate_raw)}")
         print(f"Expected exact resources absent from ISO: {len(exact_missing)}")
-        print(f"Selected path patterns: {len(selected_patterns)}")
+        print("Selected path patterns: ALL archive TOC resources" if scope == "all"
+              else f"Selected path patterns: {len(selected_patterns)}")
         print(f"Wildcard patterns with no ISO matches: {len(empty_patterns)}")
         print(f"Optional path patterns absent from ISO: {len(unmatched_optional_patterns)}")
 
@@ -437,6 +453,7 @@ def run_audit(
             "media": "ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL",
             "data": "ALL_SELECTED_RESOURCES_BYTE_IDENTICAL",
             "custom": "ALL_SELECTED_CUSTOM_SOURCES_BYTE_IDENTICAL",
+            "all": "ALL_ARCHIVE_RESOURCES_BYTE_IDENTICAL",
         }[scope]
         print("AUDIT_RESULT: " + (result_label if complete else "REVIEW_REQUIRED"))
         return 0
@@ -454,6 +471,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--extract-root", type=Path,
                         help="Folder passed to zmod extract; it must contain files/data/...")
     scopes = parser.add_mutually_exclusive_group()
+    scopes.add_argument("--all", dest="all_resources", action="store_true",
+                        help="Audit every logical resource in all three archive TOC chains.")
     scopes.add_argument("--visual", action="store_true",
                         help="Audit visual source files and containers instead of text/data resources.")
     scopes.add_argument("--media", action="store_true",
@@ -472,8 +491,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.list_media_patterns:
         print(json.dumps(MEDIA_RESOURCE_PATTERNS, ensure_ascii=False))
         return 0
-    if args.custom_patterns and (args.visual or args.media):
-        parser.error("--pattern cannot be combined with --visual or --media")
+    if args.custom_patterns and (args.visual or args.media or args.all_resources):
+        parser.error("--pattern cannot be combined with --all, --visual or --media")
     missing = [
         name for name, value in (
             ("--iso", args.iso),
@@ -486,7 +505,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return run_audit(
             args.iso, args.extractor_root, args.extract_root,
-            scope="custom" if args.custom_patterns else "visual" if args.visual else "media" if args.media else "data",
+            scope="all" if args.all_resources else "custom" if args.custom_patterns else "visual" if args.visual else "media" if args.media else "data",
             custom_patterns=tuple(args.custom_patterns or ()),
         )
     except Exception as exc:

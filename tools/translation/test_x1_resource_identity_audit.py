@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -170,6 +171,33 @@ def main() -> int:
               "the movie/caption manifest can be requested without ISO arguments")
     check(json.loads(media_manifest_output.getvalue()) == list(audit.MEDIA_RESOURCE_PATTERNS),
           "the JSON media manifest output exactly matches the audited movie/caption patterns")
+
+    # The all-resources mode must select the complete three-chain archive view,
+    # without requiring a human-maintained glob manifest.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        iso_path = root / "translated.iso"
+        iso_path.write_bytes(b"test")
+        extractor_root = root / "extractor"
+        extractor_root.mkdir()
+        extract_root = root / "raw"
+        extract_root.mkdir()
+        captured = {}
+        original_run_audit = audit.run_audit
+        def capture_all_scope(iso, extractor, extracted, scope="data", custom_patterns=()):
+            captured.update(scope=scope, custom_patterns=custom_patterns)
+            return 0
+        audit.run_audit = capture_all_scope
+        try:
+            check(audit.main([
+                "--all", "--iso", str(iso_path),
+                "--extractor-root", str(extractor_root),
+                "--extract-root", str(extract_root),
+            ]) == 0, "the complete archive audit CLI exits successfully")
+        finally:
+            audit.run_audit = original_run_audit
+        check(captured == {"scope": "all", "custom_patterns": ()},
+              "--all selects every logical archive resource without selective patterns")
     check(audit.iso_entry_game_path(r"tanaka\CASINO.res") == "data/tanaka/casino.res",
           "chain TOC paths receive the game data prefix")
     check(audit.iso_entry_game_path(r"data\umn\header.lst") == "data/umn/header.lst",
