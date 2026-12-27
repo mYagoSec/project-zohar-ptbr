@@ -4720,5 +4720,5 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 
 - A execução relatada não alterou ISO, packs ativos, checkout, dump ou rascunhos anteriores. Não executou `zmod diff/check`, empacotamento ZPK, instalação ou gameplay.
 - A investigação de áudio/SED permanece estacionada. Esta etapa trata exclusivamente da cobertura de texto OV10 do Episode I.
-- Estado da branch: antes deste registro documental, `work/ptbr-compat` estava 468 commits à frente e 0 atrás de `main`; após este commit do handoff, está 469 à frente e 0 atrás. Merge base inalterado. Nenhuma operação de merge/rebase/force-push ou alteração de base.
+- No início desta revisão local, `work/ptbr-compat` estava 468 commits à frente e 0 atrás de `main`, com merge base inalterado. Os commits desta atualização são apenas documentais e permanecem na branch de trabalho. Nenhuma operação de merge/rebase/force-push ou alteração de base.
 
