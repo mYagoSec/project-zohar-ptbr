@@ -172,7 +172,6 @@ static int scan_file_id_2110(const char *pack_path) {
     uint64_t entry_count;
     uint64_t entry_index;
     unsigned int containers = 0;
-    unsigned int banks_seen = 0;
     unsigned int malformed = 0;
     unsigned int matches = 0;
     unsigned int conflicts = 0;
@@ -205,7 +204,7 @@ static int scan_file_id_2110(const char *pack_path) {
             strcmp(info.key + key_size - 4, ".bin") != 0)
             continue;
         containers++;
-        if (info.size < 8 || info.size > UINT32_MAX || info.size > SIZE_MAX) {
+        if (info.size < 8 || info.size > UINT32_MAX) {
             malformed++;
             continue;
         }
@@ -279,7 +278,6 @@ static int scan_file_id_2110(const char *pack_path) {
                 continue;
 
             matches++;
-            banks_seen++;
             effect_count = u16_at(sed, 0x1a);
             bank_id = u16_at(sed, 0x1c);
             wave_bank_id = u16_at(swd, 0x12);
@@ -330,8 +328,12 @@ static int scan_file_id_2110(const char *pack_path) {
                     FileId2110Variant *other = &variants[previous];
                     int identical = other->size == sed_size &&
                                     memcmp(other->bytes, sed, sed_size) == 0;
-                    printf("    duplicate 0x2110 with %s [tag=0x%08x] bank %u: %s\n",
+                    printf("    duplicate 0x2110 with %s [tag=0x%08x] bank %u "
+                           "(%s tag, effect_count=%u, SED size=%u, FNV64=0x%016llx): %s\n",
                            other->path, (unsigned int)other->tag, other->bank,
+                           other->tag == info.tag ? "same" : "different",
+                           (unsigned int)other->effect_count, (unsigned int)other->size,
+                           (unsigned long long)other->hash,
                            identical ? "identical SED bytes" : "DIFFERENT SED CONTENT");
                     if (!identical)
                         conflicts++;
