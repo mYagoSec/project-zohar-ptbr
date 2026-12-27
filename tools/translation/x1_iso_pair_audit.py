@@ -136,11 +136,28 @@ def _archive_records(iso: Any, chains_module: Any, toc_module: Any, arx_module: 
     resources: Dict[str, dict] = {}
     duplicates: list[str] = []
     counts: Dict[str, int] = {}
+    readers: Dict[int, Any] = {}
+    parsed_entries: Dict[int, list[Any]] = {}
     for chain in chains_module.available_chains(iso):
-        reader = chains_module.ChainReader(iso, chain)
-        entries = toc_module.parse_toc(reader.toc_bytes(), chains_module.CHAINS[chain][0])
-        counts[str(chain)] = len(entries)
-        for entry in entries:
+        readers[chain] = chains_module.ChainReader(iso, chain)
+        parsed_entries[chain] = toc_module.parse_toc(
+            readers[chain].toc_bytes(), chains_module.CHAINS[chain][0]
+        )
+        counts[str(chain)] = len(parsed_entries[chain])
+    total_entries = sum(counts.values())
+    completed = 0
+    last_progress = time.monotonic()
+    for chain in chains_module.available_chains(iso):
+        reader = readers[chain]
+        for entry in parsed_entries[chain]:
+            completed += 1
+            now = time.monotonic()
+            if completed == 1 or completed == total_entries or now - last_progress >= 1.0:
+                print(
+                    f"  TOC {chain}: {completed:,}/{total_entries:,} recursos percorridos...",
+                    flush=True,
+                )
+                last_progress = now
             key = normalize_path("data/" + entry.path)
             if key in resources:
                 duplicates.append(key)
