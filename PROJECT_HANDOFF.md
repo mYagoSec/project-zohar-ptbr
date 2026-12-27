@@ -4951,3 +4951,11 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Imprime somente contagens por extensão, cadeia e combinação de escopos: diferentes dentro do manifesto de dados/texto, visual, mídia, união de qualquer escopo e fora de todos. Nenhum caminho, nome de arquivo, hash ou conteúdo de recurso é impresso.
 - O script não analisa SED/SWD, não extrai recursos e não cria/instala ZPK.
 - Próximo passo: executar uma vez e compartilhar apenas tabelas agregadas. Priorizar então os recursos diferentes que estejam fora de todos os manifestos anteriores, sobretudo .bin não selecionados, .vds/.vdm e texto/dados ainda sem cobertura; não voltar a trabalhar nos EVT/UML/PSS que já tenham prova de preservação.
+
+
+#### Verificação estática do helper de cruzamento
+
+- `crosswalk-x1-iso-delta-v1-20261227.py` passou em `py_compile`.
+- O teste sintético local validou a contagem da união sem dupla contagem, interseções data+visual, seleção por extensão e cadeia, caminhos fora dos manifestos e validação de consistência do relatório.
+- O teste foi feito com relatório e matcher sintéticos: ele valida o código do agregador, não representa uma execução sobre o JSON real do usuário.
+- A execução real deste helper permanece pendente; o único próximo input necessário é a saída agregada por escopo/extensão/cadeia.
