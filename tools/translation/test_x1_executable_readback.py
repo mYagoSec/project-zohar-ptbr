@@ -44,6 +44,10 @@ def main() -> int:
     check(missing["translated_sha256"] is None, "unreadable destinations have no fake digest")
     check(missing["references_agree"] is False, "unreadable destinations are unsafe to import")
 
+    # Empty source references must never be treated as a successfully mapped row.
+    check(not missing["references_agree"],
+          "rows without one agreeing translated destination are marked unsafe")
+
     print("X1 executable read-back tests passed.")
     return 0
 

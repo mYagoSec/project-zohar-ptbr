@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Build a local Zohar X1 text-table CSV from a mapped retail translation dump.
+"""Build a local Zohar X1 text-table CSV from mapped retail translation data.
 
-The input report comes from x1_ovl_table_bridge.py after txfam_ovl.py has dumped
-the user's translated retail image. The base CSV must come from zmod extract on
-the matching, unmodified base data. This tool preserves that CSV's original and
-context columns while encoding each translated string with the extractor's
-font-aware txcodec and storing the resulting bytes as Zohar hexadecimal tags.
+The base CSV comes from zmod extract on the matching original project data.
+This tool preserves its original/context columns and writes translated bytes
+as Zohar hexadecimal tags. It can encode display text with txcodec or import
+exact bytes from the local executable-readback report without re-encoding.
 
-It does not read an ISO, create a ZPK, or alter game files. Keep the report and
-generated CSV local until they have been checked with zmod diff and zmod check.
+It does not create a ZPK or alter an ISO/game executable. Keep all source
+reports and generated CSVs local; validate the result with zmod diff/check.
 """
 
 from __future__ import annotations

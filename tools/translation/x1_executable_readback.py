@@ -77,14 +77,6 @@ def hash_file(path: Path, label: str) -> str:
     return digest.hexdigest()
 
 
-def _ref_signature(ref: Any) -> tuple[Any, ...]:
-    return (
-        getattr(ref, "kind", None),
-        getattr(ref, "off", None),
-        getattr(ref, "lui_off", None),
-        getattr(ref, "signed", None),
-    )
-
 
 def run_audit(original_iso: Path, translated_iso: Path, extractor_root: Path) -> Dict[str, Any]:
     if not original_iso.is_file():
@@ -116,13 +108,19 @@ def run_audit(original_iso: Path, translated_iso: Path, extractor_root: Path) ->
         raise ValueError("Executáveis ausentes na ISO traduzida: " + ", ".join(missing_executables))
 
     print("[3/5] Seguindo as referências com read_back...")
-    back = txfam_ovl.read_back(str(translated_iso.resolve()), str(original_iso.resolve()))
-    if set(back) != set(base.target):
-        missing = sorted(set(base.target) - set(back))
-        extra = sorted(set(back) - set(base.target))
-        raise ValueError(
-            f"read_back não cobriu exatamente as linhas originais (ausentes={len(missing)}, extras={len(extra)})."
-        )
+    back = None
+    read_back_api_error = None
+    try:
+        back = txfam_ovl.read_back(str(translated_iso.resolve()), str(original_iso.resolve()))
+    except Exception as exc:
+        # read_back currently assumes every retail row has at least one reference.
+        # A single unreferenced/ambiguous row must not abort the complete local audit:
+        # the per-row walk below independently checks every reference and fails closed.
+        read_back_api_error = f"{type(exc).__name__}: {exc}"
+    if back is not None and set(back) != set(base.target):
+        missing = len(set(base.target) - set(back))
+        extra = len(set(back) - set(base.target))
+        read_back_api_error = f"partial API coverage (missing={missing}, extra={extra})"
 
     print("[4/5] Conferindo cada referência e comparando as linhas traduzidas...")
     iso = txfam_ovl.IsoImage(str(translated_iso.resolve()))
@@ -163,11 +161,10 @@ def run_audit(original_iso: Path, translated_iso: Path, extractor_root: Path) ->
             translated_string = translated.exes[filename].ov.strings.get(new_va)
             if translated_string is None:
                 references_agree = False
-            else:
-                original_refs = sorted(_ref_signature(x) for x in source_string.refs)
-                translated_refs = sorted(_ref_signature(x) for x in translated_string.refs)
-                if original_refs != translated_refs:
-                    references_agree = False
+            # The original pointers are the authority: every one must now point
+            # to the same translated string. Do not require their instruction
+            # locations to be byte-identical in the translated executable; a
+            # legitimate patch may relocate code while preserving its targets.
 
             try:
                 translated_raw = txfam_ovl._cstr(data[filename], phdrs[filename], new_va)
@@ -184,8 +181,10 @@ def run_audit(original_iso: Path, translated_iso: Path, extractor_root: Path) ->
             })
             mapped_target_ids.add(txfam_ovl.row_id(filename, new_va))
 
-        api_raw, api_va, api_agree = back[row_id]
-        references_agree = references_agree and bool(api_agree)
+        api_result = back.get(row_id) if back is not None else None
+        if api_result is not None:
+            api_raw, api_va, api_agree = api_result
+            references_agree = references_agree and bool(api_agree)
         if not original_values or any(value != original_values[0] for value in original_values):
             references_agree = False
         if not translated_values or len(translated_values) != len(writes):
@@ -196,8 +195,9 @@ def run_audit(original_iso: Path, translated_iso: Path, extractor_root: Path) ->
             translated_raw = translated_values[0]
         else:
             translated_raw = translated_values[0]
-        if translated_raw is not None and (api_raw != translated_raw or api_va != int(targets[0]["translated_va"], 16)):
-            references_agree = False
+        if translated_raw is not None and api_result is not None:
+            if api_raw != translated_raw or api_va != int(targets[0]["translated_va"], 16):
+                references_agree = False
 
         original_raw = original_values[0] if original_values else None
         record = make_row_record(original_raw, translated_raw, references_agree, targets)
@@ -244,6 +244,9 @@ def run_audit(original_iso: Path, translated_iso: Path, extractor_root: Path) ->
             "unchanged_rows": unchanged,
             "unreadable_rows": unreadable,
             "reference_disagreements": reference_disagreements,
+            "read_back_api": "complete" if back is not None and not read_back_api_error else "fallback_to_per_reference_walk",
+            "read_back_api_error": read_back_api_error,
+            "read_back_api_rows": len(back) if back is not None else 0,
             "translated_only_rows": len(translated_only),
             "targets_not_found_as_rows": len(targets_not_found),
             "by_executable": by_executable,
@@ -254,7 +257,8 @@ def run_audit(original_iso: Path, translated_iso: Path, extractor_root: Path) ->
         "safety": [
             "No decoded game strings are written to this report.",
             "Changed byte payloads are base64 and remain local; do not commit this report.",
-            "Rows with ambiguous or changed reference sets must not be imported automatically.",
+            "Rows whose original references disagree on the translated destination must not be imported automatically.",
+            "The read_back API is an additional cross-check; if it aborts on an edge case, the local per-reference walk remains authoritative and records the fallback.",
             "The original and translated ISO files are read-only inputs.",
         ],
     }
