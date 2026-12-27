@@ -4782,3 +4782,21 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - O script foi gravado com BOM UTF-8 e CRLF para Windows PowerShell 5.1. A revisão estática confirmou que os três usos de importação de CSV chamam a função UTF-8; nenhum `Import-Csv` direto sem encoding permanece; as operações de pack/instalação/launch não estão presentes. Não há PowerShell Windows disponível neste ambiente para uma execução real.
 - Próxima tarefa: usuário executa o v2 localmente e compartilha somente os campos não textuais do resumo. Não interpretar a primeira falha como defeito no CSV ou nas traduções; nenhum gate do Zmod foi executado ainda.
 
+### 27/12/2026 — Segunda tentativa de pré-validação OV10 interrompida; validador v3 preparado
+
+#### Resultado local do v2
+
+- O usuário executou `run-x1-ov10-validation-v2-20261227.ps1`. O script interrompeu a execução ao detectar divergência de `context/original` entre tabela-base e candidata. Não chamou `zmod diff` nem `zmod check`; não criou mod, ZPK ou pack.
+- A tentativa demonstra apenas que o PowerShell comparou strings diferentes; não demonstra corrupção ou divergência real dos CSVs. O v2 usava `Import-Csv -Encoding UTF8`, enquanto o adaptador lê e escreve CSV com o módulo `csv` do Python. Para eliminar diferenças entre parsers, o gate foi trocado para o mesmo parser CSV do Python utilizado pelo adaptador.
+
+#### Validador v3 preparado
+
+- Novo arquivo versionado: `run-x1-ov10-validation-v3-20261227.ps1`.
+- SHA-256: `40643b09d43cf68028dd95bed113b2febb963ca42098396a04c0df22f77fa3f9`.
+- O script incorpora uma pequena auditoria Python local que abre base/candidato como `utf-8-sig`, valida cabeçalho, IDs únicos, conjunto completo de 416 IDs, e compara `context`/`original` pelo ID. Se houver divergência real, expõe somente o ID, o campo, comprimentos e hashes SHA-256; não imprime os valores de texto.
+- Antes de qualquer Zmod, verifica o relatório do adaptador com os mesmos gates já aceitos (120 codificadas, 8 recusadas, 5 bloqueadas, 0 warnings, 0 ocultas incluídas) e exige que `candidate-mod` contenha somente `text/card-game.csv`.
+- Se a auditoria passar, executa `zmod diff` em uma pasta temporária nova, compara via Python que a tabela reduzida corresponda exatamente às linhas alteradas do candidato e verifica que o mod contém somente `mod.toml` e `text/card-game.csv`; então executa `zmod check`.
+- Não cria ZPK, não instala, não altera ISO, packs ativos, dump ou candidato anterior. Logs brutos permanecem locais e não devem ser compartilhados.
+- O código Python incorporado foi compilado e testado localmente com CSVs sintéticos de 416 linhas, sendo um UTF-8 sem BOM e outro UTF-8 com BOM; a auditoria passou com 120 linhas alteradas. A verificação de diff sintética também passou com as 120 linhas esperadas. Isto valida somente o parser/auditor, não é execução em Windows nem resultado do Zmod real.
+- Próxima tarefa: executar o v3 localmente. Se o Python indicar divergência, enviar somente `FIRST_METADATA_MISMATCH_ID`, `FIRST_METADATA_MISMATCH_FIELD` e os hashes (sem valores dos campos). Se passar, enviar os campos resumidos do diff/check. Não empacotar ou instalar independentemente do resultado.
+
