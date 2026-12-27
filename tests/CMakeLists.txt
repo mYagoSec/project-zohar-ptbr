@@ -26,6 +26,14 @@ function(zohar_test name)
     add_test(NAME ${name} COMMAND ${name} ${CMAKE_CURRENT_BINARY_DIR})
 endfunction()
 
+# Read the user's battle sound containers through ZFS only. Unlike the game-linked
+# sound tests below, this diagnostic works with the Windows linker too.
+add_executable(test_x1_battle_sound_data test_x1_battle_sound_data.c)
+target_link_libraries(test_x1_battle_sound_data PRIVATE zohar_base zohar_lang zohar_warnings)
+target_include_directories(test_x1_battle_sound_data PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME test_x1_battle_sound_data COMMAND test_x1_battle_sound_data)
+set_tests_properties(test_x1_battle_sound_data PROPERTIES SKIP_RETURN_CODE 77)
+
 zohar_test(test_zlog test_zlog.cpp)
 zohar_test(test_x1_uml_picture_resolver test_x1_uml_picture_resolver.c)
 target_include_directories(test_x1_uml_picture_resolver PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/ov02)
