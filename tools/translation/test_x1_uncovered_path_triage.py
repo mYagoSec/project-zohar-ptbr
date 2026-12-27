@@ -46,6 +46,7 @@ class UncoveredPathTriageTests(unittest.TestCase):
         self.rows = [
             {"kind": "archive_resource", "path": "data/yamamoto/snd/sed/effect.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/yamamoto/wpn/mmo_rd15.bin", "status": "logical_different"},
+            {"kind": "archive_resource", "path": "data/yamamoto/think/think001.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/yamamoto/other/mystery.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/yamamoto/wpn/other.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/sound/voice.vds", "status": "logical_different"},
@@ -59,21 +60,22 @@ class UncoveredPathTriageTests(unittest.TestCase):
         ]
         self.report = make_report(self.rows)
 
-    def test_distinguishes_yamamoto_sound_weapon_and_unknown_bins(self) -> None:
+    def test_distinguishes_yamamoto_sound_think_weapon_and_unknown_bins(self) -> None:
         result = classify_rows(self.report, FakeManifest)
         categories: dict[str, int] = {}
         for item in result["yamamoto_bin_groups"]:
             categories[item["category"]] = categories.get(item["category"], 0) + item["count"]
-        self.assertEqual(result["yamamoto_bin_total"], 4)
+        self.assertEqual(result["yamamoto_bin_total"], 5)
         self.assertEqual(categories["known_battle_sound_container_deferred"], 1)
+        self.assertEqual(categories["known_battle_think_program_data_requires_message_inventory"], 1)
         self.assertEqual(categories["known_weapon_model_container"], 1)
         self.assertEqual(categories["unclassified_yamamoto_bin"], 2)
 
     def test_keeps_iso9660_and_audio_counts_separate(self) -> None:
         result = classify_rows(self.report, FakeManifest)
         self.assertEqual(result["outside_iso9660_files"], 2)
-        self.assertEqual(result["outside_archive_resources"], 6)
-        self.assertEqual(result["outside_all_manifests"], 8)
+        self.assertEqual(result["outside_archive_resources"], 7)
+        self.assertEqual(result["outside_all_manifests"], 9)
         self.assertEqual(result["deferred_audio_extensions"], {".swd": 1, ".vds": 1})
         self.assertEqual(result["iso9660_extensions"], {".69": 1, ".ovl": 1})
 
