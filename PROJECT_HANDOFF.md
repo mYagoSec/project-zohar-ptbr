@@ -4435,3 +4435,33 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - A execução de CI associada ao commit mais recente é a run `52044830176`, recém-enfileirada no momento desta anotação. As runs intermediárias foram canceladas pela fila/concurrency ao chegar commits subsequentes; isso não equivale a falha de compilação. Ainda não há resultado de build nem leitura real do pack nesta anotação.
 - Limite importante: a CI pública não contém o `main.zpk` privado do usuário. Mesmo que o build/teste passe, o CTest pode marcar a etapa como skipped pela ausência de `out/x1/main.zpk`. A conclusão sobre `0x2110` só será fechada quando o executável de teste ler o pack convertido do usuário; não inferir o resultado antes disso.
 - Próximo passo: aguardar/verificar a CI #52044830176; corrigir qualquer erro de compilação/link; depois disponibilizar uma execução local única, com caminho explícito para o `main.zpk`, apenas se a build e o binário de teste estiverem confirmados. Nenhuma ISO, arquivo de pack, texto extraído ou relatório foi commitado.
+
+
+### 27/12/2026 — scanner portátil dos SEDs de ID 0x2110 validado no Windows
+
+#### Implementação final
+
+- O diagnóstico portátil está em `tests/test_x1_battle_sound_data.c`, registrado em `tests/CMakeLists.txt` como `test_x1_battle_sound_data`. Ele usa o leitor real de packs ZPK/ZFS e não liga nem inicia o driver de áudio, janela ou jogo.
+- O programa aceita um argumento opcional `[path-to-main.zpk]`; sem argumento usa `X1_TEST_MAIN_PACK`. Para o pack particular do usuário, passar o caminho explícito.
+- Antes de abrir os recursos via ZFS, chama `zfs_set_disc(files, ZFS_DISC_ALL)`. Isso é importante porque `zfs_open` inicia com tag 0 e poderia deixar invisível um recurso marcado para um disco específico.
+- Inspeciona diretamente `data\\yamamoto\\snd\\sed\\mons007.bin` (obrigatório) e `mons005.bin` (controle opcional), validando cabeçalho, offsets, assinaturas SED/SWD e tamanhos.
+- Varre também todas as entradas do `main.zpk` em `data\\yamamoto\\snd\\sed\\*.bin` e os SEDs comuns em `data\\sound\\sed\\*.SED` / `*.sed`. Isso é necessário porque `x1_ssd_SsdAddEffectData` deduplica pela chave global `file_id`: quando já há um SED registrado com o mesmo ID, retorna o ID existente sem comparar o conteúdo do novo SED.
+- Para cada SED de `file_id=0x2110`, registra caminho, tag do disco, banco, `effect_count`, tamanho, IDs de banco, validade dos índices 2–14 e se as entradas são jogáveis, vazias ou malformadas. Compara todos os bytes dos SEDs com o mesmo ID e informa duplicatas idênticas ou conteúdo diferente, com metadados das ocorrências anteriores.
+- A comparação de ocorrências entre tags diferentes deve ser interpretada com cuidado: tag 0 (comum) pode coexistir com uma tag de disco ativa; tags exclusivas de discos diferentes não necessariamente ficam carregadas na mesma sessão. O relatório mostra os valores numéricos para essa distinção.
+
+#### CI #197 — commit b7fb48576092ad45ab667259300974ab9c4d4446
+
+- Workflow: [run 52048332299](https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52048332299). Conclusão global: `success`.
+- Job `windows-x86_64`: Configure, Build, Test synthetic disc converters, Release archive, Keep the release archive e Keep the X1 battle sound inspector — todos `success`.
+- A compilação confirmou explicitamente `[2156/2468] Building C object tests/CMakeFiles/test_x1_battle_sound_data.dir/test_x1_battle_sound_data.c.obj` e `[2354/2468] Linking CXX executable tests\\test_x1_battle_sound_data.exe`.
+- CTest executou 16 testes selecionados: 13 passaram, zero falharam, e três foram marcados `Skipped`. O novo `test_x1_battle_sound_data` foi corretamente `Skipped` porque o runner público não tem `out/x1/main.zpk`. Portanto, a CI validou a compilação e a integração CTest, **não** leu os SEDs do usuário.
+- Artifact `x1-battle-sound-inspector`: ID `17951127974`, 87.411 bytes, não expirado. SHA-256 do ZIP publicado: `ae14c8271df5831de34161fc93ce22db42c608b6b53cd085a8a316bab57fe64a`. O arquivo dentro é `test_x1_battle_sound_data.exe`, publicado a partir de `build/release/tests/test_x1_battle_sound_data.exe`.
+- O artifact de release `zohar-windows-x86_64` também foi publicado; nenhum release público/tag foi criado. O job agregado `release` foi `skipped`, como esperado para um push normal.
+- Nenhum arquivo ISO, pack, conteúdo extraído, relatório local, CSV/JSON ou texto do jogo foi adicionado ao GitHub.
+
+#### Próxima etapa operacional — leitura do pack convertido do usuário
+
+- Baixar o artifact `x1-battle-sound-inspector` da run #197 e extrair o ZIP para `D:\\Zohar-MediaAudit\\x1-battle-sound-inspector`.
+- Executar `test_x1_battle_sound_data.exe` com o pack já existente em `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\\converted\\main.zpk`.
+- O programa é somente leitura. A saída necessária para a análise seguinte são as linhas `mons007.bin:`, `0x2110 match:`, `0x2110 standalone SED:`, `duplicate 0x2110` e o resumo `SED ID 0x2110 scan:`. Não pedir ISO, pack, log completo ou novos arquivos.
+- Interpretação futura: (1) se MONS007 tiver `effect_count <= 14`, o próprio banco não cobre os índices do log; (2) se MONS007 tiver contagem maior, mas houver outro SED com o mesmo ID e bytes/conteúdo diferentes, investigar a ordem em que o driver registrou primeiro o ID e o estado dos bancos globais; (3) se todas as ocorrências de 0x2110 forem idênticas e cobrirem os índices, esta hipótese de colisão fica enfraquecida e a próxima análise deve rastrear qual ID/índice real chega à chamada e o ciclo de descarte/reuso do registro. Nenhum áudio deve ser substituído nem corrigido antes dessa leitura.
