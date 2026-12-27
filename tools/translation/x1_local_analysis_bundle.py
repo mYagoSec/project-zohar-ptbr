@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import sys
+import shutil
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -344,6 +345,26 @@ def build_bundle(
             existing_file.unlink()
 
     volumes = plan_volumes(rows, max_part_bytes)
+    required_payload_bytes = sum(
+        (side_metadata(row, side) or (0, ""))[0]
+        for row in rows
+        for side in ("original", "translated")
+    )
+    reserve_bytes = 1024 * 1024 * 1024
+    free_bytes = shutil.disk_usage(out_dir).free
+    minimum_required = required_payload_bytes + reserve_bytes
+    print(
+        f"Espaço livre no destino: {free_bytes / (1024 ** 3):.2f} GiB; "
+        f"reserva estimada: {required_payload_bytes / (1024 ** 3):.2f} GiB "
+        f"+ 1.00 GiB de margem.",
+        flush=True,
+    )
+    if free_bytes < minimum_required:
+        raise OSError(
+            "Espaço insuficiente no volume de destino. A exportação foi interrompida antes "
+            "de criar qualquer ZIP. Libere espaço no destino ou escolha D:/E: com espaço "
+            "suficiente; o coletor nunca usará C: automaticamente."
+        )
     IsoImage, chains_module, toc_module, arx_module, identity_audit = _load_extractor_modules(extractor_root)
 
     print("[1/4] Abrindo as ISOs em modo somente leitura...")
