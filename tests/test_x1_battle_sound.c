@@ -430,8 +430,9 @@ static int loaded_wave_bank(int id) {
     return value;
 }
 
-int main(void) {
-    FILE *probe = fopen(PACK_PATH, "rb");
+int main(int argc, char **argv) {
+    const char *pack_path;
+    FILE *probe;
     ZfsSystem *files;
     ZaBank *bank;
     Container party_file;
@@ -449,14 +450,20 @@ int main(void) {
     Level hit;
     int b;
 
+    if (argc > 2) {
+        printf("usage: %s [path-to-main.zpk]\n", argv[0]);
+        return 2;
+    }
+    pack_path = argc == 2 ? argv[1] : PACK_PATH;
+    probe = fopen(pack_path, "rb");
     if (!probe) {
-        printf("skipped: %s does not exist\n", PACK_PATH);
+        printf("skipped: %s does not exist\n", pack_path);
         return 77;
     }
     fclose(probe);
     files = zfs_create(2);
-    if (!files || zfs_mount_pack(files, PACK_PATH, 0, 0) != 0) {
-        printf("cannot mount %s\n", PACK_PATH);
+    if (!files || zfs_mount_pack(files, pack_path, 0, 0) != 0) {
+        printf("cannot mount %s\n", pack_path);
         return 1;
     }
     CHECK_INT(zmem_reserve((size_t)64 << 20), Z_OK);
