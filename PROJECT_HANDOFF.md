@@ -4632,3 +4632,42 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - A captura de texto atualmente disponível não contém o bloco de erro. A próxima correlação depende somente do trecho do arquivo real `runtime-profile\data\logs\zohar.log` em volta de `Ssd function error` / `0x21100002`, incluindo as linhas vizinhas `SE Play`, `sndSeTrans`, `dataSndSeLoad` e `NBread` que existirem.
 - Solicitar/compartilhar apenas esse trecho filtrado, idealmente até 10 linhas antes e 10 depois do erro. Não pedir outra batalha, ISO, `main.zpk`, bancos SED/SWD, dumps ou log integral.
 - Até essa correlação, o estado é: origem dos dois SEDs candidatos e seus índices inválidos confirmados; uso de `0x21B2` na ação específica do MONS007 confirmado; vínculo do erro -19 a uma das variantes `0x2110` em runtime ainda não identificado.
+
+### 27/12/2026 — Log de runtime recuperado: erro 0x2110 correlacionado ao banco físico 2
+
+#### Captura examinada
+
+- O usuário localizou dois logs no perfil de validação criado em 26/12/2026: zohar.log (84.958 bytes, atualizado às 22:08) e zohar.1.log (88.398 bytes, atualizado às 14:10). Apenas zohar.log contém o erro; zohar.1.log não contém nenhum dos identificadores pesquisados.
+- A captura vem de D:\\Zohar-MediaAudit\\zohar-mod-validation-profile-ffa1950b66ed459f8c85f4a24613e318\\data\\logs\\zohar.log. O trecho relevante está nas linhas 613–687 do arquivo.
+- Sequência inicial:
+  - 5655.295: sndSeTrans: 8464 8464, isto é, os handles retornados são 0x2110.
+  - 5655.307: SE Play bank=2 id=17 no=1.
+  - 5658.673: SE Play bank=2 id=17 no=2.
+  - 5658.679: sndSeTrans: 10162 10162, isto é, os handles retornados são 0x27B2.
+  - 5658.704: Ssd function error: -19,0x21100002.
+  - 5658.707: SE Play bank=4 id=2 no=1.
+- Depois disso, as chamadas SE Play bank=2 id=17 avançam de no=3 até no=14, e os erros correspondentes avançam de 0x21100003 até 0x2110000e. O primeiro índice rejeitado é 2; todos os índices seguintes dessa sequência também são rejeitados.
+- A sequência de 0x2110 já não é hipotética: o SSD recebeu pedidos de reprodução com file ID 0x2110 e índices 2–14 durante a ação de dano do MONS007. Não é necessário pedir outra batalha para provar o erro.
+
+#### Correlação com os slots físicos e reinterpretação de 0x27B2
+
+- Em snd.c, x1_sndSeTrans chama x1_sndBankGet para selecionar o slot físico e registra os dois handles retornados por x1_xglSoundSendSed e x1_xglSoundSendSwd. Portanto, as linhas sndSeTrans: 8464 8464 e 10162 10162 representam resultados dos envios SED/SWD, não o número do seType.
+- x1_sndBankGet envia o som id=17 de uma unidade de jogador não-AGWS ao slot físico 2. O tipo 17 de KOS-MOS é compatível com a resolução do nome km_wp1; as linhas anteriores também registram o carregamento de kosm_wp1.bin e kos_bw01.bin. Isso aponta fortemente para km_wp1 como origem da primeira transferência 0x2110, embora o runtime não imprima diretamente o nome do arquivo SED na linha sndSeTrans.
+- O som de dano id=2 usa os slots físicos 4–6, começando pelo slot 4 quando ainda está livre. A reprodução imediatamente posterior, SE Play bank=4 id=2 no=1, é coerente com a segunda transferência 0x27B2 e está em outro slot físico. Portanto, 0x27B2 não substituiu o handle 0x2110 do slot 2 e não explica os pedidos inválidos desse slot.
+- A colisão global de identidade entre km_wp1.bin e etko01.bin, ambos com SED file_id/SWD bank_id 0x2110 e conteúdos diferentes, continua sendo um risco de dados independente. Esta captura identifica o caminho de reprodução no slot 2, mas não demonstra qual dos dois payloads 0x2110 foi o primeiro registrado no SSD. A proximidade com kosm_wp1.bin e o seType 17 favorece km_wp1, sem tornar a identificação do payload byte-a-byte definitiva.
+- As mensagens >>>> SetTrans err que surgem nas repetições não demonstram falha ao transferir 0x27B2. Em snd.c, essa mensagem é emitida especificamente quando se tenta transferir novamente o som de dano id=2 para um slot de dano que já foi marcado como utilizado. Isso corresponde à supressão de transferências duplicadas do efeito de dano durante os golpes subsequentes.
+
+#### Causa demonstrada e limites
+
+- O driver rejeita o índice quando index >= effect_count. O inspetor local já confirmou effect_count=2 para as duas variantes encontradas com ID 0x2110 (km_wp1.bin e etko01.bin). Logo, o índice 1 é válido, enquanto 2–14 estão fora do intervalo.
+- A captura demonstra que o caminho bank=2/id=17 solicita no=1 inicialmente e, durante a sequência de golpes, solicita no=2…14 usando o handle 0x2110. Isso liga diretamente o SSD_ERROR_EFFECT_INDEX (-19) ao descompasso entre os índices pedidos pelo jogo e a contagem declarada pelo SED 0x2110.
+- x1_sndConvHitSe retorna 2 para o impacto normal e x1_scenarioBatExecMain soma esse valor ao hitIndex do alvo. Essa lógica é consistente com a sequência crescente no=2…14 observada. A causa imediata do erro está demonstrada; ainda é preciso determinar se o comportamento correto é limitar/transformar o índice, corrigir o mapeamento de seType/arquivo ou recuperar um SED correto que contenha os efeitos esperados.
+- Não alterar o driver, não aumentar artificialmente effect_count, não remapear globalmente o ID 0x2110 e não substituir áudio antes de concluir a auditoria do chamador e do recurso esperado. Nenhum arquivo do jogo, SED, SWD ou pack foi alterado nesta etapa.
+
+#### Próximo passo — auditoria estática, sem nova batalha
+
+1. Seguir x1_scenarioBatExecMain, x1_sndConvHitSe e o caminho que escolhe seType=17 para estabelecer por que a sequência de hits requisita 2…14.
+2. Confirmar no recurso de origem e no main.zpk convertido se km_wp1.bin está preservado com effect_count=2 e se esse é realmente o SED esperado para o ataque de KOS-MOS.
+3. Examinar se o uso de hitIndex deveria ser limitado ao número de efeitos do SED ou se a seleção do arquivo está incorreta. Qualquer correção deve preservar os índices e sons que existem no jogo, sem silenciar ou trocar efeitos por tentativa.
+4. Não pedir nova batalha ao usuário. A captura existente já comprova a sequência de erro. Atualizar este handoff novamente quando a causa de seleção/contagem tiver uma conclusão estática suficiente para justificar uma correção.
+
