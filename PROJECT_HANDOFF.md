@@ -4834,7 +4834,7 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 #### Pedido do usuário e esclarecimento do estado
 
 - O usuário apontou corretamente que a sequência recente de OV10 estava validando somente uma tabela de 416 linhas, enquanto o objetivo principal é recuperar todas as alterações PT-BR já existentes na ISO traduzida e fazer o port aceitá-las. O ZPK OV10 de teste não é o mod final e não cobre a tradução do disco.
-- O ZPK local de teste OV10 foi criado e validado com sucesso: 13.830 bytes, SHA-256 `de4be58d7a5b123238141193694c4ab793ac3d7d5db40935678574e528afdbc e` (sem espaço; hash completo deve ser lido do console do usuário), um único arquivo/tabela de texto, `zmod check` exit 0, zero erros e zero conflitos. Permanece somente em TEMP; não foi instalado nem ativado. Este é apenas um teste isolado da via de importação OV10.
+- O ZPK local de teste OV10 foi criado e validado com sucesso: 13.830 bytes, SHA-256 `de4be58d7a5b123238141193694c4ab793ac3d7d5db40935678574e528afdbce` (sem espaço; hash completo deve ser lido do console do usuário), um único arquivo/tabela de texto, `zmod check` exit 0, zero erros e zero conflitos. Permanece somente em TEMP; não foi instalado nem ativado. Este é apenas um teste isolado da via de importação OV10.
 - A ordem de trabalho descrita nos blocos B–F continua sendo a referência; para não confundir uma validação de tabela com o objetivo global, retomar o fluxo de inventário/delta integral antes de novas tabelas ou novos ZPKs isolados.
 
 #### Ferramenta existente para a etapa que o usuário está pedindo
