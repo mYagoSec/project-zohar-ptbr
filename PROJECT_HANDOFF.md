@@ -4829,3 +4829,42 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - A cobertura automática aceita para OV10 é de 120 linhas; oito recusas foram revisadas individualmente e mantidas fora (cinco bloqueadas, duas sem conteúdo linguístico a traduzir e uma lacuna japonesa condicionalmente visível sem tradução PT-BR já comprovada).
 - Investigação de áudio/SED segue estacionada. Nenhum conteúdo protegido foi enviado ao repositório. Não há merge/rebase/force-push nem alteração de base.
 
+### 27/12/2026 — Correção da ordem de trabalho: comparação integral entre ISO original e traduzida antes de continuar os mods de tabela
+
+#### Pedido do usuário e esclarecimento do estado
+
+- O usuário apontou corretamente que a sequência recente de OV10 estava validando somente uma tabela de 416 linhas, enquanto o objetivo principal é recuperar todas as alterações PT-BR já existentes na ISO traduzida e fazer o port aceitá-las. O ZPK OV10 de teste não é o mod final e não cobre a tradução do disco.
+- O ZPK local de teste OV10 foi criado e validado com sucesso: 13.830 bytes, SHA-256 `de4be58d7a5b123238141193694c4ab793ac3d7d5db40935678574e528afdbc e` (sem espaço; hash completo deve ser lido do console do usuário), um único arquivo/tabela de texto, `zmod check` exit 0, zero erros e zero conflitos. Permanece somente em TEMP; não foi instalado nem ativado. Este é apenas um teste isolado da via de importação OV10.
+- A ordem de trabalho descrita nos blocos B–F continua sendo a referência; para não confundir uma validação de tabela com o objetivo global, retomar o fluxo de inventário/delta integral antes de novas tabelas ou novos ZPKs isolados.
+
+#### Ferramenta existente para a etapa que o usuário está pedindo
+
+- O fork já contém `tools/translation/x1_iso_pair_audit.py` (blob `d6e194526332e6a3bd086eee7c3c5c29f85c272b`) e `tools/translation/test_x1_iso_pair_audit.py` (blob `b2b886b75ae1505dda445ff5299e9e9ea3cb6504`).
+- A ferramenta recebe `--original-iso`, `--translated-iso`, `--extractor-root`, `--out` e opcionalmente `--csv-out`. Abre ambas as ISOs somente para leitura, exige boot/edição compatível e as três chains 0/1/2, percorre todas as entradas das três TOCs e os arquivos ISO9660 fora das chains.
+- A comparação é por caminho lógico e conteúdo recebido pelo runtime: os recursos ARX válidos são expandidos conforme a regra do jogo; recursos marcados como packed mas sem cabeçalho ARX válido são comparados como bytes crus. O relatório distingue `logical_identical`, `logical_different`, `only_original`, `only_translated` e `read_error`, além de alterações físicas de layout e armazenamento (`layout_changed`, `storage_changed`).
+- O relatório JSON/CSV contém caminhos, tamanhos, hashes, localização física e estados; não contém strings, bytes de recursos, imagens ou áudio. O código não altera as imagens de disco.
+- Os testes existentes cobrem a classificação sintética de recursos idênticos após relocação/recompressão, recursos diferentes, ausentes e erro de leitura. A ferramenta **não tem execução real das duas ISOs registrada neste handoff**; não afirmar que a comparação integral já foi feita.
+- Limite importante: o auditor prova diferenças de recursos, mas não decide quais diferenças são tradução, correção, repack, alteração de TOC ou conteúdo não textual, e não altera o Zohar para aceitar nada. Essas etapas exigem triagem por formato e comparação com os packs/recursos que o port realmente carrega.
+
+#### O que já foi feito — comparações distintas, não substitutas da ISO-pair audit
+
+- Inventário metadata-only de uma ISO PT-BR: 9.188 entradas em três chains; 5.185 cobertas por pelo menos um manifesto seletivo e 4.003 fora desses manifestos. O inventário não lê payloads.
+- Comparação de identidade da ISO PT-BR contra a extração raw do Zohar: 929/929 recursos selecionados de dados/texto/cenas idênticos; 236/236 recursos selecionados de mídia idênticos; auditorias visuais seletivas também foram executadas em escopos limitados. Esses resultados respondem se os recursos selecionados da ISO chegam intactos ao pack convertido, não quais recursos a tradução mudou em relação ao disco-base.
+- OV10: uma tabela isolada de 416 linhas, 120 alterações codificadas e validadas por `zmod diff`, `zmod check` e ZPK de teste. Não equivale à extração ou ao merge de todas as alterações do disco.
+
+#### Sequência global retomada
+
+1. Identificar inequivocamente a ISO USA limpa usada como base e a ISO PT-BR resultante do patch/tradução. Não assumir que o mesmo nome de arquivo prove qual papel ela ocupa ou que o patch foi aplicado sobre a revisão correta.
+2. Executar `x1_iso_pair_audit.py` nas duas imagens read-only e recolher as contagens completas de `logical_identical`, `logical_different`, `only_original`, `only_translated`, `read_error`, `layout_changed` e `storage_changed`. Manter JSON/CSV locais e compartilhar somente contagens agregadas e estados necessários.
+3. Cruzar o conjunto inteiro de caminhos alterados/exclusivos com o inventário de 9.188 recursos e os manifestos por família: boot ELF/overlays e tabelas do programa; tabelas binárias; EVT/UML e diálogos; fontes/glyphs; imagens/texturas/modelos; filmes/mídia; formatos restantes. Separar mudança lógica de simples relocação/recompressão.
+4. Para cada recurso logicamente diferente, verificar se a diferença é texto PT-BR, imagem/texture de tradução, dado binário traduzido, asset não linguístico, conteúdo removido/novo ou erro de leitura. Comparar então com `main.zpk`, `render.zpk`, tabelas do projeto e capacidades de importação/exportação do Zohar.
+5. Classificar cada diferença como preservada automaticamente, integrada por recurso/mod, ainda sem suporte no port, ou não relacionada à tradução. Só desenvolver conversores/hooks para diferenças comprovadas que o port não aceita. Não importar todas as diferenças cegamente.
+6. Consolidar as alterações elegíveis num único mod de integração, com `zmod diff/check`, auditoria de conteúdo do pacote e validação de runtime; evitar criar novos ZPKs de uma tabela por vez antes de entender o delta global.
+
+#### Caminhos locais e pré-condição ainda pendente
+
+- O caminho salvo para a ISO USA é `C:\\Users\\Yago\\Desktop\\Demais pastas\\xdelta\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`. O histórico informa que o usuário aplicou ou testou o patch PO.B.R.E./TransXeno sobre uma imagem americana, mas não é seguro assumir que esse caminho representa a imagem limpa em vez da imagem patchada.
+- O caminho da segunda ISO (a outra ponta do par) **não está documentado neste handoff**. Antes de fornecer um comando fechado para a auditoria de pares, recuperar o caminho exato já citado em conversa ou confirmar somente o caminho que ainda falta; não adivinhar nem sobrescrever nenhuma imagem.
+- Extractor local conhecido: `C:\\Users\\Yago\\Xenosaga1PythonExtractor`. Saídas JSON/CSV do pair audit devem ficar numa pasta nova sob `D:\\Zohar-MediaAudit`, nunca no checkout.
+- Nenhuma ISO foi alterada, nenhum arquivo protegido foi enviado ao GitHub e nenhum pack ativo foi modificado nesta retomada.
+
