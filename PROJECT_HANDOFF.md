@@ -4697,3 +4697,28 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - No ISO, active pack, prior translation draft, repository checkout or game data was changed by the failed attempt. The audio investigation remains parked; this continuation is exclusively about Episode I translation coverage.
 - Next: run the corrected helper once. It should select the OV10 source table `text/ov10.en.txt` and produce `text/card-game.csv` in the temporary base tree. If it still returns zero, stop and inspect only the short zmod stdout/stderr logs locally; do not proceed to bridge/adapter on an empty base.
 
+### 27/12/2026 — OV10 bridge aplicado ao dump local; candidato isolado aguardando revisão
+
+#### Resultado local reportado pelo usuário
+
+- Executado o helper versionado `run-x1-ov10-refresh-v2-20261227.ps1`; SHA-256 confirmado localmente: `7beb88096d6a3dd8900f821fa1eba0181d74fe424c359276d70c1b40ab17b142`. O nome versionado evita confusão com as cópias anteriores.
+- A extração somente leitura agora selecionou a origem correta `text/ov10.en.txt` e gerou a saída `text/card-game.csv`: um arquivo, 86.436 bytes. A tabela-base contém 416 linhas.
+- O dump local existente contém 8.660 linhas, das quais 564 pertencem a OV10. O mapa/bridge encontrou 128 linhas correspondentes; as 128 foram mapeadas sem linhas não resolvidas/ambíguas e sem conflitos de chave.
+- O adaptador usou o `txcodec.py` real, sem `--include-hidden` e sem `--allow-warnings`: 120 linhas codificadas, 8 recusadas, zero warnings, 8 linhas ocultas observadas, 5 linhas bloqueadas recusadas e zero linhas ocultas incluídas.
+- O CSV candidato foi criado em uma pasta temporária isolada. Caminho do workroot desta execução: `%TEMP%\\x1-ov10-refresh-869e7431302c4b80923ad0d0f38f4e21\\`. Relatórios locais: `ov10-bridge-report.json` e `ov10-adapter-summary.json`.
+- O adaptador terminou com código 1 **porque houve recusas**, não porque a extração ou a codificação das 120 linhas tenha falhado. O código de saída do adaptador retorna 1 quando `refused_rows` é maior que zero, mesmo depois de gravar o CSV candidato e o relatório. O resultado precisa continuar em `REVIEW_REQUIRED`.
+- As contagens 295/416 do mapa estático representam entradas de endereço/chave provadas no inventário; não significam que 295 linhas do dump local foram encontradas. Nesta execução, a interseção efetiva com o dump foi de 128 linhas, todas resolvidas pelo bridge.
+
+#### Próxima tarefa exata
+
+1. Ler no arquivo local `ov10-adapter-summary.json` os oito itens de `refused`, usando somente `source_id`, `key` e `reason`; não compartilhar texto-fonte/traduzido, CSV, dump ou JSON integral.
+2. Confirmar quais recusas são linhas bloqueadas e quais são exclusivamente ocultas. As bloqueadas continuam proibidas para importação. Nenhuma linha `hide` deve ser liberada em lote; só reconsiderar uma linha oculta após evidência individual de que aparece no jogo.
+3. Depois de resolver/documentar todas as oito recusas sem ignorar warnings ou travas, preparar uma nova revisão do candidato. Só então considerar `zmod diff` e `zmod check` numa árvore temporária isolada com a tabela-base correspondente. Ainda não criar ZPK, instalar pack ou pedir teste de gameplay.
+4. Não retraduzir nem inventar conteúdo: trabalhar somente com as entradas PT-BR já presentes no dump local.
+
+#### Limites e segurança
+
+- A execução relatada não alterou ISO, packs ativos, checkout, dump ou rascunhos anteriores. Não executou `zmod diff/check`, empacotamento ZPK, instalação ou gameplay.
+- A investigação de áudio/SED permanece estacionada. Esta etapa trata exclusivamente da cobertura de texto OV10 do Episode I.
+- Estado da branch conferido após os commits documentais anteriores: `work/ptbr-compat` está 468 commits à frente e 0 atrás de `main`; merge base inalterado. Nenhuma operação de merge/rebase/force-push ou alteração de base.
+
