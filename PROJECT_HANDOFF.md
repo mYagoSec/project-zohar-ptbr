@@ -5060,3 +5060,34 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 2. Quando a branch atual estiver sincronizada no Windows do usuário, executar uma vez python tools/translation/x1_uncovered_path_triage.py sobre o iso-pair-report.json já existente e compartilhar somente tabelas agregadas por diretório/categoria/contagem. Não enviar JSON/CSV/logs nem reabrir ISOs.
 3. Com essas contagens refinadas, selecionar uma família/caminho ativo confirmado e compará-lo com formatos documentados/conversores/runtime. Manter snd/sed e VDS/VDM/SWD/SED estacionados; não criar ZPK nem instalar mod sem os gates.
 4. Atualizar este handoff com o resultado do Actions e o estado local exato antes de trocar de conversa.
+
+
+### 27/12/2026 — conclusão da CI Windows e descoberta dos dados Think de batalha
+
+#### CI e correção X2
+
+- A CI 52169820820, no commit 8ed513d..., concluiu failure no Windows Build. Os testes Python, inclusive o helper refinado, passaram; a configuração CMake também passou. A compilação parou por um comentário C inválido em games/x2/include/x2_models.h: a linha `# Closes every twin. */` deveria ser comentário `/* ... */`.
+- Correção aplicada somente em work/ptbr-compat no commit 62c7718a2b8e3f00f3203390106d90405eb73233 (`fix: correct X2 model header comment`).
+- A nova CI 52174298473 concluiu success: testes Python/PowerShell, Configure, Build, Test synthetic disc converters e etapas de arquivo do workflow terminaram com sucesso. Release job foi skipped conforme o workflow. Link: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52174298473.
+- A falha de compilação anterior foi isolada a esse comentário e corrigida; não removeram-se warnings, testes ou gates para obter o sucesso.
+
+#### Resultado refinado do usuário e interpretação dos 253 .bin
+
+- O usuário executou tools/translation/x1_uncovered_path_triage.py sobre D:\\Zohar-MediaAudit e confirmou: LogicalPaths=9208, LogicalDifferent=1438, OutsideArchiveResources=393, OutsideISO9660Files=6, OutsideAllExistingManifests=399, YamamotoBinDifferent=253, SourceReportConsistency=PASS, UncoveredPathTriageGate=PASS e RESOURCE_PAYLOADS_READ=0.
+- O agrupamento real foi: data/yamamoto/snd/sed/ = 160 .bin; data/yamamoto/think/ = 93 .bin. Os outros deltas de áudio seguem: .sed=2, .swd=8, .vdm=11, .vds=119. Os 5 .ovl + 1 .69 continuam ISO9660, fora dos resources de archive.
+- Os 160 de snd/sed são containers de som de batalha conhecidos e continuam estacionados. Nenhum payload de áudio/voz foi lido.
+- Os 93 de think não são mais uma categoria genérica desconhecida. A revisão do código X1 confirma que data\\yamamoto\\think\\thinkNNN.bin são dados binários de scripts de batalha por mapa:
+  - games/x1/port/x1_think_map.c define o caminho e mapeia números de mapa para arquivos thinkNNN.bin.
+  - games/x1/src/main/res_get_path.c carrega o think file como parte dos recursos do mapa; games/x1/src/main/map_1.c entrega os bytes a x1_dataThinkDataSet.
+  - games/x1/src/ov01/cmd.c implementa o interpretador Think para programas de inimigos; os dados são blocos de halfwords little-endian com offsets relativos. A tabela de comandos inclui MSG; x1_cmdMsg usa thinkString para ler uma string null-terminated do bloco e envia o texto a x1_battleMsgPut ou x1_battleMsgPut2, que abre a janela de mensagem em batalha.
+- Portanto, esses 93 arquivos podem conter texto exibido ao jogador, além da lógica de batalha. Isso não prova que todos os 93 contenham mensagens: payloads ainda não foram examinados, e a quantidade de strings alteradas/PT-BR permanece desconhecida.
+- Não confundir esse conjunto com os containers snd/sed nem com os dados de modelo em wpn. O arquivo específico wpn/mmo_rd15.bin é um container de modelo/arma reconhecido pelo conversor, mas não apareceu no grupo real dos 253 da execução.
+
+#### Refinamento de ferramenta e próximo passo técnico
+
+- tools/translation/x1_uncovered_path_triage.py foi atualizado para classificar data/yamamoto/think/*.bin como `known_battle_think_program_data_requires_message_inventory`, mantendo o modo apenas metadados e RESOURCE_PAYLOADS_READ=0. Não extrai caminho individual nem conteúdo.
+- tools/translation/test_x1_uncovered_path_triage.py ganhou fixture de think para provar a distinção entre áudio, dados Think, modelo/arma e arquivos ainda sem classificação.
+- Commits: de9e7c10e1cd55ee313263f42d1cfb45df59ecf4 (classificação) e 1aac562878cdf2d0c72b053161f8160d78e7757c (fixture).
+- A CI acionada pelo segundo commit está queued no run 52177704964: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52177704964. Não declarar esta última alteração aprovada até esse run concluir.
+- Próxima tarefa de engenharia: desenhar um inventário local, somente leitura, dos 93 arquivos Think. O leitor deverá respeitar o container/archive e o formato VM documentado; percorrer os entry points de monster sets e spawn scripts, resolver fluxos/branches/eventos de forma conservadora e identificar apenas strings alcançáveis por MSG. Deve comparar original e traduzido e produzir contagens/IDs estáveis com saída local; não enviar strings extraídas, ISOs ou payloads ao GitHub. Não assumir que toda sequência imprimível é diálogo nem fazer substituições de bytes sem preservar offsets, alinhamento, pointers e tabelas. Depois da análise, decidir se cabe criar uma nova tabela de tradução/import adapter para mensagens Think e como escrever o arquivo no layer de mod.
+- O comando atual do usuário baixou a versão anterior do helper em Downloads; não pedir para ele rodar novamente até a CI deste refinamento passar e haver uma etapa local coerente para executar.
