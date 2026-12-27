@@ -4863,8 +4863,33 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 
 #### Caminhos locais e pré-condição ainda pendente
 
-- O caminho salvo para a ISO USA é `C:\\Users\\Yago\\Desktop\\Demais pastas\\xdelta\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`. O histórico informa que o usuário aplicou ou testou o patch PO.B.R.E./TransXeno sobre uma imagem americana, mas não é seguro assumir que esse caminho representa a imagem limpa em vez da imagem patchada.
-- O caminho da segunda ISO (a outra ponta do par) **não está documentado neste handoff**. Antes de fornecer um comando fechado para a auditoria de pares, recuperar o caminho exato já citado em conversa ou confirmar somente o caminho que ainda falta; não adivinhar nem sobrescrever nenhuma imagem.
+- ISO traduzida PT-BR (confirmada pelo usuário em 27/12/2026): `C:\\Users\\Yago\\Desktop\\Demais pastas\\xdelta\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`. É a imagem resultante da tradução PO.B.R.E./TransXeno.
+- ISO original USA (confirmada pelo usuário em 27/12/2026): `D:\\Downloads\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`. Usar como ponta `original` do comparador; será aberta somente para leitura.
+- Os papéis foram explicitamente fornecidos pelo usuário. Não perguntar novamente enquanto os arquivos existirem; validar cada caminho por `Test-Path -LiteralPath`. Não copiar, renomear, sobrescrever ou modificar as imagens.
 - Extractor local conhecido: `C:\\Users\\Yago\\Xenosaga1PythonExtractor`. Saídas JSON/CSV do pair audit devem ficar numa pasta nova sob `D:\\Zohar-MediaAudit`, nunca no checkout.
 - Nenhuma ISO foi alterada, nenhum arquivo protegido foi enviado ao GitHub e nenhum pack ativo foi modificado nesta retomada.
+
+### 27/12/2026 — par de ISOs confirmado; comparador integral preparado para execução local
+
+#### Par de entrada
+
+- ISO original USA: `D:\\Downloads\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`.
+- ISO traduzida PT-BR: `C:\\Users\\Yago\\Desktop\\Demais pastas\\xdelta\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`.
+- Papéis de cada imagem confirmados diretamente pelo usuário nesta data. O wrapper usa a primeira em `--original-iso` e a segunda em `--translated-iso`.
+- Extractor local: `C:\\Users\\Yago\\Xenosaga1PythonExtractor`. Python 3.12.10 (64-bit) já havia sido detectado em execução anterior.
+
+#### Script entregue
+
+- Arquivo: `run-x1-iso-pair-audit-v1-20261227.ps1`.
+- SHA-256: `67ed65aa499a25ad6b342cd4f212710fda62b1e0fda5832b9ae77ad7b9482167`.
+- O helper baixa duas ferramentas da revisão pinada `4106ac8312c5fa28d230c3bddf0922fdba171c9d` e verifica o Git blob SHA-1 antes de executar:
+  - `tools/translation/x1_iso_pair_audit.py`: `d6e194526332e6a3bd086eee7c3c5c29f85c272b`.
+  - `tools/translation/x1_resource_identity_audit.py`: `77b02979906c70f76adffd5987faf3fcbc7b9318`.
+- Confere a existência das duas ISOs e dos módulos `iso9660.py`, `chains.py`, `toc.py`, `arx.py`; verifica Python 3.9+ e executa `py_compile` nos helpers antes de ler as imagens.
+- O comparador examina todas as três chains/TOCs e os arquivos ISO9660 fora delas. Compara o payload lógico recebido pelo runtime; expande ARX apenas quando a assinatura/flags correspondem ao comportamento confirmado do jogo. Separa diferenças de conteúdo de mudanças de layout e armazenamento.
+- JSON/CSV e logs são escritos numa pasta nova `D:\\Zohar-MediaAudit\\x1-iso-pair-audit-v1-20261227-<GUID>\\`. O relatório contém caminhos lógicos, tamanhos, hashes, layout e status, mas não conteúdo de texto, imagem, áudio ou bytes dos recursos. O wrapper exibe somente contagens e mantém stdout/stderr detalhados locais.
+- Não extrai recursos para pastas de jogo, não executa Zmod, não cria ZPK, não instala e não altera ISO, packs, checkout ou runtime.
+- Script está em UTF-8 com BOM e CRLF. Hash e estrutura foram conferidos; esta sessão não dispõe de Windows PowerShell para executar o wrapper. A comparação real ainda depende da execução local.
+- Próximo passo: usuário executa uma vez e compartilha apenas `LogicalPaths`, contagens por status, `LayoutChanged`, `StorageChanged`, contagens de recursos por lado, duplicatas e `ReadErrors`. Não enviar JSON, CSV ou logs. Depois, cruzar as diferenças por formato/família com o inventário global e decidir quais mudanças representam tradução e quais o Zohar ainda não preserva.
+
 
