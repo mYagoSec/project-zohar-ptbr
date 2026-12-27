@@ -4310,3 +4310,43 @@ Assim, para o escopo específico da auditoria de mapeamento de texto OV02, ambas
 - Sons/notificações não causaram a divergência. A falha ocorreu na fase de validação dos arquivos, antes do `try/finally` do runner local; as notificações não participam de hashes, downloads ou seleção de fontes.
 - Correção de processo obrigatória antes de pedir nova execução: eliminar pressupostos sobre o conteúdo de pastas temporárias antigas. Preparar um bundle fechado e versionado com bootstrap, runner, bridge e adapter todos pinados à mesma referência de código; o bootstrap deve baixar para arquivos com nomes/versionamento próprios, validar os quatro hashes, verificar compatibilidade dos argumentos e só então iniciar. Preferir uma pasta nova por versão em vez de reutilizar `_ov02-runner-*` antigo. O teste CI deve cobrir esse caminho de atualização/ausência de scripts, não somente sintaxe e autoteste isolado.
 - Não solicitar que o usuário execute novamente o bootstrap atual. A próxima ação é corrigir o empacotamento e revisar o fluxo inteiro localmente/na CI antes de entregar um único comando.
+
+### 26/12/2026 — primeiro teste real do mod de texto em jogo (smoke test visual)
+
+O usuário executou o jogo pelo comando de validação anterior, que inicia zohar.exe com o mod candidato montado por --mod. O usuário confirmou que o jogo abriu e que o mod alterou substancialmente a interface. Esta é a primeira confirmação visual em runtime do mod; substitui a avaliação anterior que dizia que os testes de jogo ainda não tinham carregado o mod.
+
+#### Áreas confirmadas como traduzidas ou com tradução visível
+
+- Menu principal e navegação: aparecem em português as entradas de itens, ether, Attack Stock, Skills, personagem/equipe, A.G.W.S., forma de batalha e U.M.N.
+- Combate: nomes/descrições de ataques usados em combate aparecem traduzidos.
+- U.M.N.: as descrições de Plugin Module e E-mail aparecem em português; descrição de E-mail informa ler/responder e baixar anexos. O conteúdo de e-mails já estava em português no teste anterior.
+- Skills: comandos como Extrair, Alocar e Cancelar aparecem em português.
+- Attack Stock: comandos e explicações de alocação/uso aparecem em português (há um trecho abreviado semelhante a PTS.T, sem confirmação do significado).
+- Ether: aparecem comandos em português para cancelar/alocar/usar pontos Ether, embora parte dos rótulos esteja abreviada.
+- Menu: rótulos e descrições de várias categorias de navegação estão em português, inclusive textos relacionados a itens, Ether, Attack Stock, Skills, personagens/equipamentos, A.G.W.S., formação de batalha e U.M.N.
+
+#### Lacunas e conteúdo misto observado
+
+- U.M.N.: Plugin Module permanece como rótulo em inglês, embora sua descrição esteja traduzida. A área de E-mail ainda exibe New e No attachments. Dentro de uma mensagem, o comando de leitura aparece traduzido, mas History, Download e Cancel continuam em inglês. A barra superior mostra Mail/Folder. Tooltips continuam em inglês, por exemplo View selected mail, View history of selected mail, Download attachment e Cancel.
+- Game Options: o usuário relata que todos os nomes das opções e respectivas descrições continuam em inglês.
+- Forma de batalha: a tela ainda mostra Menu, Formation, Replace e Cancel.
+- Personagem/equipe: algumas descrições de equipamentos e elementos da interface ainda estão em inglês; os atributos aparecem em parte como siglas (HP, EP, DEF) e em parte com nomes traduzidos.
+- Tela de pausa/visualização de cutscene: o usuário relata que ainda não aparece traduzida.
+- O HUD/estado de personagem contém Next Level ou abreviação semelhante, ainda sem classificação.
+- Nomes como FG Shot, Single Line Purse, Triple Gatling Gun, R Blade e R Cannon foram vistos em áreas de personagem/combate. Não traduzir automaticamente: ainda é necessário determinar se são nomes próprios de habilidades/armas/ataques que a localização preserva, ou texto descritivo que deveria estar traduzido.
+
+#### Interpretação técnica
+
+- O mod está efetivamente montado em runtime e tem impacto visível. Portanto, as substituições de texto já integradas não são apenas válidas estruturalmente: uma parte relevante delas está sendo exibida pelo jogo.
+- A presença simultânea de textos traduzidos e rótulos ingleses na mesma tela indica cobertura parcial das tabelas/caminhos de interface, não falha global do mod.
+- Este smoke test foi qualitativo e depende do que o usuário conseguiu visitar; não representa uma auditoria completa de todas as telas, estados, tooltips ou cutscenes.
+- Não houve aprovação para criar/instalar novo ZPK ou substituir o mod de validação. O teste foi apenas de execução do candidato existente.
+- A CI #183 (run 52034783888, commit e8a1bd384843e637ba13b811cd19facef56a5e94) terminou com sucesso integral no workflow. Isso valida o estado do código até esse commit, mas não substitui validação local dos recursos/ISOs.
+
+#### Próxima direção
+
+1. Preservar a divisão entre conteúdo traduzido pela própria ISO convertida e os textos compilados em tabelas do executável/projeto Zohar.
+2. Usar esta lista de telas/strings como uma matriz inicial para cruzar com as tabelas extraídas do Zohar e com as diferenças entre a ISO original e a traduzida.
+3. Investigar primeiro as lacunas evidentes como Game Options, tooltips do U.M.N., rótulos de e-mail e comandos da formação de batalha.
+4. Classificar nomes de golpes/armas e abreviações antes de qualquer alteração; não inventar traduções e não modificar conteúdo que a ISO traduzida deixou intencionalmente em inglês.
+5. Continuar sem incluir ISO, dados do jogo, textos extraídos, CSVs, JSONs de auditoria ou relatórios locais no GitHub.
