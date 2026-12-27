@@ -4800,3 +4800,32 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - O código Python incorporado foi compilado e testado localmente com CSVs sintéticos de 416 linhas, sendo um UTF-8 sem BOM e outro UTF-8 com BOM; a auditoria passou com 120 linhas alteradas. A verificação de diff sintética também passou com as 120 linhas esperadas. Isto valida somente o parser/auditor, não é execução em Windows nem resultado do Zmod real.
 - Próxima tarefa: executar o v3 localmente. Se o Python indicar divergência, enviar somente `FIRST_METADATA_MISMATCH_ID`, `FIRST_METADATA_MISMATCH_FIELD` e os hashes (sem valores dos campos). Se passar, enviar os campos resumidos do diff/check. Não empacotar ou instalar independentemente do resultado.
 
+### 27/12/2026 — OV10 candidato aprovado por zmod diff/check; pacote local de teste preparado
+
+#### Resultado local confirmado pelo usuário
+
+- O helper `run-x1-ov10-validation-v3-20261227.ps1` passou por todas as auditorias:
+  - Base e candidato: 416/416 linhas.
+  - IDs ausentes/extras: 0.
+  - Divergência de metadata `context/original`: 0.
+  - Linhas alteradas: 120.
+  - O `zmod diff` gerou exatamente 120 linhas; 0 IDs ausentes, 0 divergências contra candidato, 0 linhas inalteradas, 0 alterações omitidas e 0 IDs inesperados.
+  - `zmod diff` exit 0; `zmod check` exit 0; 0 erros; 0 conflitos com mods ativos.
+  - O único conteúdo da pasta do mod é `mod.toml` e `text/card-game.csv`.
+- Resultado do usuário: `Gate=PASS`, `BaseRows=416`, `CandidateRows=416`, `AdapterEncodedRows=120`, `DiffModRows=120`, `ZmodCheckErrors=0`, `ActiveModConflicts=0`.
+- O v3 parou depois do `zmod check`; não criou ZPK, não instalou, não alterou packs ativos/ISO e não executou gameplay. O mod validado está em `%TEMP%\\x1-ov10-refresh-869e7431302c4b80923ad0d0f38f4e21\\validation-v3-e5ea29e9fb0548c68fe07b1fbb85133e\\ov10-review-mod\\`.
+
+#### Próxima etapa — ZPK local de teste, ainda sem instalar
+
+- Preparado `run-x1-ov10-pack-audit-v1-20261227.ps1`, SHA-256 `1799ff956a93a8717c41ec413aa1e03eac424d3edc3450ecf303a413bda717bd`.
+- O script revalida a tabela de base/candidato/diff (416/416/120, IDs e metadata, 120 IDs efetivamente alterados), exige somente `mod.toml` + `text/card-game.csv`, reexecuta `zmod check` na pasta do mod, chama `zmod pack` para um novo destino TEMP com GUID e então executa `zmod check` no próprio ZPK.
+- O gate do pacote exige um único arquivo de conteúdo, exatamente uma tabela de texto e zero outros tipos de arquivo, zero erros e zero conflitos. O script informa tamanho, SHA-256 e caminho TEMP do pacote. Logs brutos permanecem locais.
+- Não instala, não ativa, não altera a pasta de mods, packs ativos ou ISO, e não executa gameplay. Não sobrescreve artefato existente.
+- O Python embutido foi compilado e testado localmente em CSVs sintéticos UTF-8 com 416 linhas e 120 alterações; também foi validado o parser da saída de contagem do Zmod. Script gravado com BOM UTF-8 e CRLF. Não foi executado no Windows do usuário e não há resultado de pacote a declarar ainda.
+- Próxima tarefa: executar o helper local. Compartilhar apenas `Gate`, exit codes, contagens de arquivos/tabelas, erros/conflitos, tamanho e SHA-256. Depois do PASS, decidir separadamente sobre instalação/teste de gameplay; não instalar automaticamente.
+
+#### Estado de escopo
+
+- A cobertura automática aceita para OV10 é de 120 linhas; oito recusas foram revisadas individualmente e mantidas fora (cinco bloqueadas, duas sem conteúdo linguístico a traduzir e uma lacuna japonesa condicionalmente visível sem tradução PT-BR já comprovada).
+- Investigação de áudio/SED segue estacionada. Nenhum conteúdo protegido foi enviado ao repositório. Não há merge/rebase/force-push nem alteração de base.
+
