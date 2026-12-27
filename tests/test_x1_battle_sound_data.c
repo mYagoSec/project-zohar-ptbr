@@ -41,7 +41,7 @@ static int inspect_container(ZfsSystem *files, const char *name, int required) {
         return required ? 0 : -1;
     }
     size = zfs_size(file);
-    if (size < 8 || (uint64_t)size > UINT32_MAX || (uint64_t)size > SIZE_MAX) {
+    if (size < 8 || (uint64_t)size > UINT32_MAX) {
         fprintf(stderr, "%s: invalid container size %lld\n", name, (long long)size);
         zfs_close(file);
         return 0;
@@ -62,7 +62,7 @@ static int inspect_container(ZfsSystem *files, const char *name, int required) {
 
     offset_words = u32_at(bytes, 0);
     if ((offset_words & 1u) != 0) {
-        fprintf(stderr, "%s: odd number of container offset words (%u)\n", name, offset_words);
+        fprintf(stderr, "%s: odd number of container offset words (%u)\n", name, (unsigned int)offset_words);
         free(bytes);
         return 0;
     }
@@ -114,7 +114,7 @@ static int inspect_container(ZfsSystem *files, const char *name, int required) {
         bank_id = u16_at(sed, 0x1c);
         wave_bank_id = u16_at(swd, 0x12);
         printf("  bank %u: SED file_id=0x%04x effect_count=%u bank_id=0x%04x; SWD bank_id=0x%04x\n",
-               i, file_id, effect_count, bank_id, wave_bank_id);
+               i, (unsigned int)file_id, (unsigned int)effect_count, (unsigned int)bank_id,\n               (unsigned int)wave_bank_id);
 
         if (file_id == 0x2110) {
             found_2110 = 1;
@@ -122,7 +122,7 @@ static int inspect_container(ZfsSystem *files, const char *name, int required) {
                    effect_count > 2 ? "in range" : "out of range",
                    effect_count > 14 ? "in range" : "out of range");
             if (effect_count <= 2)
-                printf("; first rejected logged index: 2 (effect_count=%u)", effect_count);
+                printf("; first rejected logged index: 2 (effect_count=%u)", (unsigned int)effect_count);
             else if (effect_count <= 14)
                 printf("; first rejected logged index: %u", effect_count);
             else
