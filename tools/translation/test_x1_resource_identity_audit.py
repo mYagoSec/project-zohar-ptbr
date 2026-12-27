@@ -159,13 +159,30 @@ def main() -> int:
           "missing required texture-set coverage remains a review condition")
     check(audit.is_selected_visual_resource(r"data\optional\picture.jpeg"),
           "optional JPEG files remain selected and compared when present")
-    # Path-level identity reports contain metadata only, not payload bytes.
-    report_rows = [
-        {"path": "data/a.bin", "size": 12, "sha256": "a" * 64},
-        {"path": "data/b.bin", "size": 24, "sha256": "b" * 64},
-    ]
-    check(len(report_rows) == 2 and all(len(row["sha256"]) == 64 for row in report_rows),
-          "path-level identity reports contain only paths, sizes and hashes")
+    # A report path must never overwrite an input or be mixed into raw files.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        iso_path = root / "translated.iso"
+        iso_path.write_bytes(b"iso")
+        extract_root = root / "extract"
+        extract_root.mkdir()
+        report_path = root / "report.json"
+        check(audit.validate_report_path(report_path, iso_path, extract_root) == report_path,
+              "metadata report can be saved outside all inputs")
+        for unsafe_path in (iso_path, extract_root / "report.json"):
+            try:
+                audit.validate_report_path(unsafe_path, iso_path, extract_root)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("unsafe report path was accepted")
+        report_path.write_text("already here", encoding="utf-8")
+        try:
+            audit.validate_report_path(report_path, iso_path, extract_root)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("existing report was accepted without an overwrite option")
 
     manifest_output = io.StringIO()
     with contextlib.redirect_stdout(manifest_output):

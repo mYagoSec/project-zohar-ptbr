@@ -235,6 +235,24 @@ def _read_source_entry(reader: Any, entry: Any, arx_module: Any) -> bytes:
     return stored
 
 
+def validate_report_path(report_out: Path, iso_path: Path, extract_root: Path) -> Path:
+    """Keep the metadata report separate from game data, raw exports and the checkout."""
+    report = report_out.expanduser().resolve()
+    iso = iso_path.expanduser().resolve()
+    extracted = extract_root.expanduser().resolve()
+    repository = Path(__file__).resolve().parents[2]
+
+    if report == iso:
+        raise ValueError("report output must not overwrite the source ISO")
+    if report.is_relative_to(extracted):
+        raise ValueError("report output must be outside the raw extraction tree")
+    if report.is_relative_to(repository):
+        raise ValueError("report output must be outside the Git checkout")
+    if report.exists():
+        raise FileExistsError(f"report output already exists: {report}")
+    return report
+
+
 def run_audit(
     iso_path: Path,
     extractor_root: Path,
@@ -249,6 +267,8 @@ def run_audit(
         raise FileNotFoundError(f"Extractor source folder not found: {extractor_root}")
     if not extract_root.is_dir():
         raise FileNotFoundError(f"Zohar raw extraction folder not found: {extract_root}")
+    if report_out is not None:
+        report_out = validate_report_path(report_out, iso_path, extract_root)
 
     files_root = extract_root / "files"
     if not files_root.is_dir():
