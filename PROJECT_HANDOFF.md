@@ -4502,3 +4502,53 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - O EXE foi disponibilizado nesta sessão como artefato extraído da CI #197. O caminho real onde o usuário o salvará depende do download local; o diretório de destino sugerido é `D:\\Zohar-MediaAudit\\x1-battle-sound-inspector`.
 - Compartilhar apenas as linhas agregadas `mons007.bin:`, `0x2110 match:`, `0x2110 standalone SED:`, `duplicate 0x2110`, as linhas de limites/estado dos índices 2–14 e `SED ID 0x2110 scan:`. Não compartilhar ISO, pack, arquivos de som, dumps, JSON, CSV, texto extraído ou log integral.
 - Não corrigir, substituir nem editar áudio até que a saída do scanner determine se MONS007 tem contagem insuficiente, se há conteúdo conflitante com o mesmo ID, ou se a hipótese de colisão deve ser descartada. Nenhum novo teste de batalha deve ser solicitado antes dessa leitura.
+
+### 27/12/2026 — leitura local do SED 0x2110, rastreamento dos slots e ampliação do inspetor para SWD
+
+#### Saída real do scanner CI #197 fornecida pelo usuário
+
+- O executável `test_x1_battle_sound_data.exe` da CI #197 foi executado pelo usuário, somente leitura, contra o `main.zpk` convertido já existente. Código de saída: 0. Nenhum arquivo do jogo foi modificado.
+- `mons007.bin` contém três pares SED/SWD: IDs `0x28b2`, `0x27b2` e `0x21b2`; nenhum usa `file_id=0x2110`.
+- `mons005.bin` contém quatro pares (IDs `0x0882`, `0x0782`, `0x0182`, `0x0282`); nenhum usa `file_id=0x2110`.
+- A varredura completa encontrou 535 containers de batalha, duas ocorrências de SED `file_id=0x2110`, zero registros de container/banco malformados e uma divergência de bytes:
+  - `data\\yamamoto\\snd\\sed\\km_wp1.bin`, banco de container 0, SED `effect_count=2`, SED bank_id `0x2110`, SWD bank_id `0x2110`, SED size 84.
+  - `data\\yamamoto\\snd\\sed\\etko01.bin`, banco de container 0, SED `effect_count=2`, SED bank_id `0x2110`, SWD bank_id `0x2110`, SED size 104.
+  - Os bytes SED são diferentes. Ambos têm contagem 2, logo o índice 2 já é inválido nos dois conjuntos. Os índices 2–14 do log não cabem em nenhum deles.
+- Conclusão comprovada: o SED `0x2110` que aparece no log não pertence diretamente ao container-base `mons007.bin`. A associação inicial ao MONS007 veio do momento do log, não do arquivo-base do inimigo.
+
+#### Rastreamento da cadeia de execução e dos identificadores
+
+- `SSD_ERROR_EFFECT_INDEX (-19)` é emitido por `x1_ssd_SsdPlayEffectParam` quando o índice inferior do effect ID é maior ou igual ao `effect_count` do SED global encontrado pelo file ID.
+- `x1_sndConvHitSe` retorna 2 para o som de impacto normal. `x1_scenarioBatExecMain` soma esse valor ao `hitIndex` do alvo e incrementa o contador depois do acerto. Isso é compatível com as solicitações crescentes 2–14 do log; o primeiro pedido já falha para qualquer SED de contagem 2.
+- `x1_sndSePlay` escolhe um slot físico por `x1_sndBankGet`, chama `x1_xglSoundEffectNormalID` e imprime `<< SE Play bank=%d id=%d no=%d ... >>`. `bank` nessa linha é o slot físico de áudio; não é o índice do banco 0 mostrado pelo inspetor de containers.
+- `x1_xglSoundEffectNormalID` converte o slot físico no handle guardado em `x1_SoundWork.effect_banks[slot].handle` e monta o effect ID como `handle << 16 | index`. O handle devolvido por `x1_SsdAddEffectData` é o file ID do SED.
+- A resolução de nomes em `x1_dataSndSeNameGet` distingue sons por personagem/inimigo e por técnica. Para um personagem jogável, o tipo 17 pode formar o nome `km_wp1` (prefixo KM mais o nome de meio WP1). Para inimigos, tipos de técnica 3+ podem usar o SPID da técnica via `x1_sefGetEffectName`, em vez do nome-base `mons007`; `etko01` pode, portanto, ser uma entrada de técnica e não o banco-base do MONS007. A técnica específica e seu `seType` ainda não foram provados pela saída de scanner.
+- O driver SED mantém uma lista global por `file_id`: se um segundo SED com o mesmo ID for adicionado, `x1_ssd_SsdAddEffectData` devolve o handle já registrado sem comparar nem substituir os bytes. O driver SWD mantém uma lista global por `bank_id` e também reutiliza um banco existente sem comparar o payload. Como os dois arquivos encontrados declaram ambos SED file_id/bank_id e SWD bank_id `0x2110`, existe risco de dois slots físicos diferentes receberem o mesmo handle e partilharem o primeiro SED/SWD carregado. Se um slot descartar esse handle, também é necessário considerar o ciclo de vida compartilhado. A coexistência e a ordem de carregamento em runtime ainda precisam ser confirmadas.
+- Para confirmar qual caminho estava ativo na batalha já registrada, a próxima análise deve usar apenas as linhas existentes `<< SE Play bank=... id=... no=... >>` imediatamente próximas das mensagens `Ssd function error`. Não pedir outra batalha nem log completo.
+
+#### Alteração do inspetor para comparar os SWDs pareados
+
+- Commit de código na branch `work/ptbr-compat`: `5dd0f0d80f02c7d45ddc5b03e2b2b133f0e9b794`, `test: inspect conflicting SWD payloads for shared bank IDs`.
+- `tests/test_x1_battle_sound_data.c` agora guarda e compara também os bytes SWD pareados às ocorrências SED `0x2110`. Cada correspondência imprime SWD size, bank_id e FNV64; a linha de duplicata distingue bytes SED e bytes SWD idênticos/divergentes. Nenhum driver, arquivo de áudio ou recurso do jogo foi alterado.
+- A comparação SWD não foi ainda executada no `main.zpk` do usuário. O executável CI #197 é antigo e **não** contém essa ampliação; não o reutilizar para responder à questão SWD.
+
+#### CI #198 — estado confirmado no momento desta anotação
+
+- Run #198: `52057178532`, commit `5dd0f0d80f02c7d45ddc5b03e2b2b133f0e9b794`, branch `work/ptbr-compat`.
+- Job Windows `160961583277`: `Configure` concluído com `success`; `Build` ainda `in_progress` (iniciado em `2026-12-27T04:35:31Z`). `Test synthetic disc converters`, `Release archive` e `Keep the X1 battle sound inspector` ainda `pending`.
+- Não existe conclusão global, resultado de CTest ou artifact novo confirmado nesta anotação. A CI #198 não deve ser descrita como aprovada enquanto esses estados não mudarem.
+- O job está em andamento; esta atualização do handoff é documental e foi gravada com marcador `[skip ci]` para não gerar um novo push de CI que cancele a execução #198.
+
+#### Auditoria upstream complementar
+
+- A comparação upstream `0.4.1...0.4.3` contém 18 commits e 65 arquivos alterados no conjunto de Episodes I–III.
+- Os arquivos X1 centrais de áudio `games/x1/src/ov01/snd.c`, `games/x1/src/main/xgl_sound.c`, `games/x1/src/audio/ssd/ssd_sec.c`, `games/x1/src/audio/ssd/ssd_wave.c`, `games/x1/src/main/ssd_1.c`, `games/x1/include/ssd/ssd_sec.h`, `games/x1/include/ssd/ssd_wave.h` e `games/x1/src/audio/ssd/ssd_data.c` foram comparados com `OpokXeno/project-zohar:main`: todos têm conteúdo e blob SHA idênticos.
+- Também estão idênticos `games/x1/src/main/xgl_font.c`, `games/x1/port/x1_debug_tester.c`, `games/x1/include/x1_debug_actions.h`, `games/x1/port/x1_module.c`, `tests/test_x1_font_hd_shadow.c`, `tests/test_x1_sound_game.c`, `tests/test_x1_sound.c`, `docs/x1/sound.md`, `games/x1/src/main/jnt.c` e `tests/test_x1_actor.c`.
+- `tests/CMakeLists.txt` difere devido aos testes e ferramentas adicionais do fork, mas conserva o registro de `test_x1_font_hd_shadow` do upstream. Não foi encontrada atualização X1 de 0.4.2/0.4.3 pendente para portar. Nenhuma escrita foi feita no upstream e nenhuma mudança de Episode II/III foi importada.
+
+#### Próximos passos
+
+1. Verificar a conclusão real da CI #198. Se falhar, ler os logs do build e corrigir o problema antes de fornecer executável. Se passar, baixar o artifact `x1-battle-sound-inspector` daquela run, validar ZIP/EXE e entregar o novo comando PowerShell.
+2. Executar o novo inspetor, somente leitura, contra o mesmo `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\\converted\\main.zpk`. A saída necessária são as linhas `0x2110 match:`, `duplicate 0x2110` e `SED ID 0x2110 scan:`, agora incluindo o estado dos SWDs. Não enviar ISO, pack ou arquivos de áudio.
+3. Examinar as linhas existentes `<< SE Play bank=... id=... no=... >>` ao redor do `SSD_ERROR_EFFECT_INDEX` para determinar o slot físico, se o som veio da técnica do inimigo ou do personagem e se as ocorrências `km_wp1`/ `etko01` coexistiram. Não pedir nova batalha.
+4. Não alterar o driver, remapear IDs, substituir áudio ou editar packs antes de provar o caminho de carregamento, o resultado SWD e a necessidade de compatibilidade. Registrar qualquer resultado novo neste handoff.
