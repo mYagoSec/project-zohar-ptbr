@@ -114,6 +114,8 @@ def classify_rows(report: dict[str, Any], matcher: Any) -> dict[str, Any]:
         parent = PurePosixPath(path).parent.as_posix()
         if path.startswith("data/yamamoto/snd/sed/"):
             category = "known_battle_sound_container_deferred"
+        elif path.startswith("data/yamamoto/think/"):
+            category = "known_battle_think_program_data_requires_message_inventory"
         elif path == "data/yamamoto/wpn/mmo_rd15.bin":
             category = "known_weapon_model_container"
         else:
@@ -226,7 +228,8 @@ def print_summary(result: dict[str, Any]) -> None:
     print()
     print("Interpretação:")
     print("- snd/sed .bin são containers de som de batalha conhecidos e continuam estacionados; nenhum payload foi lido.")
-    print("- wpn .bin são containers de modelo/arma reconhecidos pelo conversor; isso não prova que a diferença seja tradução.")
+    print("- think .bin são dados do interpretador de scripts de batalha; o código possui instrução MSG, mas cada arquivo ainda precisa de inventário de mensagens.")
+    print("- wpn/mmo_rd15.bin é o container de modelo/arma reconhecido pelo conversor; isso não prova que a diferença seja tradução.")
     print("- outros diretórios Yamamoto permanecem não classificados até revisão técnica específica.")
     print("- O resultado anterior de 253 .bin não deve ser tratado como 253 recursos não-áudio.")
     print("UncoveredPathTriageGate=PASS")
