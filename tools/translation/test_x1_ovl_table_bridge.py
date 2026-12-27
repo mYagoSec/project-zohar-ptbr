@@ -1398,6 +1398,26 @@ class EthNameTableTests(unittest.TestCase):
         self.assertIn("outside", report["unmapped"][0]["reason"])
 
 
+    def test_unknown_owner_rows_are_explicitly_reported_instead_of_silently_discarded(self):
+        row = {
+            "id": "ovl:OV01.OVL:00abcdef",
+            "grp": "OV01 unregisteredOwner",
+            "ord": 0,
+            "ctx": "unregisteredOwner",
+            "src": "Unclassified player-facing candidate",
+            "font": "field",
+            "hide": None,
+            "lock": None,
+        }
+        report = bridge.build_report([row], self.tables, self.valid_keys)
+        self.assertEqual(report["mappings"], [])
+        self.assertEqual(report["unmapped"], [])
+        self.assertEqual(report["counts"]["family_rows"], 1)
+        self.assertEqual(report["counts"]["ignored_owner_rows"], 1)
+        self.assertEqual(report["ignored"][0]["source_id"], row["id"])
+        self.assertEqual(report["ignored"][0]["source_text"], row["src"])
+        self.assertIn("no recovered ELF address", report["ignored"][0]["reason"])
+
     def test_all_episode_i_program_text_table_key_counts(self):
         expected = {
             "main": 685,

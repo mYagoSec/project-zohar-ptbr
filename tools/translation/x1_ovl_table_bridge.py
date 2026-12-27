@@ -1204,12 +1204,15 @@ def build_report(
 
     mapped: List[Dict[str, Any]] = []
     unmapped: List[Dict[str, Any]] = []
+    ignored: List[Dict[str, Any]] = []
     considered = 0
+    family_rows = 0
 
     for row in rows:
         group = row.get("grp")
         if not isinstance(group, str) or not group.startswith(group_prefix):
             continue
+        family_rows += 1
         source_owner = group[len(group_prefix):].strip()
         owner = owner_aliases.get(source_owner, source_owner)
         source_id = row.get("id") if isinstance(row.get("id"), str) else ""
@@ -1219,6 +1222,18 @@ def build_report(
         direct_section = address_map_sections.get(address) if address else None
         owner_known = owner in all_table_names
         if not owner_known and direct_key is None:
+            ignored.append({
+                "source_id": source_id,
+                "source_address": address,
+                "source_text": source_text,
+                "owner_table": source_owner,
+                "canonical_owner_table": owner,
+                "hide": row.get("hide"),
+                "lock": row.get("lock"),
+                "font": row.get("font"),
+                "status": "ignored_unregistered_owner",
+                "reason": "owner is not registered for a Zohar text table and no recovered ELF address maps this row",
+            })
             continue
         considered += 1
         base = {
@@ -1402,7 +1417,9 @@ def build_report(
         "method": f"{group_prefix.strip()} symbol/index, single-key function, registered char-array cell and recovered ELF address -> X1_TEXT_CELL key",
         "counts": {
             "input_rows": len(rows),
+            "family_rows": family_rows,
             "matched_rows": considered,
+            "ignored_owner_rows": len(ignored),
             "record_table_rows": sum(1 for item in mapped if item["canonical_owner_table"] in tables),
             "pointer_array_rows": sum(1 for item in mapped if item["canonical_owner_table"] in pointer_tables),
             "direct_function_rows": sum(1 for item in mapped if "function-single-key" in item["mapping_method"]),
@@ -1415,6 +1432,7 @@ def build_report(
         },
         "mappings": mapped,
         "unmapped": unmapped,
+        "ignored": ignored,
         "notes": [
             "This is a local correlation report, not an import-ready translation mod.",
             "Hidden and locked source rows remain flagged; they are not silently promoted to importable text.",
@@ -1423,6 +1441,7 @@ def build_report(
             "A static char-array owner is accepted only when X1_TEXT_ARRAY initializer and X1_TEXT_ARRAY_CELL registration agree, and the local dump has exactly one row; two fixed-offset runtime-mutated captions remain excluded.",
             "Only explicit, checked-in owner aliases are applied; the original executable group name is retained in each mapping.",
             "The recovered MAIN address map is metadata only; it contains addresses and text-table keys, not game text.",
+            "Rows whose owner has no registered Zohar table or recovered ELF address are listed under ignored with an explicit reason; they are not silently treated as translated or irrelevant.",
             "The source text is copied only into the generated local report; do not commit that report.",
         ],
     }
