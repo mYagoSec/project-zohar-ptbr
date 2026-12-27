@@ -136,6 +136,256 @@ static int inspect_container(ZfsSystem *files, const char *name, int required) {
     return 1;
 }
 
+
+typedef struct FileId2110Variant {
+    char path[256];
+    uint32_t tag;
+    unsigned int bank;
+    uint16_t effect_count;
+    uint32_t size;
+    uint64_t hash;
+    unsigned char *bytes;
+} FileId2110Variant;
+
+static uint64_t hash_bytes(const unsigned char *bytes, size_t size) {
+    uint64_t hash = UINT64_C(14695981039346656037);
+    size_t i;
+
+    for (i = 0; i < size; i++) {
+        hash ^= bytes[i];
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash;
+}
+
+/* Enumerates every battle-sound container in the pack. The driver indexes SED sets
+ * globally by file_id and silently reuses an already-registered set with that ID, so
+ * different SED bytes under the same ID can explain index errors even when MONS007's
+ * own effect_count is large enough. */
+static int scan_file_id_2110(const char *pack_path) {
+    static const char prefix[] = "data\\yamamoto\\snd\\sed\\";
+    const size_t prefix_size = sizeof(prefix) - 1;
+    ZpkPack *pack;
+    FileId2110Variant *variants = 0;
+    size_t variant_count = 0;
+    size_t variant_capacity = 0;
+    uint64_t entry_count;
+    uint64_t entry_index;
+    unsigned int containers = 0;
+    unsigned int banks_seen = 0;
+    unsigned int malformed = 0;
+    unsigned int matches = 0;
+    unsigned int conflicts = 0;
+    int error = Z_OK;
+
+    pack = zpk_open(pack_path, &error);
+    if (pack == 0) {
+        fprintf(stderr, "could not open ZPK for SED ID scan (error %d)\n", error);
+        return 0;
+    }
+    if (zpk_kind(pack) != ZPK_KIND_MAIN) {
+        fprintf(stderr, "SED ID scan requires a main.zpk pack (kind %u)\n", (unsigned int)zpk_kind(pack));
+        zpk_close(pack);
+        return 0;
+    }
+
+    entry_count = zpk_entry_count(pack);
+    for (entry_index = 0; entry_index < entry_count; entry_index++) {
+        ZpkEntryInfo info;
+        unsigned char *container;
+        size_t key_size;
+        uint32_t offset_words;
+        unsigned int bank_count;
+        unsigned int bank;
+
+        if (zpk_entry_info(pack, entry_index, &info) != Z_OK || info.key == 0)
+            continue;
+        key_size = strlen(info.key);
+        if (key_size <= prefix_size + 4 || strncmp(info.key, prefix, prefix_size) != 0 ||
+            strcmp(info.key + key_size - 4, ".bin") != 0)
+            continue;
+        containers++;
+        if (info.size < 8 || info.size > UINT32_MAX || info.size > SIZE_MAX) {
+            malformed++;
+            continue;
+        }
+        container = (unsigned char *)malloc((size_t)info.size);
+        if (container == 0) {
+            fprintf(stderr, "out of memory reading %s\n", info.key);
+            goto fail;
+        }
+        if (zpk_read(pack, entry_index, 0, container, (size_t)info.size) != Z_OK) {
+            fprintf(stderr, "could not read %s from the pack\n", info.key);
+            free(container);
+            goto fail;
+        }
+
+        offset_words = u32_at(container, 0);
+        if ((offset_words & 1u) != 0) {
+            malformed++;
+            free(container);
+            continue;
+        }
+        bank_count = offset_words / 2;
+        if (bank_count == 0 || bank_count > 5 ||
+            (uint64_t)8 + (uint64_t)bank_count * 8 > info.size ||
+            u32_at(container, 4) != (uint32_t)info.size) {
+            malformed++;
+            free(container);
+            continue;
+        }
+
+        for (bank = 0; bank < bank_count; bank++) {
+            uint32_t sed_offset = u32_at(container, 8 + (size_t)bank * 8);
+            uint32_t swd_offset = u32_at(container, 12 + (size_t)bank * 8);
+            const unsigned char *sed;
+            const unsigned char *swd;
+            uint32_t sed_size;
+            uint32_t swd_size;
+            uint16_t file_id;
+            uint16_t effect_count;
+            uint16_t bank_id;
+            uint16_t wave_bank_id;
+            uint64_t table_end;
+            unsigned int requested_in_range = 0;
+            unsigned int nonempty = 0;
+            unsigned int empty = 0;
+            unsigned int bad_offsets = 0;
+            unsigned int effect_index;
+
+            if ((bank == 0 && sed_offset != 8 + bank_count * 8) ||
+                (uint64_t)sed_offset + 0x34 > info.size ||
+                (uint64_t)swd_offset + 0x14 > info.size) {
+                malformed++;
+                continue;
+            }
+            sed = container + sed_offset;
+            swd = container + swd_offset;
+            if (memcmp(sed, "seds", 4) != 0 || memcmp(swd, "swdm", 4) != 0) {
+                malformed++;
+                continue;
+            }
+            sed_size = u32_at(sed, 8);
+            swd_size = u32_at(swd, 8);
+            if (sed_size < 0x34 || (uint64_t)sed_offset + sed_size > info.size ||
+                (uint64_t)sed_offset + sed_size != swd_offset ||
+                swd_size < 0x14 || (uint64_t)swd_offset + swd_size > info.size) {
+                malformed++;
+                continue;
+            }
+
+            file_id = u16_at(sed, 0x0e);
+            if (file_id != 0x2110)
+                continue;
+
+            matches++;
+            banks_seen++;
+            effect_count = u16_at(sed, 0x1a);
+            bank_id = u16_at(sed, 0x1c);
+            wave_bank_id = u16_at(swd, 0x12);
+            table_end = UINT64_C(0x34) + (uint64_t)effect_count * 2;
+            printf("  0x2110 match: %s [tag=0x%08x] bank %u, effect_count=%u, "
+                   "SED size=%u, SED bank_id=0x%04x, SWD bank_id=0x%04x\n",
+                   info.key, (unsigned int)info.tag, bank, (unsigned int)effect_count,
+                   (unsigned int)sed_size, (unsigned int)bank_id, (unsigned int)wave_bank_id);
+
+            if (table_end > sed_size) {
+                printf("    WARNING: effect offset table extends past the SED block\n");
+                bad_offsets++;
+            } else {
+                for (effect_index = 2; effect_index <= 14 && effect_index < effect_count; effect_index++) {
+                    uint16_t offset = u16_at(sed, 0x34 + (size_t)effect_index * 2);
+                    unsigned int track_count;
+
+                    requested_in_range++;
+                    if (offset == 0) {
+                        empty++;
+                        continue;
+                    }
+                    if ((uint64_t)offset + 8 > sed_size || offset < table_end) {
+                        bad_offsets++;
+                        continue;
+                    }
+                    track_count = sed[offset + 3];
+                    if ((uint64_t)offset + 8 + (uint64_t)track_count * 2 > sed_size) {
+                        bad_offsets++;
+                    } else if (track_count == 0) {
+                        empty++;
+                    } else {
+                        nonempty++;
+                    }
+                }
+            }
+            if (effect_count <= 14)
+                printf("    first out-of-range index requested by the log: %u\n", (unsigned int)effect_count);
+            else
+                printf("    indexes 2..14 are all within effect_count\n");
+            printf("    effect entries 2..14: %u in range, %u playable, %u empty, %u malformed\n",
+                   requested_in_range, nonempty, empty, bad_offsets);
+
+            {
+                uint64_t hash = hash_bytes(sed, sed_size);
+                size_t previous;
+                for (previous = 0; previous < variant_count; previous++) {
+                    FileId2110Variant *other = &variants[previous];
+                    int identical = other->size == sed_size &&
+                                    memcmp(other->bytes, sed, sed_size) == 0;
+                    printf("    duplicate 0x2110 with %s [tag=0x%08x] bank %u: %s\n",
+                           other->path, (unsigned int)other->tag, other->bank,
+                           identical ? "identical SED bytes" : "DIFFERENT SED CONTENT");
+                    if (!identical)
+                        conflicts++;
+                }
+                if (variant_count == variant_capacity) {
+                    size_t next_capacity = variant_capacity == 0 ? 4 : variant_capacity * 2;
+                    FileId2110Variant *next =
+                        (FileId2110Variant *)realloc(variants, next_capacity * sizeof(*variants));
+                    if (next == 0) {
+                        fprintf(stderr, "out of memory recording duplicate SED identifiers\n");
+                        free(container);
+                        goto fail;
+                    }
+                    variants = next;
+                    variant_capacity = next_capacity;
+                }
+                variants[variant_count].bytes = (unsigned char *)malloc(sed_size);
+                if (variants[variant_count].bytes == 0) {
+                    fprintf(stderr, "out of memory recording SED 0x2110\n");
+                    free(container);
+                    goto fail;
+                }
+                memcpy(variants[variant_count].bytes, sed, sed_size);
+                snprintf(variants[variant_count].path, sizeof(variants[variant_count].path), "%s", info.key);
+                variants[variant_count].tag = info.tag;
+                variants[variant_count].bank = bank;
+                variants[variant_count].effect_count = effect_count;
+                variants[variant_count].size = sed_size;
+                variants[variant_count].hash = hash;
+                variant_count++;
+            }
+        }
+        free(container);
+    }
+
+    printf("SED ID 0x2110 scan: %u container(s), %u matching bank(s), %u distinct byte conflicts, "
+           "%u malformed container/bank record(s)\n",
+           containers, matches, conflicts, malformed);
+    if (matches == 0)
+        printf("  no SED with file_id 0x2110 exists in this main.zpk\n");
+    for (entry_index = 0; entry_index < variant_count; entry_index++)
+        free(variants[entry_index].bytes);
+    free(variants);
+    zpk_close(pack);
+    return 1;
+
+fail:
+    for (entry_index = 0; entry_index < variant_count; entry_index++)
+        free(variants[entry_index].bytes);
+    free(variants);
+    zpk_close(pack);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *pack_path;
     FILE *probe;
@@ -170,6 +420,8 @@ int main(int argc, char **argv) {
     control_ok = inspect_container(files, "mons005", 0);
     zfs_destroy(files);
     if (!target_ok || control_ok == 0)
+        return 1;
+    if (!scan_file_id_2110(pack_path))
         return 1;
     printf("SED/SWD container inspection completed. No game files were modified.\n");
     return 0;
