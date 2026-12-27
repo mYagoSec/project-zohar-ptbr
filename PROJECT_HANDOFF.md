@@ -4722,3 +4722,35 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - A investigação de áudio/SED permanece estacionada. Esta etapa trata exclusivamente da cobertura de texto OV10 do Episode I.
 - No início desta revisão local, `work/ptbr-compat` estava 468 commits à frente e 0 atrás de `main`, com merge base inalterado. Os commits desta atualização são apenas documentais e permanecem na branch de trabalho. Nenhuma operação de merge/rebase/force-push ou alteração de base.
 
+### 27/12/2026 — Revisão individual das oito recusas OV10
+
+#### Cinco recusas bloqueadas: mantidas fora do import
+
+- `card_play_sound1_card_play_d_mess_txt03` (`ovl:OV10.OVL:a423a0`): o inventário marca a entrada como nome de arquivo carregado pelo jogo; é identificador de recurso, não texto de interface.
+- `card_disp_title4_02_txt` (`a480c0`) e `card_disp_title4_03_txt` (`a480d0`): marcadas como identificadores, não texto. Permanecem bloqueadas.
+- `em_mess990_txt` (`a49818`) e `em_mess991_txt` (`a49828`): marcadas como dados binários que apenas se parecem com strings. Permanecem bloqueadas.
+- Nenhuma dessas cinco entradas deve ser liberada por `--include-hidden` ou por alteração de metadata.
+
+#### Três entradas ocultas: revisão estática de uso
+
+1. `card_disp_title3_12_txt` (`ovl:OV10.OVL:a48088`):
+   - Em `games/x1/src/ov10/card_disp.c`, `Title3_12_txt` faz parte de `x1_CardTitleTxtLst[59]` e de `x1_CardSkipTitleTxtLst[52]` (linhas 1660–1679).
+   - O tópico selecionado é desenhado por `x1_CardDispTxtSub(..., x1_CardTitleTxtLst[work->helpTopic], ...)` (linha 1169) e a lista de tópicos usa `x1_CardStrListDisp` (linhas 1097 e 1125).
+   - O valor-base correspondente em `games/x1/text/ov10.en.txt` é a sigla curta `HP`. É um rótulo válido e não requer tradução PT-BR; manter fora do candidato automático é correto, mesmo sendo visível.
+
+2. `cgp_ol_mess0000_txt` (`ovl:OV10.OVL:a48cf0`):
+   - Em `games/x1/src/ov10/cgp.c`, `OLMess0000Txt` ocupa as posições 6 e 13 de `x1_OLMessTbl[16]` (linhas 782–784).
+   - `x1_CGPNextTurnSub` configura a mensagem base de cada fase com `x1_CGPSetMessage(work, work->command.phase)` (linhas 3044–3068); `x1_CardPlayDispInfo` usa `work->mess` como texto do painel (linhas 1191–1219). Portanto a posição participa do caminho de exibição, mas o valor-base do port são quatro espaços de largura completa, não uma frase.
+   - Manter oculto/não importado é correto; não há tradução de conteúdo a aplicar.
+
+3. `card_unowned_row_text` (`ovl:OV10.OVL:a4d508`):
+   - Em `games/x1/src/ov10/card_fread.c`, `x1_CardListDisp` verifica `work->ownedCount[cardId]` e, no ramo sem cópia adquirida, desenha `x1_text(X1_TEXT_OV10_CARD_UNOWNED_ROW_TEXT)` por `x1_xglFontPrint` (linhas 2531–2574).
+   - Portanto não é um símbolo morto nem apenas metadado interno: pode aparecer na lista de cartas quando o jogador ainda não possui aquela carta.
+   - A recusa do dump classifica o conteúdo como texto japonês de desenvolvedor; o valor-base do port também é conteúdo japonês codificado, não uma tradução PT-BR existente. Não importar nem inventar uma tradução nesta etapa. Registrar como uma lacuna visual condicional a revisar separadamente caso o escopo passe a incluir novos textos além dos já traduzidos na ISO.
+
+#### Decisão desta revisão
+
+- As oito recusas foram individualmente classificadas: cinco permanecem bloqueadas; duas são rótulos/espacamento sem conteúdo linguístico a traduzir; uma é uma mensagem japonesa condicionalmente visível sem evidência de tradução PT-BR existente.
+- Manter `--include-hidden` e `--allow-warnings` desativados. O candidato permanece com **120 linhas codificadas**, 0 warnings e 0 linhas ocultas incluídas. Não há motivo técnico ou linguístico para forçar as outras oito entradas.
+- Próxima etapa permitida: preparar uma árvore de mod temporária somente com as 120 traduções aceitas e executar `zmod diff` e `zmod check` contra a extração-base de 416 linhas. Não criar ZPK, instalar pack nem solicitar gameplay até esses gates passarem.
+
