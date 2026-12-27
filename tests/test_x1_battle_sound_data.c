@@ -145,6 +145,9 @@ typedef struct FileId2110Variant {
     uint32_t size;
     uint64_t hash;
     unsigned char *bytes;
+    uint32_t swd_size;
+    uint64_t swd_hash;
+    unsigned char *swd_bytes;
 } FileId2110Variant;
 
 static uint64_t hash_bytes(const unsigned char *bytes, size_t size) {
@@ -162,21 +165,31 @@ static uint64_t hash_bytes(const unsigned char *bytes, size_t size) {
 static int record_2110_variant(FileId2110Variant **variants, size_t *variant_count,
                                size_t *variant_capacity, unsigned int *conflicts,
                                const char *path, uint32_t tag, unsigned int bank,
-                               uint16_t effect_count, const unsigned char *sed, uint32_t sed_size) {
+                               uint16_t effect_count, const unsigned char *sed, uint32_t sed_size,
+                               const unsigned char *swd, uint32_t swd_size) {
     uint64_t hash = hash_bytes(sed, sed_size);
+    uint64_t swd_hash = swd != 0 && swd_size != 0 ? hash_bytes(swd, swd_size) : 0;
     size_t previous;
 
     for (previous = 0; previous < *variant_count; previous++) {
         FileId2110Variant *other = &(*variants)[previous];
-        int identical = other->size == sed_size && memcmp(other->bytes, sed, sed_size) == 0;
+        int sed_identical = other->size == sed_size && memcmp(other->bytes, sed, sed_size) == 0;
+        int swd_comparable = other->swd_bytes != 0 && swd != 0;
+        int swd_identical = swd_comparable && other->swd_size == swd_size &&
+                            memcmp(other->swd_bytes, swd, swd_size) == 0;
+        const char *swd_result = !swd_comparable
+                                     ? (other->swd_bytes == 0 && swd == 0 ? "not paired" : "not comparable")
+                                     : (swd_identical ? "identical SWD bytes" : "DIFFERENT SWD CONTENT");
+
         printf("    duplicate 0x2110 with %s [tag=0x%08x] bank %u "
-               "(%s tag, effect_count=%u, SED size=%u, FNV64=0x%016llx): %s\n",
+               "(%s tag, effect_count=%u, SED size=%u, FNV64=0x%016llx): %s; %s\n",
                other->path, (unsigned int)other->tag, other->bank,
                other->tag == tag ? "same" : "different",
                (unsigned int)other->effect_count, (unsigned int)other->size,
                (unsigned long long)other->hash,
-               identical ? "identical SED bytes" : "DIFFERENT SED CONTENT");
-        if (!identical)
+               sed_identical ? "identical SED bytes" : "DIFFERENT SED CONTENT",
+               swd_result);
+        if (!sed_identical || (swd_comparable && !swd_identical))
             (*conflicts)++;
     }
 
@@ -198,12 +211,25 @@ static int record_2110_variant(FileId2110Variant **variants, size_t *variant_cou
         return 0;
     }
     memcpy((*variants)[*variant_count].bytes, sed, sed_size);
+    (*variants)[*variant_count].swd_bytes = 0;
+    if (swd != 0 && swd_size != 0) {
+        (*variants)[*variant_count].swd_bytes = (unsigned char *)malloc(swd_size);
+        if ((*variants)[*variant_count].swd_bytes == 0) {
+            free((*variants)[*variant_count].bytes);
+            (*variants)[*variant_count].bytes = 0;
+            fprintf(stderr, "out of memory recording SWD 0x2110\n");
+            return 0;
+        }
+        memcpy((*variants)[*variant_count].swd_bytes, swd, swd_size);
+    }
     snprintf((*variants)[*variant_count].path, sizeof((*variants)[*variant_count].path), "%s", path);
     (*variants)[*variant_count].tag = tag;
     (*variants)[*variant_count].bank = bank;
     (*variants)[*variant_count].effect_count = effect_count;
     (*variants)[*variant_count].size = sed_size;
     (*variants)[*variant_count].hash = hash;
+    (*variants)[*variant_count].swd_size = swd_size;
+    (*variants)[*variant_count].swd_hash = swd_hash;
     (*variant_count)++;
     return 1;
 }
@@ -333,9 +359,10 @@ static int scan_file_id_2110(const char *pack_path) {
             wave_bank_id = u16_at(swd, 0x12);
             table_end = UINT64_C(0x34) + (uint64_t)effect_count * 2;
             printf("  0x2110 match: %s [tag=0x%08x] bank %u, effect_count=%u, "
-                   "SED size=%u, SED bank_id=0x%04x, SWD bank_id=0x%04x\n",
+                   "SED size=%u, SED bank_id=0x%04x; SWD size=%u, SWD bank_id=0x%04x, FNV64=0x%016llx\n",
                    info.key, (unsigned int)info.tag, bank, (unsigned int)effect_count,
-                   (unsigned int)sed_size, (unsigned int)bank_id, (unsigned int)wave_bank_id);
+                   (unsigned int)sed_size, (unsigned int)bank_id, (unsigned int)swd_size,
+                   (unsigned int)wave_bank_id, (unsigned long long)hash_bytes(swd, swd_size));
 
             if (table_end > sed_size) {
                 printf("    WARNING: effect offset table extends past the SED block\n");
@@ -372,7 +399,7 @@ static int scan_file_id_2110(const char *pack_path) {
                    requested_in_range, nonempty, empty, bad_offsets);
 
             if (!record_2110_variant(&variants, &variant_count, &variant_capacity, &conflicts,
-                                     info.key, info.tag, bank, effect_count, sed, sed_size)) {
+                                     info.key, info.tag, bank, effect_count, sed, sed_size, swd, swd_size)) {
                 free(container);
                 goto fail;
             }
@@ -485,7 +512,7 @@ static int scan_file_id_2110(const char *pack_path) {
                    requested_in_range, nonempty, empty, bad_offsets);
 
             if (!record_2110_variant(&variants, &variant_count, &variant_capacity, &conflicts,
-                                     info.key, info.tag, 0, effect_count, sed, sed_size)) {
+                                     info.key, info.tag, 0, effect_count, sed, sed_size, 0, 0)) {
                 free(sed);
                 goto fail;
             }
@@ -493,20 +520,24 @@ static int scan_file_id_2110(const char *pack_path) {
         }
     }
 
-    printf("SED ID 0x2110 scan: %u battle container(s), %u matching SED(s), %u distinct byte conflicts, "
+    printf("SED ID 0x2110 scan: %u battle container(s), %u matching SED(s), %u distinct SED/SWD byte conflicts, "
            "%u malformed container/bank record(s)\n",
            containers, matches, conflicts, malformed);
     if (matches == 0)
         printf("  no SED with file_id 0x2110 exists in this main.zpk\n");
-    for (entry_index = 0; entry_index < variant_count; entry_index++)
+    for (entry_index = 0; entry_index < variant_count; entry_index++) {
         free(variants[entry_index].bytes);
+        free(variants[entry_index].swd_bytes);
+    }
     free(variants);
     zpk_close(pack);
     return 1;
 
 fail:
-    for (entry_index = 0; entry_index < variant_count; entry_index++)
+    for (entry_index = 0; entry_index < variant_count; entry_index++) {
         free(variants[entry_index].bytes);
+        free(variants[entry_index].swd_bytes);
+    }
     free(variants);
     zpk_close(pack);
     return 0;
