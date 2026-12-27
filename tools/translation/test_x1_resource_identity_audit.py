@@ -209,8 +209,8 @@ def main() -> int:
         extract_root.mkdir()
         captured = {}
         original_run_audit = audit.run_audit
-        def capture_all_scope(iso, extractor, extracted, scope="data", custom_patterns=()):
-            captured.update(scope=scope, custom_patterns=custom_patterns)
+        def capture_all_scope(iso, extractor, extracted, scope="data", custom_patterns=(), report_out=None):
+            captured.update(scope=scope, custom_patterns=custom_patterns, report_out=report_out)
             return 0
         audit.run_audit = capture_all_scope
         try:
@@ -221,7 +221,7 @@ def main() -> int:
             ]) == 0, "the complete archive audit CLI exits successfully")
         finally:
             audit.run_audit = original_run_audit
-        check(captured == {"scope": "all", "custom_patterns": ()},
+        check(captured == {"scope": "all", "custom_patterns": (), "report_out": None},
               "--all selects every logical archive resource without selective patterns")
     check(audit.iso_entry_game_path(r"tanaka\CASINO.res") == "data/tanaka/casino.res",
           "chain TOC paths receive the game data prefix")
