@@ -4465,3 +4465,40 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Executar `test_x1_battle_sound_data.exe` com o pack já existente em `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\\converted\\main.zpk`.
 - O programa é somente leitura. A saída necessária para a análise seguinte são as linhas `mons007.bin:`, `0x2110 match:`, `0x2110 standalone SED:`, `duplicate 0x2110` e o resumo `SED ID 0x2110 scan:`. Não pedir ISO, pack, log completo ou novos arquivos.
 - Interpretação futura: (1) se MONS007 tiver `effect_count <= 14`, o próprio banco não cobre os índices do log; (2) se MONS007 tiver contagem maior, mas houver outro SED com o mesmo ID e bytes/conteúdo diferentes, investigar a ordem em que o driver registrou primeiro o ID e o estado dos bancos globais; (3) se todas as ocorrências de 0x2110 forem idênticas e cobrirem os índices, esta hipótese de colisão fica enfraquecida e a próxima análise deve rastrear qual ID/índice real chega à chamada e o ciclo de descarte/reuso do registro. Nenhum áudio deve ser substituído nem corrigido antes dessa leitura.
+
+### 27/12/2026 — auditoria de continuidade após CI #197 e revisão do scanner SED
+
+#### Estado real do fork e da branch
+
+- Fork consultado: `mYagoSec/project-zohar-ptbr`; branch de trabalho: `work/ptbr-compat`.
+- Antes desta atualização documental, HEAD da branch: `3c84def82d20b16222413d648ef85055cbe67413` (`docs: record validated SED collision inspector`). Commit de código imediatamente anterior: `b7fb48576092ad45ab667259300974ab9c4d4446`.
+- `main` permanece em `edad942ec37448c0740d9e282a8aaea24f88583e`. Comparação `main...work/ptbr-compat`: 458 commits ahead, 0 behind; merge base continua sendo o SHA de `main`. Não houve merge, rebase, force-push nem alteração de base.
+- Nenhuma alteração de código foi necessária nesta sessão. A única gravação feita após a auditoria é esta atualização do handoff na branch de trabalho.
+
+#### Auditoria upstream
+
+- Release mais recente confirmada: `0.4.3`, publicada em 25/12/2026; tag `0.4.3` aponta para `f8e8c02472da5eb6b4abe4760f24a410da150d97`. A listagem atual de tags não mostrou versão posterior.
+- O `main` upstream está um commit à frente dessa tag: `86cafef3273c5b1a5d5893cb112c345bb9491df3`, “Keep PS2 identity root matrix on hidden actor joint abort”.
+- A comparação upstream `0.4.3...main` contém somente `games/x1/src/main/jnt.c` e `tests/test_x1_actor.c`. Os dois arquivos na branch `work/ptbr-compat` foram comparados integralmente com os arquivos do upstream `main`: conteúdo idêntico e blob SHA idêntico (`jnt.c`: `150a2218d94932e5017493539a28f9424f729e79`; `test_x1_actor.c`: `08750a05fe83a591fb978165ed23c39cb6282415`). Portanto, a correção X1 mais recente já está presente; não há port adicional pendente. Nenhuma escrita foi feita no repositório original.
+
+#### CI #197 e artefato do scanner
+
+- Run #197: `52048332299`, commit `b7fb48576092ad45ab667259300974ab9c4d4446`, branch `work/ptbr-compat`; conclusão global `success`. Job Windows `success`; job separado `release` `skipped`.
+- Os logs confirmam a compilação de `test_x1_battle_sound_data.c` e o link de `tests\\test_x1_battle_sound_data.exe`.
+- O CTest executou 16 testes selecionados: 13 passaram, 0 falharam e 3 foram ignorados. A lista de ignorados foi `test_x1_battle_sound_data`, `test_text_forms` e `test_zr_image_replace_default`. O scanner foi ignorado porque o runner público não possui o `main.zpk` local. Assim, esta CI valida compilação, link e registro do teste, mas **não** inspeciona o pack privado.
+- Artefato `x1-battle-sound-inspector`: ID `17951127974`, ZIP de 87.411 bytes, SHA-256 `ae14c8271df5831de34161fc93ce22db42c608b6b53cd085a8a316bab57fe64a`. O ZIP foi baixado nesta sessão e a integridade foi validada (`unzip -t` sem erros). Contém apenas `test_x1_battle_sound_data.exe`, 203.264 bytes; SHA-256 do EXE `f2107d9a1daa5970b59717b84e7a67e9b1c376450a32ba29f92c1dc5f9b61d92`.
+- A inspeção do artefato e os testes de CI não acessaram a ISO ou o `main.zpk` do usuário.
+
+#### Revisão técnica do scanner e da origem de `SSD_ERROR_EFFECT_INDEX`
+
+- Foram revisados `tests/test_x1_battle_sound_data.c`, seu registro em `tests/CMakeLists.txt`, `games/x1/include/ssd/ssd_sec.h`, `games/x1/include/ssd/ssd_err.h`, `games/x1/src/audio/ssd/ssd_sec.c`, `games/x1/src/main/ssd_1.c` e os caminhos de carregamento/transferência em `games/x1/src/main/xgl_sound.c` e `games/x1/src/ov01/snd.c`.
+- A implementação de `x1_ssd_SsdAddEffectData` retorna imediatamente quando `x1_ssd_SsdCheckEffectData(effect->file_id)` encontra um ID já registrado; o conteúdo do novo SED não é comparado nem registrado. A consulta posterior em `x1_ssd_SsdPlayEffectParam` localiza o primeiro registro pelo `file_id` e retorna `SSD_ERROR_EFFECT_INDEX (-19)` quando o índice é maior ou igual ao `effect_count` desse registro.
+- Os offsets lidos pelo scanner correspondem ao layout declarado de `SsdEffectData`: `file_id` em `0x0e`, `effect_count` em `0x1a` e `bank_id` em `0x1c`. A hipótese de colisão de conteúdo entre SEDs com ID `0x2110` está, portanto, fundamentada no comportamento real do driver; ainda não está comprovada nos dados do usuário.
+- O scanner monta a leitura ZFS com `ZFS_DISC_ALL`, examina diretamente `mons007.bin` e o controle opcional `mons005.bin`, e percorre SEDs de containers de batalha e SEDs standalone de sistema. A inspeção permanece somente leitura; nenhum áudio foi alterado.
+
+#### Próximo passo pendente
+
+- O único passo que ainda depende do ambiente local é executar o EXE validado contra `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\\converted\\main.zpk`.
+- O EXE foi disponibilizado nesta sessão como artefato extraído da CI #197. O caminho real onde o usuário o salvará depende do download local; o diretório de destino sugerido é `D:\\Zohar-MediaAudit\\x1-battle-sound-inspector`.
+- Compartilhar apenas as linhas agregadas `mons007.bin:`, `0x2110 match:`, `0x2110 standalone SED:`, `duplicate 0x2110`, as linhas de limites/estado dos índices 2–14 e `SED ID 0x2110 scan:`. Não compartilhar ISO, pack, arquivos de som, dumps, JSON, CSV, texto extraído ou log integral.
+- Não corrigir, substituir nem editar áudio até que a saída do scanner determine se MONS007 tem contagem insuficiente, se há conteúdo conflitante com o mesmo ID, ou se a hipótese de colisão deve ser descartada. Nenhum novo teste de batalha deve ser solicitado antes dessa leitura.
