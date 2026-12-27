@@ -4754,3 +4754,13 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Manter `--include-hidden` e `--allow-warnings` desativados. O candidato permanece com **120 linhas codificadas**, 0 warnings e 0 linhas ocultas incluídas. Não há motivo técnico ou linguístico para forçar as outras oito entradas.
 - Próxima etapa permitida: preparar uma árvore de mod temporária somente com as 120 traduções aceitas e executar `zmod diff` e `zmod check` contra a extração-base de 416 linhas. Não criar ZPK, instalar pack nem solicitar gameplay até esses gates passarem.
 
+### 27/12/2026 — Preparado validador isolado de zmod diff/check para OV10
+
+- Confirmada a semântica do Zmod 0.4.2: `diff <edited folder> <mod folder>` lê a árvore editada, grava no mod apenas linhas de tabela cujo campo `text` difere de `original` e cria `mod.toml`; `check <mod>` valida as linhas de texto pelo hook de importação do jogo e reporta erros/conflitos.
+- Preparado fora do repositório o script local `run-x1-ov10-validation-v1-20261227.ps1`, SHA-256 `982b80b0b2b588b893775c688d3698f1ad3ebbd9bacde47f6b39bf2753934b47`.
+- O utilitário usa somente o workroot OV10 já validado `%TEMP%\\x1-ov10-refresh-869e7431302c4b80923ad0d0f38f4e21\\`; confere o relatório (416 linhas-base, 128 mapeamentos, 120 codificadas, 8 recusadas, 5 bloqueadas, 0 warnings, 0 ocultas incluídas), compara id/context/original da tabela candidata com a base e exige que a árvore candidata contenha somente `text/card-game.csv`.
+- Em seguida executa `zmod diff` para uma nova pasta de mod temporária com GUID e `zmod check` nessa pasta. Verifica os IDs/metadata da tabela reduzida e os arquivos gerados. Não chama `zmod pack`, não instala, não altera ISO/packs ativos e não reutiliza/apaga pastas anteriores.
+- Os logs nativos completos ficam locais. O `zmod check` imprime o texto da linha quando o hook recusa uma conversão; por isso o script não mostra nem pede para compartilhar stdout/stderr bruto. O resumo expõe apenas códigos de saída e contagens de erros/conflitos.
+- Arquivo preparado com BOM UTF-8 e CRLF para Windows PowerShell 5.1; hash e estrutura conferidos estaticamente neste ambiente. **Ainda não foi executado no Windows do usuário**, portanto não declarar diff/check aprovados.
+- Próxima tarefa: executar esse helper local uma vez e revisar somente `Gate`, `ZmodDiffExitCode`, `ZmodCheckExitCode`, `ZmodCheckErrors`, `ActiveModConflicts`, `DiffModRows` e caminhos temporários. Se houver erro/conflito, manter `REVIEW_REQUIRED` e não empacotar/instalar.
+
