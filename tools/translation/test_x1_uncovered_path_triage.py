@@ -61,7 +61,9 @@ class UncoveredPathTriageTests(unittest.TestCase):
 
     def test_distinguishes_yamamoto_sound_weapon_and_unknown_bins(self) -> None:
         result = classify_rows(self.report, FakeManifest)
-        categories = {item["category"]: item["count"] for item in result["yamamoto_bin_groups"]}
+        categories: dict[str, int] = {}
+        for item in result["yamamoto_bin_groups"]:
+            categories[item["category"]] = categories.get(item["category"], 0) + item["count"]
         self.assertEqual(result["yamamoto_bin_total"], 4)
         self.assertEqual(categories["known_battle_sound_container_deferred"], 1)
         self.assertEqual(categories["known_weapon_model_container"], 1)
