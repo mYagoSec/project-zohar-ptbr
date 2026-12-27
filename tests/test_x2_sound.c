@@ -1172,62 +1172,6 @@ static void test_effect_restart_and_one_shot_loop(void) {
     CHECK_INT(active_voices(), 0);
 }
 
-static void test_effect_restart_and_one_shot_loop(void) {
-    static const struct {
-        int note, voices;
-    } looping_keys[] = {{60, 1}, {4, 2}}; /* 1-layer and 2-layer looping SE */
-    size_t i;
-    int strike;
-
-    /* Repeated strikes of a looping SE replace the previous instance so one stop clears it. */
-    reset_channel_for_extra(SE_UNIT, 0, 0);
-    for (i = 0; i < sizeof(looping_keys) / sizeof(looping_keys[0]); i++) {
-        for (strike = 0; strike < 4; strike++) {
-            x2_snd_midi(SE_UNIT, message(0x90, looping_keys[i].note, 127));
-            render_peak(4800);
-            CHECK_INT(active_voices(), looping_keys[i].voices);
-        }
-        x2_snd_midi(SE_UNIT, message(0x80, looping_keys[i].note, 0));
-        render_peak(48000);
-        CHECK_INT(active_voices(), 0);
-    }
-
-    /* A one-shot SE over a looping ADPCM sample (like CF_KUK11[5] in the fishing minigame)
-     * stops automatically after one playback pass (ENDX) even without note_off, and rapid
-     * re-triggers never stack. */
-    reset_channel_for_extra(SE_UNIT, 0, 0);
-    x2_snd_midi(SE_UNIT, message(0x90, 2, 127)); /* key 2: looping, one_shot=0xFF */
-    render_peak(96);                             /* 2 ms: before first ENDX (5.25 ms) */
-    CHECK_INT(active_voices(), 1);
-    x2_snd_midi(SE_UNIT, message(0x90, 2, 127)); /* rapid re-trigger replaces active voice */
-    render_peak(4800);                           /* past ENDX + release decay */
-    CHECK_INT(active_voices(), 0);
-
-    /* Stopping a looping one-shot SE before ENDX (like CF_KUK[10] window wiping via
-     * x2_seVoiceStop: CC_EXPRESSION=0 + note_off) releases it immediately so a later start
-     * does not unmute or stack a previous instance. */
-    reset_channel_for_extra(SE_UNIT, 0, 0);
-    x2_snd_midi(SE_UNIT, message(0x90, 2, 127));
-    render_peak(96);
-    CHECK_INT(active_voices(), 1);
-    x2_snd_midi(SE_UNIT, message(0xB0, 11, 0));
-    x2_snd_midi(SE_UNIT, message(0x80, 2, 0));
-    render_peak(4800);
-    CHECK_INT(active_voices(), 0);
-
-    /* Non-looping one-shot effects still overlap polyphonically and ignore note_off. */
-    send_note(SE_UNIT, SE_CHANNEL, 0, NOTE_ONE_SHOT);
-    render_peak(480);
-    send_note(SE_UNIT, SE_CHANNEL, 0, NOTE_ONE_SHOT);
-    x2_snd_midi(SE_UNIT, message(0x80 | SE_CHANNEL, NOTE_ONE_SHOT, 0));
-    render_peak(480);
-    CHECK_INT(active_voices(), 2);
-    render_peak(48000);
-    CHECK_INT(active_voices(), 0);
-}
-
-
-
 static void test_cores_and_priority(void) {
     int i;
     int found_high_pitch;
