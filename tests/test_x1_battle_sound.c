@@ -227,6 +227,10 @@ STAND_IN void x1_objRemovePure(ObjectTask *task) {
 
 /* ---- An independent read of a battle sound container ---- */
 
+static unsigned int u16_at(const unsigned char *bytes, int offset) {
+    return (unsigned int)bytes[offset] | ((unsigned int)bytes[offset + 1] << 8);
+}
+
 static unsigned int u32_at(const unsigned char *bytes, int offset) {
     return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | ((unsigned int)bytes[offset + 3] << 24);
 }
@@ -263,6 +267,58 @@ static int read_container(const char *name, Container *container) {
     }
     CHECK_INT(container->sed[0], 8 + container->banks * 8);
     return 1;
+}
+
+/* Reads effect identifiers and counts from every SED/SWD pair. The runtime log
+ * requested file 0x2110 with effect indexes 2 through 14. */
+static void inspect_container_effects(const char *name, const Container *container) {
+    int found_2110 = 0;
+    int i;
+
+    if (container == 0 || container->bytes == 0 || container->size <= 0)
+        return;
+    for (i = 0; i < container->banks && i < 5; i++) {
+        unsigned int sed_offset = container->sed[i];
+        unsigned int swd_offset = container->swd[i];
+        const unsigned char *sed;
+        const unsigned char *swd;
+        unsigned int sed_size;
+        unsigned int swd_size;
+        unsigned int file_id;
+        unsigned int effect_count;
+        unsigned int bank_id;
+        unsigned int wave_bank_id;
+
+        if (sed_offset > (unsigned int)container->size || (unsigned int)container->size - sed_offset < 0x1e ||
+            swd_offset > (unsigned int)container->size || (unsigned int)container->size - swd_offset < 0x14) {
+            printf("%s bank %d: SED/SWD header lies outside the container\n", name, i);
+            continue;
+        }
+        sed = container->bytes + sed_offset;
+        swd = container->bytes + swd_offset;
+        sed_size = u32_at(sed, 8);
+        swd_size = u32_at(swd, 8);
+        if (sed_size < 0x1e || sed_size > (unsigned int)container->size - sed_offset ||
+            swd_size < 0x14 || swd_size > (unsigned int)container->size - swd_offset) {
+            printf("%s bank %d: invalid SED/SWD block size (SED %u, SWD %u)\n", name, i, sed_size, swd_size);
+            continue;
+        }
+
+        file_id = u16_at(sed, 0x0e);
+        effect_count = u16_at(sed, 0x1a);
+        bank_id = u16_at(sed, 0x1c);
+        wave_bank_id = u16_at(swd, 0x12);
+        printf("%s bank %d: SED file_id=0x%04x effect_count=%u bank_id=0x%04x; SWD bank_id=0x%04x\n",
+               name, i, file_id, effect_count, bank_id, wave_bank_id);
+
+        if (file_id == 0x2110) {
+            found_2110 = 1;
+            printf("  file 0x2110: requested indexes 2..14; index 14 is %s (first invalid index: %u)\n",
+                   effect_count > 14 ? "in range" : "out of range", effect_count);
+        }
+    }
+    if (!found_2110)
+        printf("%s: no SED with file_id 0x2110 among %d banks\n", name, container->banks);
 }
 
 /* The bank records of a loaded registration against the container read here: bank i points
@@ -380,6 +436,8 @@ int main(void) {
     ZaBank *bank;
     Container party_file;
     Container enemy_file;
+    Container mons007_file;
+    int has_mons007;
     ZmemInfo before;
     ZmemInfo loaded;
     ZmemInfo after;
@@ -425,8 +483,13 @@ int main(void) {
 
     CHECK(read_container("km", &party_file));
     CHECK(read_container("mons005", &enemy_file));
+    has_mons007 = read_container("mons007", &mons007_file);
+    CHECK(has_mons007);
     printf("km.bin: %d bytes, %d banks; mons005.bin: %d bytes, %d banks\n", party_file.size, party_file.banks,
            enemy_file.size, enemy_file.banks);
+    inspect_container_effects("mons005", &enemy_file);
+    if (has_mons007)
+        inspect_container_effects("mons007", &mons007_file);
 
     zmem_info(&before);
     x1_sndInit();
@@ -502,6 +565,7 @@ int main(void) {
     za_bank_destroy(bank);
     free(party_file.bytes);
     free(enemy_file.bytes);
+    free(mons007_file.bytes);
     x1_files_set_system(NULL);
     zfs_destroy(files);
     printf("%d checks, %d failures\n", checks, failures);
