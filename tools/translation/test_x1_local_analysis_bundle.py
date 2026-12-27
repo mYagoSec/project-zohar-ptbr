@@ -81,8 +81,12 @@ class LocalAnalysisBundleTests(unittest.TestCase):
             ]))
 
     def test_volume_planning_uses_both_iso_sides_and_keeps_rows_together(self) -> None:
-        rows = [row("data/a.bin", size=40), row("data/b.bin", size=40), row("data/c.bin", size=1)]
-        volumes = plan_volumes(rows, max_part_bytes=100)
+        rows = [
+            row("data/a.bin", size=400 * 1024),
+            row("data/b.bin", size=400 * 1024),
+            row("data/c.bin", size=10 * 1024),
+        ]
+        volumes = plan_volumes(rows, max_part_bytes=1024 * 1024)
         self.assertEqual([[item["path"] for item in group] for group in volumes], [
             ["data/a.bin"], ["data/b.bin", "data/c.bin"]
         ])
