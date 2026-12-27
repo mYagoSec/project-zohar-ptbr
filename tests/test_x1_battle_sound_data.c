@@ -208,7 +208,7 @@ static int record_2110_variant(FileId2110Variant **variants, size_t *variant_cou
     return 1;
 }
 
-/* Enumerates every battle-sound container in the pack. The driver indexes SED sets
+/* Enumerates battle containers and standalone system SED files. The driver indexes SED sets
  * globally by file_id and silently reuses an already-registered set with that ID, so
  * different SED bytes under the same ID can explain index errors even when MONS007's
  * own effect_count is large enough. */
@@ -493,7 +493,7 @@ static int scan_file_id_2110(const char *pack_path) {
         }
     }
 
-    printf("SED ID 0x2110 scan: %u container(s), %u matching bank(s), %u distinct byte conflicts, "
+    printf("SED ID 0x2110 scan: %u battle container(s), %u matching SED(s), %u distinct byte conflicts, "
            "%u malformed container/bank record(s)\n",
            containers, matches, conflicts, malformed);
     if (matches == 0)
@@ -536,6 +536,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "could not create the pack reader\n");
         return 1;
     }
+    zfs_set_disc(files, ZFS_DISC_ALL);
     if (zfs_mount_pack(files, pack_path, 0, 0) != Z_OK) {
         fprintf(stderr, "could not mount %s\n", pack_path);
         zfs_destroy(files);
