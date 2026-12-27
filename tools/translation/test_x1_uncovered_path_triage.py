@@ -45,7 +45,7 @@ class UncoveredPathTriageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.rows = [
             {"kind": "archive_resource", "path": "data/yamamoto/snd/sed/effect.bin", "status": "logical_different"},
-            {"kind": "archive_resource", "path": "data/yamamoto/wpn/model.bin", "status": "logical_different"},
+            {"kind": "archive_resource", "path": "data/yamamoto/wpn/mmo_rd15.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/yamamoto/other/mystery.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/yamamoto/wpn/other.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/sound/voice.vds", "status": "logical_different"},
@@ -70,8 +70,8 @@ class UncoveredPathTriageTests(unittest.TestCase):
     def test_keeps_iso9660_and_audio_counts_separate(self) -> None:
         result = classify_rows(self.report, FakeManifest)
         self.assertEqual(result["outside_iso9660_files"], 2)
-        self.assertEqual(result["outside_archive_resources"], 5)
-        self.assertEqual(result["outside_all_manifests"], 7)
+        self.assertEqual(result["outside_archive_resources"], 6)
+        self.assertEqual(result["outside_all_manifests"], 8)
         self.assertEqual(result["deferred_audio_extensions"], {".swd": 1, ".vds": 1})
         self.assertEqual(result["iso9660_extensions"], {".69": 1, ".ovl": 1})
 
