@@ -4989,3 +4989,74 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Agrupa as diferenças ativas .bin, .ovl e .69 por extensão, cadeia e diretório-pai de dois componentes. Mostra apenas diretórios agregados, não nomes de arquivos/caminhos completos; recursos ISO9660 são apresentados apenas por extensão/contagem.
 - Testes sintéticos do agregador e do gate passaram; py_compile passou. O self-test é sintético e não baixa o manifesto remoto; a execução real baixa e verifica o Git blob fixado.
 - Próximo passo: o usuário executa o helper uma vez e compartilha apenas as tabelas agregadas. Usar os grupos por diretório para selecionar o próximo formato conhecido e compará-lo com tabelas/containers/runtime do Zohar antes de qualquer importação ou ZPK. Nenhum trabalho em voz/áudio é autorizado por essa triagem.
+
+
+### 27/12/2026 — Retomada do port Episodes I–III e revisão upstream 0.4.3
+
+#### Conferência do repositório e da origem
+
+- Trabalho feito exclusivamente no fork mYagoSec/project-zohar-ptbr, branch work/ptbr-compat. A branch continua baseada em main (merge-base edad942ec37448c0740d9e282a8aaea24f88583e); na última comparação estava 488 commits à frente e 0 atrás. Nenhuma alteração foi feita em main, no repositório original, em releases ou no catálogo público RecompLauncher.
+- O upstream foi conferido até main 335aba1a763e7dd310a0a32f0df72de72d7f7fdf. A release/tag mais recente é 0.4.3, commit f8e8c02472da5eb6b4abe4760f24a410da150d97, publicada em 25/12/2026.
+- A maior parte das mudanças gerais de 0.4.3 (aspecto das cutscenes, renderer e shader) já estava no fork por correspondência de Git blob. O commit upstream 86cafef3273c5b1a5d5893cb112c345bb9491df3 (matriz de junta do actor X1) também já estava incorporado.
+- Foi portado o commit upstream 28438d8c6c5e4eb69b954345a12c6db7af0b6704, que permite ler arquivos de archive anexados além dos segmentos ISO 9660 declarados, por LBA relativo ao primeiro segmento, somente se a faixa permanecer dentro da imagem e as condições de continuidade permitirem leitura segura. O novo player Flash do commit upstream 335aba1... foi revisado e não portado por ser específico de A Missing Year, fora do escopo dos três episódios.
+
+#### Resultado local informado para o delta X1
+
+- A execução do usuário do helper antigo triage-x1-uncovered-nonaudio-v1-20261227.py confirmou UncoveredTriageGate=PASS, SourceReportConsistency=PASS, LogicalPaths=9208, LogicalDifferent=1438, OutsideAllExistingManifests=399 e RESOURCE_PAYLOADS_READ=0.
+- A saída separou 393 recursos de archive e 6 arquivos ISO9660. Os 140 recursos .vds/.vdm/.swd/.sed foram apenas contados e continuam estacionados; nenhum payload de áudio/voz foi lido.
+- O agrupamento inicial dos 253 arquivos .bin em data/yamamoto/ não representa 253 recursos não-áudio. A documentação/código confirma data/yamamoto/snd/sed/*.bin como containers de som de batalha. O único caminho .bin de modelo/arma explicitamente reconhecido pelo conversor é data/yamamoto/wpn/mmo_rd15.bin. Outros .bin permanecem não classificados até revisão específica; não generalizar a classificação para a pasta wpn inteira.
+- Os 5 .ovl e 1 .69 são entradas ISO9660 e não recursos de archive; não somar novamente ao total de 399.
+
+#### Ferramenta refinada versionada
+
+- Foram adicionados tools/translation/x1_uncovered_path_triage.py e tools/translation/test_x1_uncovered_path_triage.py, com etapa própria no workflow CI.
+- O helper lê somente o iso-pair-report.json já existente e o manifesto pinado no commit 4106ac8312c5fa28d230c3bddf0922fdba171c9d, conferindo Git blob SHA-1 77b02979906c70f76adffd5987faf3fcbc7b9318. Não abre ISOs, packs ou payloads. Agrupa por diretório/categoria sem exibir caminho individual, hash, string de jogo ou bytes.
+- A classificação reserva known_weapon_model_container somente para data/yamamoto/wpn/mmo_rd15.bin; snd/sed continua estacionado e os demais .bin ficam unclassified_yamamoto_bin.
+- O helper refinado ainda NÃO foi executado pelo usuário sobre o relatório real. A saída anteriormente fornecida refere-se ao helper antigo e não pode ser apresentada como resultado do novo.
+
+#### Alterações no fork
+
+1. Commit 0e2464ac55cd367377c0dd189d28779431b86c19 — fix: read X1 patched archive entries beyond piece extents.
+   - Atualiza o ArchiveGroup compartilhado para ler por LBA entradas anexadas além dos segmentos ISO 9660, respeitando o limite da imagem e a continuidade dos segmentos.
+   - Adiciona notas de conversão para X1/X2/X3 e testes sintéticos de ISO modificada para X1 e X2.
+   - A execução CI descendente d5f5ad898f823728b733390d96b1e7a6c234c779 terminou success no run 52167947282, incluindo essa alteração e os testes de conversão correspondentes.
+
+2. Commit d5f5ad898f823728b733390d96b1e7a6c234c779 — tools: refine uncovered Yamamoto resource path triage.
+   - Versiona o novo helper e inclui seu teste no workflow.
+
+3. Commit 9d983af2eec299d2b5ef886ee5c272873459fbdf — fix: port Xenosaga II and III compatibility updates.
+   - Adiciona guards para chaves de registros de mapa inexistentes nos natives/runtime do Episode II, incluindo o puzzle dos blocos de Omega; adiciona test_x2_objx e defeito B3 a games/x2/ORIGINAL_DEFECTS.txt.
+   - Corrige scissor persistente entre frames no Episode II e adiciona regressão test_x2_render.
+   - Corrige sombras de atores filhos anexados nos Episodes II e III; filhos usam esfera world-space do packet raiz no culling. Evita que MOBJ/cockpits do Episode II virem casters 3D devido ao shadow type drop-circle.
+   - Adiciona geração de modelos para invalidar um cache limitado de contagens de break-up no Episode II.
+   - Porta correções do som do Episode II: reinício de efeitos ADPCM em loop para evitar empilhamento; libertação de one-shot sobre sample em loop via ENDX ou note-off; dispatch do CC 99 para não manter NRPN/FX1 armado através dos marcadores de loop. Mantém polifonia musical separada da regra de reinício de efeitos. Atualiza docs/x2/sound.md e tests/test_x2_sound.c.
+   - O filtro de testes do workflow inclui test_x2_sound, test_x2_objx e test_x2_render.
+
+4. Commit a64737387cc1a3c25fd4cf95c8b5f496349bd6ab — test: align Yamamoto triage fixtures with exact resource paths.
+   - Alinha fixture com mmo_rd15.bin e inclui outro .bin em wpn como não classificado.
+5. Commit 28e7cf17f27a4148cc0573a441b331bf32f5415e — test: aggregate uncovered path categories across directories.
+   - Corrige o teste para somar a mesma categoria em diretórios diferentes, sem sobrescrever contagens.
+6. Commit 8ed513d554dfdc341a6f7bdbc03bdd3da21fdf46 — test: remove duplicate X2 sound regression case.
+   - Remove uma duplicação do caso test_effect_restart_and_one_shot_loop, que já existia no teste e havia sido inserido novamente durante o porte. A revisão estática posterior não encontrou nomes de teste duplicados em tests/test_x2_sound.c.
+
+#### GitHub Actions: resultados efetivamente confirmados
+
+- Run 52167947282, revisão d5f5ad8..., concluiu success: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52167947282
+- Runs 52169511014 (revisão 9d983af...) e 52169626742 (a647373...) falharam apenas na etapa nova de teste Python do helper, antes da configuração CMake/build. As causas identificadas nos logs foram corrigidas: fixture com caminho antigo e agregação de categorias por diretório sobrescrita.
+- Run atual 52169820820, para o SHA 8ed513d554dfdc341a6f7bdbc03bdd3da21fdf46: na última consulta, todos os passos Python de tradução/auditoria (incluindo o refinamento Yamamoto), manifestos, UML e verificações PowerShell estavam success; Install tools (Windows) e Restore movie decoding library também estavam success. A etapa Configure (CMake Windows) continuava in_progress; Build e Test synthetic disc converters ainda pendentes. Nenhuma falha estava registrada. Link: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52169820820
+- Portanto, ainda não declarar build Windows nem testes C/C++ aprovados. Reconsultar esse run antes de finalizar o próximo bloco.
+
+#### Estado de testes, conteúdo e limites
+
+- Nenhuma ISO foi reaberta ou alterada nesta retomada; nenhum payload protegido foi incluído no GitHub.
+- O teste sintético do leitor de archive foi executado com sucesso na CI 52167947282; a comparação real das duas ISOs não foi repetida.
+- O conjunto dos ports X2/X3 está versionado, mas build/test C/C++ ainda aguarda resultado do run 52169820820. Não houve gameplay manual, validação local pelo RecompLauncher, conversão integral das três ISOs ou validação visual/sonora em jogo nesta retomada.
+- Nenhum ZPK foi criado/instalado e nenhum pack ativo foi modificado neste bloco.
+- A trilha de áudio/voz dos 140 deltas X1 continua estacionada. As mudanças no código de som referem-se a bugs de runtime X2 encontrados no upstream, não à inspeção de payloads X1.
+
+#### Próximas tarefas
+
+1. Consultar o resultado final do Actions 52169820820. Se Configure, Build ou testes falharem, ler o log exato e corrigir sem remover verificações. Se passarem, registrar conclusões/etapas reais.
+2. Quando a branch atual estiver sincronizada no Windows do usuário, executar uma vez python tools/translation/x1_uncovered_path_triage.py sobre o iso-pair-report.json já existente e compartilhar somente tabelas agregadas por diretório/categoria/contagem. Não enviar JSON/CSV/logs nem reabrir ISOs.
+3. Com essas contagens refinadas, selecionar uma família/caminho ativo confirmado e compará-lo com formatos documentados/conversores/runtime. Manter snd/sed e VDS/VDM/SWD/SED estacionados; não criar ZPK nem instalar mod sem os gates.
+4. Atualizar este handoff com o resultado do Actions e o estado local exato antes de trocar de conversa.
