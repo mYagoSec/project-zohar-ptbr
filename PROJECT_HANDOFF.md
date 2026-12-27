@@ -2,7 +2,7 @@
 
 > **Documento principal de continuidade do projeto.** Leia este arquivo inteiro antes de alterar qualquer coisa. Ele registra a finalidade do fork, as regras que não podem ser quebradas, o histórico técnico relevante, o estado real do código, os testes e a próxima ordem de trabalho.
 >
-> Última atualização: **26/12/2026**  
+> Última atualização: **27/12/2026**  
 > Branch documentada: `work/ptbr-compat`  
 > Repositório: [mYagoSec/project-zohar-ptbr](https://github.com/mYagoSec/project-zohar-ptbr)
 
@@ -5091,3 +5091,19 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - A CI acionada pelo segundo commit está queued no run 52177704964: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52177704964. Não declarar esta última alteração aprovada até esse run concluir.
 - Próxima tarefa de engenharia: desenhar um inventário local, somente leitura, dos 93 arquivos Think. O leitor deverá respeitar o container/archive e o formato VM documentado; percorrer os entry points de monster sets e spawn scripts, resolver fluxos/branches/eventos de forma conservadora e identificar apenas strings alcançáveis por MSG. Deve comparar original e traduzido e produzir contagens/IDs estáveis com saída local; não enviar strings extraídas, ISOs ou payloads ao GitHub. Não assumir que toda sequência imprimível é diálogo nem fazer substituições de bytes sem preservar offsets, alinhamento, pointers e tabelas. Depois da análise, decidir se cabe criar uma nova tabela de tradução/import adapter para mensagens Think e como escrever o arquivo no layer de mod.
 - O comando atual do usuário baixou a versão anterior do helper em Downloads; não pedir para ele rodar novamente até a CI deste refinamento passar e haver uma etapa local coerente para executar.
+
+
+### 27/12/2026 — coletor local de recursos alterados
+
+Foi criado `tools/translation/x1_local_analysis_bundle.py` para interromper o ciclo de auditorias apenas por metadados e permitir a inspeção dos próprios bytes dos recursos locais, sem enviar ISOs ao GitHub.
+
+- A ferramenta reutiliza o relatório `iso-pair-report.json` já gerado e reabre as duas ISOs em modo somente leitura com o extractor local do usuário.
+- Indexa as três TOCs e os arquivos ISO9660, localiza todos os caminhos com diferença lógica e extrai os dois lados (original/traduzido) mantendo a estrutura de caminhos.
+- Cada payload é validado novamente contra tamanho e SHA-256 presentes no relatório; um mismatch aborta a exportação em vez de gerar um pacote incompleto.
+- Gera ZIPs em volumes de até 350 MiB de conteúdo lógico estimado, com manifestos por volume e resumo geral. Mantém executáveis, overlays, arquivos Think, textos, fontes, imagens, texturas, vídeos e demais recursos diferentes.
+- Adia apenas formatos/contêineres reconhecidos como áudio puro: extensões .swd/.vds/.vdm/.sed/.adx/.aix/.hca/.at3/.vag/.wav/.ogg/.mp3 e os .bin sob `data/yamamoto/snd/sed/`. Os vídeos PSS/IPU e sidecars CAP não são filtrados.
+- Os arquivos extraídos e ZIPs são criados exclusivamente no PC do usuário. Nenhum ISO, payload ou string de jogo é commitado ou transmitido pelo coletor.
+
+Teste sintético `tools/translation/test_x1_local_analysis_bundle.py` adicionado ao CI Windows. O primeiro teste detectou apenas um limite irrealista na fixture (100 bytes, abaixo do mínimo de 1 MiB); a fixture foi corrigida para usar 1 MiB. Na execução CI **52179524195**, o novo teste do coletor passou, assim como todos os testes Python e PowerShell anteriores; no último registro, o job ainda estava executando o Configure/CMake e o Build Windows. Não declarar o workflow completo até a conclusão do job.
+
+Próxima ação local: executar o coletor com o relatório e as duas ISOs já confirmadas pelo usuário. Depois, o usuário anexa os ZIPs gerados nesta conversa para análise direta dos recursos reais e avanço da integração PT-BR. Essa exportação não é um mod Zohar nem um pacote para redistribuição.
