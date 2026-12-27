@@ -114,7 +114,7 @@ static int inspect_container(ZfsSystem *files, const char *name, int required) {
         bank_id = u16_at(sed, 0x1c);
         wave_bank_id = u16_at(swd, 0x12);
         printf("  bank %u: SED file_id=0x%04x effect_count=%u bank_id=0x%04x; SWD bank_id=0x%04x\n",
-               i, (unsigned int)file_id, (unsigned int)effect_count, (unsigned int)bank_id,\n               (unsigned int)wave_bank_id);
+               i, (unsigned int)file_id, (unsigned int)effect_count, (unsigned int)bank_id, (unsigned int)wave_bank_id);
 
         if (file_id == 0x2110) {
             found_2110 = 1;
