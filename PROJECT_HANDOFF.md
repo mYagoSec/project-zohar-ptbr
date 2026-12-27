@@ -4423,3 +4423,15 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Pendente: ler o cabeçalho dos bancos de `mons007.bin` para verificar se um SED tem `file_id=0x2110` e qual é seu `effect_count`; correlacionar esse limite aos índices 2–14 efetivamente solicitados. Não pedir outra batalha ao usuário nem alterar recursos do disco antes dessa análise.
 - Manter a investigação de desempenho separada da integração PT-BR: o alerta de quadro lento aconteceu no estado `title screen`, e os avisos de upload descrevem contenção/espera, não uma falha de texto.
 - Nenhuma ISO, pack, conteúdo de jogo, texto extraído ou relatório local foi adicionado ao repositório nesta etapa.
+
+
+### 26/12/2026 — diagnóstico dos índices SED do MONS007 preparado como teste executável
+
+- O código de `tests/test_x1_battle_sound.c` foi ampliado para inspecionar, sem tocar nos dados, os pares SED/SWD de `mons005.bin` (controle já usado pelo teste) e `mons007.bin` (inimigo ID 117 observado no log).
+- Para cada banco, a rotina `inspect_container_effects` lê do SED `file_id` (offset `0x0e`), `effect_count` (`0x1a`) e `bank_id` (`0x1c`), e do SWD o `bank_id` (`0x12`). Registra os limites e destaca se o SED com `file_id=0x2110` existe e se o índice 14 é válido. Os offsets e tamanhos dos cabeçalhos/blocos são verificados antes da leitura.
+- O teste agora aceita um argumento opcional `[path-to-main.zpk]`. Sem argumento, mantém `X1_TEST_MAIN_PACK`; com argumento, monta diretamente o pack indicado. Não modifica o pack.
+- Foi encontrado que o arquivo de teste existia, mas estava órfão: não havia registro para `test_x1_battle_sound.c` em `tests/CMakeLists.txt`. O alvo foi agora registrado, com as bibliotecas de Episode I necessárias, includes internos e `SKIP_RETURN_CODE 77` quando o pack padrão está ausente.
+- Commits desta etapa na branch `work/ptbr-compat`: diagnóstico no teste `3ac9f1a85d64476d55bd7cf6e7ed047ff38a188f`; registro CMake `9b9b17594f5d09ea3cb2943b6e9b16ee8b9a40ea`; argumento de caminho explícito `069bc16d046fd925622d4b4e0c14b8c231022b3a`.
+- A execução de CI associada ao commit mais recente é a run `52044830176`, recém-enfileirada no momento desta anotação. As runs intermediárias foram canceladas pela fila/concurrency ao chegar commits subsequentes; isso não equivale a falha de compilação. Ainda não há resultado de build nem leitura real do pack nesta anotação.
+- Limite importante: a CI pública não contém o `main.zpk` privado do usuário. Mesmo que o build/teste passe, o CTest pode marcar a etapa como skipped pela ausência de `out/x1/main.zpk`. A conclusão sobre `0x2110` só será fechada quando o executável de teste ler o pack convertido do usuário; não inferir o resultado antes disso.
+- Próximo passo: aguardar/verificar a CI #52044830176; corrigir qualquer erro de compilação/link; depois disponibilizar uma execução local única, com caminho explícito para o `main.zpk`, apenas se a build e o binário de teste estiverem confirmados. Nenhuma ISO, arquivo de pack, texto extraído ou relatório foi commitado.
