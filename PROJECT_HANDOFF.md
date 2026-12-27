@@ -4573,7 +4573,7 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 #### Estado do fork depois da CI
 
 - O commit de código permanece `5dd0f0d80f02c7d45ddc5b03e2b2b133f0e9b794`. O HEAD atual da branch inclui somente as atualizações documentais posteriores; `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
-- Comparação atual `main...work/ptbr-compat`: 461 commits ahead, 0 behind; merge base inalterado. Nenhum merge, rebase, force-push ou alteração de base.
+- Antes desta correção documental, `main...work/ptbr-compat` estava 462 commits ahead, 0 behind. Este commit corretivo também ficará na branch de trabalho, levando a comparação para 463 commits ahead, 0 behind; merge base inalterado. Nenhum merge, rebase, force-push ou alteração de base.
 - A atualização documental deste resultado usa `[skip ci]` para não iniciar uma segunda build limpa desnecessária. Nenhum código foi alterado depois do commit validado pela CI #198.
 
 #### Próximo passo local
