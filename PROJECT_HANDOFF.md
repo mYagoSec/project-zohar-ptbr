@@ -4915,7 +4915,7 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 
 #### Próxima etapa — triagem local, sem expor caminhos ou conteúdo
 
-- Preparado fora do checkout o helper `summarize-x1-iso-pair-v1-20261227.ps1`, SHA-256 `2ff0b70a1b0b79956f2e71d97f2dce7173f0cddbd35b4c48ffd51c1ac12daf78`.
+- Preparado fora do checkout o helper `summarize-x1-iso-pair-v1-20261227.ps1`, SHA-256 `0ba17be695ddaab1f1bb70b33dc661c71aa695a6ff7f627356ed456b0c0d6687`.
 - O script lê apenas o JSON produzido pela auditoria já concluída, verifica schema e consistência das contagens do resumo contra as linhas de `resources`, recalcula o Gate pelo conteúdo do relatório e agrega as 1.438 diferenças por extensão e par de chain.
 - Exibe apenas contagens agregadas; não imprime caminhos, nomes de arquivos, hashes, strings, conteúdo ou bytes dos recursos. Não lê novamente as ISOs, não extrai dados, não altera o JSON/CSV de origem, checkout, packs ou jogo.
 - Caminho padrão do relatório está preenchido com o JSON desta execução. Se necessário, pode ser informado por parâmetro.
