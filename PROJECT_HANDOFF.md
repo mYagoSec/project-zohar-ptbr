@@ -4350,3 +4350,36 @@ O usuário executou o jogo pelo comando de validação anterior, que inicia zoha
 3. Investigar primeiro as lacunas evidentes como Game Options, tooltips do U.M.N., rótulos de e-mail e comandos da formação de batalha.
 4. Classificar nomes de golpes/armas e abreviações antes de qualquer alteração; não inventar traduções e não modificar conteúdo que a ISO traduzida deixou intencionalmente em inglês.
 5. Continuar sem incluir ISO, dados do jogo, textos extraídos, CSVs, JSONs de auditoria ou relatórios locais no GitHub.
+
+### 26/12/2026 — correlação inicial das lacunas visuais com chaves do texto-fonte
+
+A leitura do relato de jogo contra os arquivos de texto do fork identificou correspondências exatas para várias lacunas. Isto ainda não prova que a ISO PT-BR tenha traduzido cada chave; prova que cada elemento possui uma entrada identificável no projeto e pode ser auditado individualmente.
+
+#### U.M.N. / e-mail — games/x1/text/ov02.en.txt
+
+- Plugin Module é a chave top_menu_plugin_title (texto-fonte: Plug-in Module), distinta de top_menu_plugin_help (descrição dos plug-ins). O usuário viu a descrição em PT-BR e o título em inglês: caso de título/descrição independentes.
+- Mail é top_menu_mail_title; a descrição traduzida é top_menu_mail_help. São entradas separadas.
+- Barra/caminho de e-mail: mail_path_root_text (Mail), mail_path_folder_text (/Folder), mail_path_history_text (/History).
+- Estado da lista: mail_new_prefix_text (New/), mail_no_attachments_text (No attachments.), mail_old_prefix_text (Old/).
+- Tooltips vistos pelo usuário têm entradas próprias: mail_view_mail_help_text, mail_view_history_help_text, mail_download_attachment_help_text e mail_cancel_help_text.
+- Comandos de menu também são individuais: mail_read_label (Read), mail_history_label (History), mail_download_label (Download), mail_cancel_label (Cancel), mail_menu_tag_text (Menu) e mail_select_tag_text (Select).
+- A descrição principal do e-mail é top_menu_mail_help. A mistura vista pelo usuário pode, portanto, ser auditada por chave, sem tratar toda a tela como um único texto.
+
+#### Game Options e formação — games/x1/text/main.en.txt
+
+- O rótulo Game Options está em top_menu_game_options_text; a descrição do menu está em top_menu_game_options_description_text.
+- O conjunto de nomes e descrições das opções aparece no grande campo menu_system_option_help_text, que contém vários blocos de configuração/defaults em uma única entrada. Verificar essa chave como bloco integral, preservando controles e preenchimentos.
+- Formação usa battle_formation_label, formation_command_label, replace_command_label e formation_replace_cancel_text. As descrições também têm chaves próprias: menu_para_pt_rate_get_change_the_battle_formation_of, menu_para_pt_rate_get_replace_the_combatant_with_reserves e menu_para_pt_rate_get_cancel.
+- Há ainda descrições de personagem/equipamentos em chaves separadas do mesmo grupo menu_para_pt_rate_get_*, coerentes com o usuário ter observado nomes/valores localizados e algumas descrições ainda em inglês.
+
+#### Nomes de armas/ataques — games/x1/text/ov01.en.txt
+
+- O arquivo possui eth_name_fgshot_text e eth_name_single_line_pierce_triple_gatling_gun_text. A segunda chave corresponde ao nome em inglês Single/Line/Pierce + Triple gatling gun; o relato oral pode ter soado como Single Line Purse.
+- Esses valores são entradas do vocabulário de Ether/equipamento/combate, não rótulos genéricos de menu. Não inferir que devem ser traduzidos: comparar a entrada correspondente na ISO PT-BR e preservar o tratamento de nomes próprios usado pela própria localização.
+- R Blade e R Cannon continuam sem classificação confirmada nesta leitura.
+
+#### Próxima checagem técnica
+
+Para cada chave acima, verificar no dump do executável da ISO traduzida se os bytes diferem do executável original, se as referências apontam sem ambiguidade e se a linha foi importada na tabela CSV do mod. A sequência distingue quatro situações: a ISO já traz o texto em inglês (sem trabalho permitido de tradução); a ISO traz PT-BR mas a linha não foi mapeada; a linha foi mapeada mas não está presente no CSV ativo; ou a linha está no mod mas o jogo usa outra origem/estado de interface. Nenhuma tradução nova deve ser inventada.
+
+Os arquivos main.en.txt, ov02.en.txt e ov01.en.txt consultados nesta etapa são tabelas-fonte do fork em inglês. Eles servem para identificar chaves, não para afirmar quais conteúdos estão traduzidos na ISO do usuário.
