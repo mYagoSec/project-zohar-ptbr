@@ -4920,3 +4920,34 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Exibe apenas contagens agregadas; não imprime caminhos, nomes de arquivos, hashes, strings, conteúdo ou bytes dos recursos. Não lê novamente as ISOs, não extrai dados, não altera o JSON/CSV de origem, checkout, packs ou jogo.
 - Caminho padrão do relatório está preenchido com o JSON desta execução. Se necessário, pode ser informado por parâmetro.
 - Próximo passo: executar o helper uma vez e compartilhar somente as contagens revalidadas, Gate e tabelas agregadas por extensão/cadeia. Com essa classificação inicial, cruzar as famílias alteradas com os manifestos e formatos do Zohar antes de construir novos adapters/mods.
+
+
+### 27/12/2026 — Delta ISO revalidado e triagem por extensão/cadeia concluída
+
+#### Resultado local informado pelo usuário
+
+- O usuário executou `summarize-x1-iso-pair-v1-20261227.ps1` sobre o JSON já gerado, sem reabrir as ISOs.
+- Gate: `COMPLETE_REPORT_VALID`. O resumo corresponde às 9.208 linhas de `resources`; `SummaryMatchesRows=True`; 7.770 `logical_identical`; 1.438 `logical_different`; 0 exclusivos; 0 erros; 0 duplicatas.
+- `ExpectedPythonExitCode=0` foi inferido da regra de retorno do auditor e do resumo validado; não é uma leitura retroativa do handle do processo PowerShell. Isso explica o campo vazio do wrapper v1 sem invalidar o relatório.
+- Extensões com diferenças: .evt 491; .uml 319; .bin 256; .vds 119; .a 98; .pss 91; .txt 18; .vdm 11; .swd 8; .jpg 7; .xtx 7; .ovl 5; .lst 2; .sed 2; .69 1; .dat 1; .ipu 1; .res 1. Total: 1.438.
+- Distribuição por cadeia: 0→0 = 1.032; 1→1 = 214; 2→2 = 186; ISO9660 = 6.
+- As maiores famílias são .evt e .uml (810 diferenças combinadas), seguidas por .bin (256), .vds (119), .a (98) e .pss (91). Extensão não é prova de conteúdo traduzido; ainda é necessário cruzar caminhos com os manifestos e os formatos reais.
+- Nenhum conteúdo/caminho individual foi exibido ou enviado.
+
+#### Gates de preservação existentes que devem ser reutilizados, não repetidos
+
+- Auditoria de identidade texto/dados/cenas: 929/929 recursos selecionados byte-idênticos entre ISO PT-BR e extração raw do Zohar; inclui os padrões `data/umn/*.uml`, `data/umn/event*.txt`, `data/scene/*.evt`, `data/system.evt`, `data/base.evt` (opcional) e 17 fontes fixas de tabelas/dados.
+- Auditoria de identidade visual selecionada: `ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL` para o manifesto visual (inclui texturas, fontes, modelos, efeitos, JPEGs, páginas UML, arquivos `data/scene/*.a` e containers visuais específicos). Isso é prova de preservação apenas para o manifesto selecionado, não para todos os assets do disco.
+- Auditoria de identidade de mídia: 236/236 recursos selecionados byte-idênticos, resultado `ALL_SELECTED_MEDIA_SOURCES_BYTE_IDENTICAL`; escopo PSS/IPU e CAP quando presente.
+- Assim, diferenças no par ISO dentro desses manifestos não são automaticamente candidatos a ZPK: a comparação anterior já mostrou que as fontes traduzidas selecionadas chegam intactas à extração Zohar. A cobertura dos manifestos pode se sobrepor; não somar totais por escopo para obter a união.
+- A trilha de áudio/SED continua estacionada; não investigar nem classificar .sed/.swd nesta etapa.
+
+#### Próxima etapa — cruzar as 1.438 diferenças com os manifestos que já passaram
+
+- Preparado helper local `crosswalk-x1-iso-delta-v1-20261227.py`, SHA-256 `95fa0316f9d14bd1496495f352e85ac6877b56f42c32517a084da067482cb77a`.
+- Lê somente o JSON `iso-pair-report.json`; não abre ISO, extração, pack ou checkout.
+- Baixa do commit imutável `4106ac8312c5fa28d230c3bddf0922fdba171c9d` o manifesto `tools/translation/x1_resource_identity_audit.py`, verifica seu Git blob SHA-1 `77b02979906c70f76adffd5987faf3fcbc7b9318` e reutiliza exatamente as regras de seleção de dados/texto/cenas, visual e mídia já usadas pelo projeto.
+- Executa teste interno dos padrões de caminho e valida novamente schema, contagens de status, contagens de layout/armazenamento, zero erros, zero duplicatas e ausência de caminhos exclusivos.
+- Imprime somente contagens por extensão, cadeia e combinação de escopos: diferentes dentro do manifesto de dados/texto, visual, mídia, união de qualquer escopo e fora de todos. Nenhum caminho, nome de arquivo, hash ou conteúdo de recurso é impresso.
+- O script não analisa SED/SWD, não extrai recursos e não cria/instala ZPK.
+- Próximo passo: executar uma vez e compartilhar apenas tabelas agregadas. Priorizar então os recursos diferentes que estejam fora de todos os manifestos anteriores, sobretudo .bin não selecionados, .vds/.vdm e texto/dados ainda sem cobertura; não voltar a trabalhar nos EVT/UML/PSS que já tenham prova de preservação.
