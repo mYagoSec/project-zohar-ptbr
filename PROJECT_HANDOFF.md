@@ -4582,3 +4582,30 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Compartilhar somente as linhas `0x2110 match:`, `duplicate 0x2110` e `SED ID 0x2110 scan:`, além de tamanho/hash SWD impressos por cada correspondência. Não enviar ISO, `main.zpk`, bancos SED/SWD, dumps nem log integral.
 - Em separado, usar as linhas já existentes `<< SE Play bank=... id=... no=... >>` próximas do `SSD_ERROR_EFFECT_INDEX` na batalha anterior. Elas identificam o slot físico e o `seType` que encaminhou o índice. Não pedir nova batalha.
 - A investigação ainda não prova a ordem de carregamento nem que os dois recursos estiveram simultaneamente residentes. Não remapear IDs nem alterar o driver antes de combinar a comparação SWD com as linhas do runtime. Nenhum áudio ou pack foi alterado nesta etapa.
+
+
+### 27/12/2026 — Resultado local: colisão de conteúdo SED e SWD em 0x2110
+
+#### Saída confirmada pelo usuário
+
+- O novo inspetor foi executado localmente em modo somente leitura contra o mesmo main.zpk. Resultado: 535 battle containers, exatamente 2 SEDs correspondentes a file_id=0x2110, 1 conflito distinto de bytes SED/SWD e 0 registros de container/bank malformados. INSPECTOR_EXIT_CODE=0.
+- mons007.bin (125.244 bytes) contém somente os pares SED/SWD 0x28b2, 0x27b2 e 0x21b2; não contém um SED 0x2110.
+- mons005.bin (182.392 bytes) contém somente 0x0882, 0x0782, 0x0182 e 0x0282; também não contém um SED 0x2110.
+- Correspondência data\yamamoto\snd\sed\km_wp1.bin: tag 0x00000000, bank 0, SED effect_count=2, SED size 84, SED bank_id 0x2110; SWD size 259.200, SWD bank_id 0x2110, FNV64 0x65ed263da2fe5a6d.
+- Correspondência data\yamamoto\snd\sed\etko01.bin: tag 0x00000000, bank 0, SED effect_count=2, SED size 104, SED bank_id 0x2110; SWD size 222.464, SWD bank_id 0x2110, FNV64 0xa134176116942d9d.
+- O inspetor confirmou DIFFERENT SED CONTENT; DIFFERENT SWD CONTENT entre as duas variantes. O SED de cada uma tem effect_count=2; portanto o primeiro índice 2 registrado no log está fora do intervalo para ambas. As faixas verificadas 2..14 não contêm entradas válidas em nenhuma das variantes.
+- As duas ocorrências partilham tanto file_id do SED quanto bank_id do SWD, mas têm tamanhos e bytes diferentes nos dois payloads. Isso confirma uma colisão de identidade e conteúdo nos recursos do pack, não apenas uma duplicação idêntica.
+
+#### Consequência técnica e limites da evidência
+
+- O código X1 auditado mantém os registros SED e SWD em registries globais indexados por file_id e bank_id, respectivamente. Quando o ID já existe, os caminhos x1_ssd_SsdAddEffectData e x1_ssd_SsdAddWaveData retornam/reutilizam o registro existente em vez de comparar/substituir o conteúdo novo.
+- Assim, se km_wp1.bin e etko01.bin forem efetivamente enviados ao SSD enquanto um registro com ID 0x2110 ainda estiver residente, o segundo recurso pode receber o handle/dados do primeiro, tanto no lado SED quanto no SWD. A colisão também torna plausível que dois slots físicos diferentes compartilhem o mesmo handle global.
+- Os dois recursos têm effect_count=2, e a implementação de reprodução rejeita index >= effect_count com SSD_ERROR_EFFECT_INDEX (-19). Isso explica diretamente o erro para o índice 2, independentemente de qual das duas variantes tenha sido usada naquele pedido.
+- A saída local não prova que os dois arquivos foram carregados simultaneamente na batalha, qual foi carregado primeiro, qual variante estava ativa no momento do erro ou se ocorreu uso de handle após descarte. Não afirmar coexistência em runtime nem escolher um remapeamento com base apenas no scan do pack.
+- A associação temporal com mons007.bin continua sem significar que 0x2110 esteja dentro desse container: o scan confirma o contrário. etko01.bin é uma variante encontrada noutro caminho do pack; a origem e o slot físico em runtime ainda dependem do log de reprodução.
+
+#### Próximo passo — somente log de runtime já existente
+
+- Examinar as linhas << SE Play bank=... id=... no=... >> imediatamente próximas de SSD_ERROR_EFFECT_INDEX no log da batalha já executada. O campo bank identifica o slot físico; id identifica o seType; no identifica o índice solicitado. Isso permite cruzar o erro com a resolução da técnica do inimigo ou do som de personagem.
+- Não pedir ao usuário para repetir a batalha. Não pedir ISO, main.zpk, bancos SED/SWD, dumps ou log integral; solicitar apenas as linhas filtradas pertinentes caso elas ainda não estejam disponíveis.
+- Até essa correlação, não alterar driver, IDs, arquivos de áudio, packs ou lógica de carregamento. Nenhum desses itens foi modificado nesta etapa.
