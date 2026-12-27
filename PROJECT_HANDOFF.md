@@ -4959,3 +4959,33 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - O teste sintético local validou a contagem da união sem dupla contagem, interseções data+visual, seleção por extensão e cadeia, caminhos fora dos manifestos e validação de consistência do relatório.
 - O teste foi feito com relatório e matcher sintéticos: ele valida o código do agregador, não representa uma execução sobre o JSON real do usuário.
 - A execução real deste helper permanece pendente; o único próximo input necessário é a saída agregada por escopo/extensão/cadeia.
+
+
+### 27/12/2026 — Cruzamento real do delta com os manifestos de preservação aprovado
+
+#### Resultado local informado pelo usuário
+
+- O usuário reexecutou o resumo-base (mantendo COMPLETE_REPORT_VALID) e executou crosswalk-x1-iso-delta-v1-20261227.py.
+- CrosswalkGate=PASS; relatório-base consistente; 9.208 caminhos, 7.770 idênticos, 1.438 diferentes, zero exclusivos, zero erros; manifesto pinado verificado por Git blob SHA-1 77b02979906c70f76adffd5987faf3fcbc7b9318; self-test do manifesto passou.
+- Escopos dos recursos logicamente diferentes (não somar diretamente porque há interseção): DataText 835; Visual 431; Media 92; união de ao menos um manifesto 1.039; fora de todos os manifestos 399.
+- Interseções disjuntas informadas: somente data 516; data+visual 319; somente visual 112; somente media 92; fora de todos 399. Total 1.438. A interseção de 319 é principalmente as páginas UML selecionadas nos dois gates.
+- Por extensão fora de todos os manifestos: .bin 253; .vds 119; .vdm 11; .swd 8; .ovl 5; .sed 2; .69 1. Total 399. As seis entradas ISO9660 estão incluídas no total fora de todos e também aparecem no cruzamento por cadeia; não somar novamente.
+- Distribuição por cadeia das 1.438 diferenças: chain 0→0 = 1.032; chain 1→1 = 214; chain 2→2 = 186; ISO9660 = 6.
+- Fora dos manifestos por cadeia: chain 0→0 = 263; chain 1→1 = 87; chain 2→2 = 43; ISO9660 = 6. Total 399.
+- Interpretação: os 1.039 recursos selecionados já estão cobertos por gates de preservação ISO traduzida → extração Zohar. Não concluir que estão traduzidos ou visualmente corretos apenas por isso; apenas que o conversor preserva byte a byte as fontes selecionadas. O alvo de nova investigação passa a ser os 399 fora de todos os manifestos.
+
+#### Prioridade e suspensão de áudio
+
+- O manifesto de mídia aprovado cobre PSS/IPU/CAP, não VDS/VDM/SWD/SED. O usuário tem prioridade em tradução, não em reiniciar a trilha de áudio.
+- .vds (119), .vdm (11), .swd (8) e .sed (2) ficam estacionados para qualquer futura investigação de voz/áudio. Não ler payloads nem desenvolver parser/decoder para essas extensões agora.
+- Famílias ativas para triagem seguinte: .bin fora do manifesto (253 diferenças por extensão no relatório, incluindo possíveis arquivos ISO9660, a separar por kind), .ovl (5), .69 (1) e os seis arquivos ISO9660 (sem somar estes seis duas vezes aos 399). Não presumir que uma extensão prove conteúdo textual.
+
+#### Próxima ferramenta local
+
+- Preparado triage-x1-uncovered-nonaudio-v1-20261227.py, SHA-256 e33182d175c12e4aaa81046575d716ce6cfba646747381b9433bf212a618f8e7.
+- Lê somente o iso-pair-report.json já existente e descarrega a revisão pinada do manifesto de identidade para verificar se cada diferença realmente ficou fora de todos os três escopos. Não reabre ISOs nem lê packs, extrações ou payloads.
+- Revalida schema, contagens das linhas/status, layout/storage, erros, duplicatas e caminhos exclusivos.
+- Separa recursos de archive dos arquivos ISO9660; classifica .vds/.vdm/.swd/.sed apenas por extensão e contagem, sem inspeção, deixando-os estacionados.
+- Agrupa as diferenças ativas .bin, .ovl e .69 por extensão, cadeia e diretório-pai de dois componentes. Mostra apenas diretórios agregados, não nomes de arquivos/caminhos completos; recursos ISO9660 são apresentados apenas por extensão/contagem.
+- Testes sintéticos do agregador e do gate passaram; py_compile passou. O self-test é sintético e não baixa o manifesto remoto; a execução real baixa e verifica o Git blob fixado.
+- Próximo passo: o usuário executa o helper uma vez e compartilha apenas as tabelas agregadas. Usar os grupos por diretório para selecionar o próximo formato conhecido e compará-lo com tabelas/containers/runtime do Zohar antes de qualquer importação ou ZPK. Nenhum trabalho em voz/áudio é autorizado por essa triagem.
