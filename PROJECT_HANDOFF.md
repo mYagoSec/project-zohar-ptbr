@@ -4893,3 +4893,30 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Próximo passo: usuário executa uma vez e compartilha apenas `LogicalPaths`, contagens por status, `LayoutChanged`, `StorageChanged`, contagens de recursos por lado, duplicatas e `ReadErrors`. Não enviar JSON, CSV ou logs. Depois, cruzar as diferenças por formato/família com o inventário global e decidir quais mudanças representam tradução e quais o Zohar ainda não preserva.
 
 
+
+
+### 27/12/2026 — Primeira comparação real das duas ISOs concluída; triagem por extensão preparada
+
+#### Resultado confirmado pelo usuário
+
+- O usuário executou localmente `run-x1-iso-pair-audit-v1-20261227.ps1` com os caminhos previamente confirmados.
+- O comparador percorreu **9.208 caminhos lógicos**: 7.770 `logical_identical`, 1.438 `logical_different`, 0 `only_original`, 0 `only_translated` e 0 `read_error`.
+- Inventário: 9.188 recursos de archive em cada ISO e 20 arquivos ISO9660 em cada ISO. Duplicatas: 0 em ambos os lados. Erros de leitura: 0.
+- `layout_changed=9.175`: número de caminhos existentes nos dois lados cuja localização física mudou (chain, sector ou LBA). Isso não significa que 9.175 conteúdos foram traduzidos ou alterados logicamente.
+- `storage_changed=1.438`: número de pares com alteração de bytes/tamanho armazenado ou estado de compressão. Neste resultado, coincide com a quantidade de diferenças lógicas, mas a classificação independente deve continuar preservada.
+- Os tamanhos das ISOs informados pelo usuário foram 8.468.299.776 bytes (original) e 8.470.298.624 bytes (traduzida). A diferença total de tamanho não classifica por si só o conteúdo modificado.
+- A igualdade de conjunto de caminhos (nenhum exclusivo) e a ausência de erros/duplicatas indicam que a comparação lógica integral foi concluída com dados consistentes. Isto ainda não classifica as 1.438 diferenças como tradução: podem incluir texto, recursos visuais, dados, repacking ou outras alterações do patch.
+
+#### Observação sobre o Gate do wrapper v1
+
+- O console mostrou `AuditExitCode` vazio e `GATE: REVIEW_REQUIRED`, apesar de ambos os relatórios terem sido gerados e de o resumo conter 0 erros de leitura e 0 duplicatas.
+- Na implementação pinada do auditor, `main()` retorna 1 somente quando há erros de leitura ou duplicatas; retorna 0 quando ambos são zero. Assim, os dados do relatório apontam para código de saída esperado 0. O valor em branco é uma falha de captura/exibição do wrapper PowerShell, não evidência de falha no comparador.
+- Não repetir a leitura das ISOs apenas por causa desse campo. O JSON/CSV existente deve ser validado localmente a partir das próprias linhas e do resumo; não solicitar ao usuário que envie esses arquivos ou logs.
+
+#### Próxima etapa — triagem local, sem expor caminhos ou conteúdo
+
+- Preparado fora do checkout o helper `summarize-x1-iso-pair-v1-20261227.ps1`, SHA-256 `2ff0b70a1b0b79956f2e71d97f2dce7173f0cddbd35b4c48ffd51c1ac12daf78`.
+- O script lê apenas o JSON produzido pela auditoria já concluída, verifica schema e consistência das contagens do resumo contra as linhas de `resources`, recalcula o Gate pelo conteúdo do relatório e agrega as 1.438 diferenças por extensão e par de chain.
+- Exibe apenas contagens agregadas; não imprime caminhos, nomes de arquivos, hashes, strings, conteúdo ou bytes dos recursos. Não lê novamente as ISOs, não extrai dados, não altera o JSON/CSV de origem, checkout, packs ou jogo.
+- Caminho padrão do relatório está preenchido com o JSON desta execução. Se necessário, pode ser informado por parâmetro.
+- Próximo passo: executar o helper uma vez e compartilhar somente as contagens revalidadas, Gate e tabelas agregadas por extensão/cadeia. Com essa classificação inicial, cruzar as famílias alteradas com os manifestos e formatos do Zohar antes de construir novos adapters/mods.
