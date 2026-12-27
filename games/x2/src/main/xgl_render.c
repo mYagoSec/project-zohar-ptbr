@@ -863,6 +863,8 @@ static void xglRenderMove(void) {
             zr_target_capture(frame, X2_FRAME_CAPTURE_SHOWN);
     }
     x2_frame_flip();
+    /* A list window leaves its rows as the scissor. Restore the whole frame for the next menus and texts. */
+    x2_grResetScissor();
     xglRenderPictureWidth();
     x2_pxyBeginFrame();
 }

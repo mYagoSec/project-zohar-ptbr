@@ -47,6 +47,7 @@ class UncoveredPathTriageTests(unittest.TestCase):
             {"kind": "archive_resource", "path": "data/yamamoto/snd/sed/effect.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/yamamoto/wpn/model.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/yamamoto/other/mystery.bin", "status": "logical_different"},
+            {"kind": "archive_resource", "path": "data/yamamoto/wpn/other.bin", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/sound/voice.vds", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/sound/bank.swd", "status": "logical_different"},
             {"kind": "archive_resource", "path": "data/covered/table.dat", "status": "logical_different"},
@@ -61,10 +62,10 @@ class UncoveredPathTriageTests(unittest.TestCase):
     def test_distinguishes_yamamoto_sound_weapon_and_unknown_bins(self) -> None:
         result = classify_rows(self.report, FakeManifest)
         categories = {item["category"]: item["count"] for item in result["yamamoto_bin_groups"]}
-        self.assertEqual(result["yamamoto_bin_total"], 3)
+        self.assertEqual(result["yamamoto_bin_total"], 4)
         self.assertEqual(categories["known_battle_sound_container_deferred"], 1)
         self.assertEqual(categories["known_weapon_model_container"], 1)
-        self.assertEqual(categories["unclassified_yamamoto_bin"], 1)
+        self.assertEqual(categories["unclassified_yamamoto_bin"], 2)
 
     def test_keeps_iso9660_and_audio_counts_separate(self) -> None:
         result = classify_rows(self.report, FakeManifest)

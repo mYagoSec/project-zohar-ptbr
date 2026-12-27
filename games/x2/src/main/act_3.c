@@ -1301,16 +1301,15 @@ void x2_ACT_DrawShadow(XenoActor *actor) {
     }
     /* With the render services' own shadows the actor's model casts its shadow from its geometry. */
     if (x2_frame_dynamic_shadows()) {
+        /* Attached child actors share their parent's batch and follow its shadow casting. */
+        if (actor->parent != 0)
+            return;
         switch (actor->shadowType) {
         case 0:
-            /* Field NPCs/characters often have shadowType 0 to save PS2 shadow passes; let visible
-             * opaque field character actors cast dynamic shadows too (matching Episode I). */
-            if (!(actor->drawFlags & 4) && !(actor->drawFlags & 0x8000000) && actor->alpha > 0.0f &&
-                actor->kind >= 0x10000 && actor->kind <= 0x6FFFF && actor->moved >= 0 &&
-                actor->moved < MAP_RECORD_COUNT &&
-                x2_uwamonoRecords[actor->moved].body.actor == actor &&
-                (x2_uwamonoRecords[actor->moved].kind == MAP_KIND_ACTOR ||
-                 x2_uwamonoRecords[actor->moved].kind == MAP_KIND_ACTOR_STATIC)) {
+            /* Field NPCs, CFE cutscene characters and mechs use shadowType 0. */
+            if (!(actor->drawFlags & 4) && !(actor->drawFlags & 0x8000000) && actor->alpha >= 0.5f &&
+                ((actor->kind >= 0x10000 && actor->kind <= 0x6FFFF) ||
+                 (actor->kind >= 0x80000 && actor->kind <= 0x8FFFF))) {
                 x2_pxyMarkShadowCaster(actor->rsrc[XAct_Rsrc_MDL]);
             }
             break;
@@ -1319,6 +1318,12 @@ void x2_ACT_DrawShadow(XenoActor *actor) {
         case 3:
         case 8:
         case 9: break;
+        case SHADOW_TYPE_DROP_CIRCLE:
+            /* CFE map-object structures (MOBJ), such as cockpit interiors, should not cast. */
+            if ((actor->kind & 0xFF0000) == 0x70000)
+                break;
+            x2_pxyMarkShadowCaster(actor->rsrc[XAct_Rsrc_MDL]);
+            break;
         default: x2_pxyMarkShadowCaster(actor->rsrc[XAct_Rsrc_MDL]); break;
         }
         return;

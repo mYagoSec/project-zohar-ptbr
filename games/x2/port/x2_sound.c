@@ -341,6 +341,7 @@ static void layer_start(int unit, int channel, int note, int velocity, int slot,
     v->held = true;
     v->released = false;
     v->one_shot = layer->one_shot != 0;
+    v->loops = sample->loops;
     v->unit = (uint8_t)unit;
     v->channel = (uint8_t)channel;
     v->note = (uint8_t)note;
@@ -405,8 +406,25 @@ static void note_off(int unit, int channel, int note) {
         if (!v->used || !v->held || v->note_id != target_note_id)
             continue;
         v->held = false;
-        /* A one-shot key plays to its end. */
-        if (!v->one_shot)
+        /* A one-shot key plays to its end; on sound effect units, a looping sample has no
+         * natural end, so note off still releases it. */
+        if (!v->one_shot || (unit != X2_SND_MUSIC_UNIT && v->loops))
+            voice_release(voice);
+    }
+}
+
+/* On sound effect units, a looping effect keeps a single active instance per (unit, channel, note)
+ * so repeated triggers do not stack voices that only receive a single stop (or none). Music keeps
+ * full same-note polyphony, and non-looping one-shot effects still overlap. */
+static void effect_restart(int unit, int channel, int note) {
+    int voice;
+
+    if (unit == X2_SND_MUSIC_UNIT)
+        return;
+    for (voice = 0; voice < X2_SND_VOICES; voice++) {
+        const X2SndVoice *v = &x2_snd.voices[voice];
+
+        if (v->used && !v->released && v->loops && v->unit == unit && v->channel == channel && v->note == note)
             voice_release(voice);
     }
 }
@@ -443,6 +461,7 @@ static void note_on(int unit, int channel, int note, int velocity, int player) {
         channel_choke(unit, channel, key->layer[0].group);
     if (play1)
         channel_choke(unit, channel, key->layer[1].group);
+    effect_restart(unit, channel, note);
     note_id = ++x2_snd.next_note_id;
     if (play0)
         layer_start(unit, channel, note, velocity, ch->bank, program, &key->layer[0], 0, player, note_id);
@@ -827,6 +846,7 @@ static void lfo_channels_tick(void) {
 }
 
 static void voices_tick(void) {
+    uint64_t end_flags = za_voice_end_flags(x2_snd.bank);
     int voice;
 
     for (voice = 0; voice < X2_SND_VOICES; voice++) {
@@ -843,6 +863,11 @@ static void voices_tick(void) {
             voice_apply_reverb(voice);
             continue;
         }
+        /* A one-shot effect over a looping ADPCM sample (such as CF_KUK11[5] in the fishing
+         * minigame, which never receives note_off) stops once SPU2 sets ENDX after one pass. */
+        if (v->unit != X2_SND_MUSIC_UNIT && v->one_shot && v->loops && !v->released &&
+            (end_flags & ((uint64_t)1 << voice)) != 0)
+            voice_release(voice);
         ch = &x2_snd.units[v->unit].channels[v->channel];
         if (ch->lfo_freq != 0) {
             uint32_t delta = (uint32_t)ch->lfo_freq * ch->lfo_freq * X2_SND_TICK_FRAMES;

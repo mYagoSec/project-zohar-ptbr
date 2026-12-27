@@ -114,7 +114,7 @@ def classify_rows(report: dict[str, Any], matcher: Any) -> dict[str, Any]:
         parent = PurePosixPath(path).parent.as_posix()
         if path.startswith("data/yamamoto/snd/sed/"):
             category = "known_battle_sound_container_deferred"
-        elif path.startswith("data/yamamoto/wpn/"):
+        elif path == "data/yamamoto/wpn/mmo_rd15.bin":
             category = "known_weapon_model_container"
         else:
             category = "unclassified_yamamoto_bin"
@@ -195,7 +195,7 @@ def discover_report(root: Path) -> Path:
 def print_summary(result: dict[str, Any]) -> None:
     print("=== XENOSAGA I: REFINAMENTO DOS DELTAS YAMAMOTO (SOMENTE METADADOS) ===")
     print("Fonte: somente iso-pair-report.json e o manifesto pinado; nenhuma ISO foi reaberta.")
-    print("Nenhum nome de arquivo, hash, string ou payload foi lido ou exibido.")
+    print("Os caminhos são usados apenas para classificar diretórios; nenhum caminho individual, hash, string de jogo ou byte de payload é exibido ou extraído.")
     print()
     print("=== VALIDACAO ===")
     print(f"LogicalPaths={result['logical_paths']}")

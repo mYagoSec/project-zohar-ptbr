@@ -10,6 +10,7 @@
 #include "zohar/zr_scene.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 /* The twin of the model whose file image starts at model. Null when the bytes are no model,
  * the render pack has no twin of them (logged once per model) or there is no session. */
@@ -19,7 +20,9 @@ ZrModel *x2_model_twin(const void *model);
 ZrTextureSet *x2_texture_set_twin(const void *textures, unsigned int set);
 /* Closes the twins of every address from start to start + size: memory whose use ends. */
 void x2_models_release_range(const void *start, size_t size);
-/* Closes every twin. */
+# Closes every twin. */
 void x2_models_release_all(void);
+/* Increments whenever models are released or cleared, so callers caching by model pointer can invalidate. */
+uint32_t x2_models_generation(void);
 
 #endif

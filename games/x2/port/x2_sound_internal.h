@@ -20,6 +20,7 @@ typedef struct X2SndSample {
     uint8_t root_key; /* the note at which the sample plays at its own rate */
     int8_t fine_tune; /* sample fine tune (+0x0B), subtracted in pitch calculation */
     bool silent;      /* a placeholder ("-- no sample --"): its data is not ADPCM */
+    bool loops;       /* the first ADPCM end block repeats: the voice does not stop on its own */
 } X2SndSample;
 
 typedef struct X2SndLayer {
@@ -35,6 +36,7 @@ typedef struct X2SndKey {
 } X2SndKey;
 
 #define X2_SND_NOTE_SILENT 0xFFFF
+#define X2_SND_MUSIC_UNIT 0 /* unit 0 plays music; units 1 to 4 play sound effects */
 
 typedef struct X2SndProgram {
     uint8_t volume;
@@ -83,6 +85,7 @@ typedef struct X2SndVoice {
     bool held;     /* note on received, no note off yet */
     bool released; /* key off sent to the bank */
     bool one_shot;
+    bool loops; /* sample's ADPCM end block repeats */
     uint8_t unit, channel, note, slot, layer, group;
     int8_t player; /* the sequence player that started it, -1 for a message of the game */
     uint8_t priority;
