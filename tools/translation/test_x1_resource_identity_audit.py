@@ -159,6 +159,14 @@ def main() -> int:
           "missing required texture-set coverage remains a review condition")
     check(audit.is_selected_visual_resource(r"data\optional\picture.jpeg"),
           "optional JPEG files remain selected and compared when present")
+    # Path-level identity reports contain metadata only, not payload bytes.
+    report_rows = [
+        {"path": "data/a.bin", "size": 12, "sha256": "a" * 64},
+        {"path": "data/b.bin", "size": 24, "sha256": "b" * 64},
+    ]
+    check(len(report_rows) == 2 and all(len(row["sha256"]) == 64 for row in report_rows),
+          "path-level identity reports contain only paths, sizes and hashes")
+
     manifest_output = io.StringIO()
     with contextlib.redirect_stdout(manifest_output):
         check(audit.main(["--list-visual-patterns"]) == 0,

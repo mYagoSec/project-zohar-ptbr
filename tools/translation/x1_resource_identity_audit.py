@@ -241,6 +241,7 @@ def run_audit(
     extract_root: Path,
     scope: str = "data",
     custom_patterns: tuple[str, ...] = (),
+    report_out: Path | None = None,
 ) -> int:
     if not iso_path.is_file():
         raise FileNotFoundError(f"ISO not found: {iso_path}")
@@ -353,13 +354,18 @@ def run_audit(
                 if not any(matches_path_pattern(path, pattern) for path in source_entries)
             ]
 
-        identical: list[tuple[str, int]] = []
+        identical: list[tuple[str, int, str]] = []
         different: list[tuple[str, int, int, str, str]] = []
         missing_from_pack: list[str] = []
         raw_only: list[str] = []
         decode_errors: list[tuple[str, str]] = []
 
-        for path, candidates in sorted(source_entries.items()):
+        last_progress = time.monotonic()
+        for index, (path, candidates) in enumerate(sorted(source_entries.items()), 1):
+            now = time.monotonic()
+            if index == 1 or index == len(source_entries) or now - last_progress >= 1.0:
+                print(f"  Comparando {index:,}/{len(source_entries):,} recursos...", flush=True)
+                last_progress = now
             if len(candidates) != 1:
                 continue
             if path not in raw_files:
@@ -375,7 +381,7 @@ def run_audit(
 
             converted = raw_files[path].read_bytes()
             if source == converted:
-                identical.append((path, len(source)))
+                identical.append((path, len(source), sha256(source)))
             else:
                 different.append(
                     (path, len(source), len(converted), sha256(source), sha256(converted))
@@ -447,6 +453,55 @@ def run_audit(
             different, missing_from_pack, raw_only, decode_errors,
             source_duplicates, duplicate_raw, exact_missing, empty_patterns,
         ))
+        if report_out is not None:
+            report = {
+                "schema": "zohar-x1-resource-identity-report-v1",
+                "scope": scope,
+                "iso_path": str(iso_path.resolve()),
+                "extract_root": str(extract_root.resolve()),
+                "complete": complete,
+                "summary": {
+                    "selected_iso_resources": len(source_entries),
+                    "selected_raw_files": len(raw_files),
+                    "chain_counts": {str(k): v for k, v in chain_counts.items()},
+                    "byte_identical": len(identical),
+                    "different_bytes": len(different),
+                    "missing_from_pack": len(missing_from_pack),
+                    "raw_only": len(raw_only),
+                    "decode_errors": len(decode_errors),
+                    "duplicate_iso_paths": len(source_duplicates),
+                    "duplicate_raw_paths": len(duplicate_raw),
+                    "expected_exact_absent": len(exact_missing),
+                    "empty_patterns": len(empty_patterns),
+                    "optional_patterns_absent": len(unmatched_optional_patterns),
+                },
+                "identical": [
+                    {"path": resource_path, "size": size, "sha256": digest}
+                    for resource_path, size, digest in identical
+                ],
+                "different": [
+                    {"path": resource_path, "iso_size": iso_size, "zohar_size": zohar_size,
+                     "iso_sha256": iso_hash, "zohar_sha256": zohar_hash}
+                    for resource_path, iso_size, zohar_size, iso_hash, zohar_hash in different
+                ],
+                "missing_from_pack": missing_from_pack,
+                "raw_only": raw_only,
+                "decode_errors": [{"path": resource_path, "error": error} for resource_path, error in decode_errors],
+                "duplicate_iso_paths": source_duplicates,
+                "duplicate_raw_paths": duplicate_raw,
+                "expected_exact_absent": exact_missing,
+                "empty_patterns": empty_patterns,
+                "optional_patterns_absent": unmatched_optional_patterns,
+                "safety": [
+                    "The report contains paths, sizes and hashes only; no raw resource bytes or decoded game strings.",
+                    "The ISO and zmod raw extraction are read-only inputs.",
+                ],
+            }
+            report_out.parent.mkdir(parents=True, exist_ok=True)
+            temporary = report_out.with_suffix(report_out.suffix + ".tmp")
+            temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            temporary.replace(report_out)
+            print(f"Identity report: {report_out}")
         print("\nAUDIT_COMPLETE: YES")
         result_label = {
             "visual": "ALL_SELECTED_VISUAL_SOURCES_BYTE_IDENTICAL",
@@ -470,6 +525,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="Folder containing iso9660.py, chains.py, toc.py and arx.py")
     parser.add_argument("--extract-root", type=Path,
                         help="Folder passed to zmod extract; it must contain files/data/...")
+    parser.add_argument("--report-out", type=Path,
+                        help="optional local JSON report containing path-level sizes and hashes only")
     scopes = parser.add_mutually_exclusive_group()
     scopes.add_argument("--all", dest="all_resources", action="store_true",
                         help="Audit every logical resource in all three archive TOC chains.")
@@ -507,6 +564,7 @@ def main(argv: list[str] | None = None) -> int:
             args.iso, args.extractor_root, args.extract_root,
             scope="all" if args.all_resources else "custom" if args.custom_patterns else "visual" if args.visual else "media" if args.media else "data",
             custom_patterns=tuple(args.custom_patterns or ()),
+            report_out=args.report_out,
         )
     except Exception as exc:
         print(f"AUDIT_ERROR: {exc}", file=sys.stderr)
