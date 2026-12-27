@@ -167,7 +167,7 @@ def main() -> int:
         extract_root = root / "extract"
         extract_root.mkdir()
         report_path = root / "report.json"
-        check(audit.validate_report_path(report_path, iso_path, extract_root) == report_path,
+        check(audit.validate_report_path(report_path, iso_path, extract_root).resolve() == report_path.resolve(),
               "metadata report can be saved outside all inputs")
         for unsafe_path in (iso_path, extract_root / "report.json"):
             try:
