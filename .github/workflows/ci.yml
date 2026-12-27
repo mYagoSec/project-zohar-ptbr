@@ -66,6 +66,9 @@ jobs:
       - name: Test X1 font-aware import adapter
         run: python tools/translation/test_x1_text_import_adapter.py
 
+      - name: Test X1 logical ISO pair audit
+        run: python tools/translation/test_x1_iso_pair_audit.py
+
       - name: Test X1 executable translation read-back
         run: python tools/translation/test_x1_executable_readback.py
 
