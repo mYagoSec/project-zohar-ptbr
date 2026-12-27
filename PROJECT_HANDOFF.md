@@ -4552,3 +4552,33 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 2. Executar o novo inspetor, somente leitura, contra o mesmo `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\\converted\\main.zpk`. A saída necessária são as linhas `0x2110 match:`, `duplicate 0x2110` e `SED ID 0x2110 scan:`, agora incluindo o estado dos SWDs. Não enviar ISO, pack ou arquivos de áudio.
 3. Examinar as linhas existentes `<< SE Play bank=... id=... no=... >>` ao redor do `SSD_ERROR_EFFECT_INDEX` para determinar o slot físico, se o som veio da técnica do inimigo ou do personagem e se as ocorrências `km_wp1`/ `etko01` coexistiram. Não pedir nova batalha.
 4. Não alterar o driver, remapear IDs, substituir áudio ou editar packs antes de provar o caminho de carregamento, o resultado SWD e a necessidade de compatibilidade. Registrar qualquer resultado novo neste handoff.
+
+### 27/12/2026 — CI #198 concluída e inspetor SED/SWD validado
+
+#### Resultado real da CI #198
+
+- Workflow run #198: `52057178532`, head commit `5dd0f0d80f02c7d45ddc5b03e2b2b133f0e9b794`, URL `https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52057178532`. Conclusão global: `success`.
+- Job `windows-x86_64`: `success`. Etapas `Configure`, `Build`, `Test synthetic disc converters`, `Release archive`, `Keep the release archive` e `Keep the X1 battle sound inspector` terminaram com sucesso. O job agregado separado `release` ficou `skipped`; nenhum GitHub Release ou tag foi criado.
+- Os logs confirmam a compilação de `tests\\test_x1_battle_sound_data.c.obj` e o link de `tests\\test_x1_battle_sound_data.exe`.
+- CTest executou 16 testes selecionados: 13 passaram, 0 falharam e 3 foram marcados `Skipped`: `test_x1_battle_sound_data`, `test_text_forms` e `test_zr_image_replace_default`. O novo inspetor foi compilado e vinculado, mas o teste foi corretamente ignorado no runner público porque ele não contém o `main.zpk` local do usuário. A CI valida o build, o link e a integração CTest; não lê o pack privado.
+
+#### Artefato atualizado do inspetor
+
+- Artifact `x1-battle-sound-inspector`: ID `17955731195`, ZIP 88.188 bytes, não expirado.
+- SHA-256 do ZIP: `949610670b590bafa49e8abc097c3650f54953cafebb4d0e87e55ba7714138d9`.
+- Conteúdo: somente `test_x1_battle_sound_data.exe`, 204.800 bytes. SHA-256 do EXE: `5676bf68576723cd24303af54dfc3e3c1d2475cb9c6ed442fb400244876dea1a`.
+- O ZIP foi baixado nesta sessão, `unzip -t` terminou sem erros e o EXE foi extraído/verificado. O scanner desta build compara também os bytes SWD pareados dos SEDs que têm file_id `0x2110`.
+- O artifact de build não contém ISO, `main.zpk`, áudio extraído ou conteúdo protegido dos jogos.
+
+#### Estado do fork depois da CI
+
+- O commit de código permanece `5dd0f0d80f02c7d45ddc5b03e2b2b133f0e9b794`. O HEAD atual da branch inclui somente as atualizações documentais posteriores; `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- Comparação atual `main...work/ptbr-compat`: 461 commits ahead, 0 behind; merge base inalterado. Nenhum merge, rebase, force-push ou alteração de base.
+- A atualização documental deste resultado usa `[skip ci]` para não iniciar uma segunda build limpa desnecessária. Nenhum código foi alterado depois do commit validado pela CI #198.
+
+#### Próximo passo local
+
+- O usuário pode substituir o inspetor anterior em `D:\\Zohar-MediaAudit\\x1-battle-sound-inspector` pelo EXE da CI #198, validando o SHA-256 acima, e executar novamente contra `D:\\Zohar-MediaAudit\\x1-visual-runtime-ci154-8ec3db730a224e668aaa2d6654207196\\converted\\main.zpk`.
+- Compartilhar somente as linhas `0x2110 match:`, `duplicate 0x2110` e `SED ID 0x2110 scan:`, além de tamanho/hash SWD impressos por cada correspondência. Não enviar ISO, `main.zpk`, bancos SED/SWD, dumps nem log integral.
+- Em separado, usar as linhas já existentes `<< SE Play bank=... id=... no=... >>` próximas do `SSD_ERROR_EFFECT_INDEX` na batalha anterior. Elas identificam o slot físico e o `seType` que encaminhou o índice. Não pedir nova batalha.
+- A investigação ainda não prova a ordem de carregamento nem que os dois recursos estiveram simultaneamente residentes. Não remapear IDs nem alterar o driver antes de combinar a comparação SWD com as linhas do runtime. Nenhum áudio ou pack foi alterado nesta etapa.
