@@ -124,7 +124,7 @@ static int inspect_container(ZfsSystem *files, const char *name, int required) {
             if (effect_count <= 2)
                 printf("; first rejected logged index: 2 (effect_count=%u)", (unsigned int)effect_count);
             else if (effect_count <= 14)
-                printf("; first rejected logged index: %u", effect_count);
+                printf("; first rejected logged index: %u", (unsigned int)effect_count);
             else
                 printf("; all logged indexes are in range");
             printf("\n");
