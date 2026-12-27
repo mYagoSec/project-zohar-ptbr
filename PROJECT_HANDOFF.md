@@ -4383,3 +4383,43 @@ A leitura do relato de jogo contra os arquivos de texto do fork identificou corr
 Para cada chave acima, verificar no dump do executável da ISO traduzida se os bytes diferem do executável original, se as referências apontam sem ambiguidade e se a linha foi importada na tabela CSV do mod. A sequência distingue quatro situações: a ISO já traz o texto em inglês (sem trabalho permitido de tradução); a ISO traz PT-BR mas a linha não foi mapeada; a linha foi mapeada mas não está presente no CSV ativo; ou a linha está no mod mas o jogo usa outra origem/estado de interface. Nenhuma tradução nova deve ser inventada.
 
 Os arquivos main.en.txt, ov02.en.txt e ov01.en.txt consultados nesta etapa são tabelas-fonte do fork em inglês. Eles servem para identificar chaves, não para afirmar quais conteúdos estão traduzidos na ISO do usuário.
+
+
+### 26/12/2026 — correlação do log de batalha, erros de áudio e clipe MVS
+
+O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batalha, executou turnos de Shion, KOS-MOS e três inimigos, registrou `PL Win!`, `Battle End!` e concluiu um salvamento automático. Não houve evidência de encerramento inesperado nesse recorte.
+
+#### Desempenho observado no log
+
+- `frame.slow`: seis quadros excederam o orçamento de 33,4 ms em dez segundos; o pior trabalho medido foi 2.861,0 ms. O próprio detector registrou o estado `title screen`; não atribuir essa pausa à batalha sem outra evidência.
+- `gpu.upload_waits`: houve alertas repetidos com throughput de escrita abaixo de 512 MiB/s, enquanto o teste inicial da memória de upload registrou 6.193 MiB/s. Pela lógica de `zdbg_detectors.cpp`, isso significa que a memória de upload foi rápida no teste inicial e as escritas posteriores esperaram pela GPU ou pelo processador ocupado por outro trabalho. Não prova defeito da RTX 2060 nem identifica sozinho qual processo estava ocupando o recurso.
+- O salvamento automático terminou em `logic frame 180084`, com duração registrada de 1.635.075 µs. As linhas anteriores `automatic save due: it waits (...)` são etapas de espera/sincronização, não confirmação de falha.
+
+#### `SetTrans err` — supressão esperada de transferência repetida
+
+- A mensagem vem de `SND_SE_TRANS_SET_ERROR_FORMAT` em `games/x1/src/ov01/snd.c`.
+- A função `x1_sndSeTrans` a emite quando `seId == SND_SE_ID_DAMAGE` e `sndDamageMark(bank)` já está marcado; nesse caso retorna 0 antes de enviar novamente os blocos SED/SWD.
+- A rotina `x1_sndSePlay` marca o banco de dano na primeira reprodução e descarta as reproduções seguintes do mesmo banco até `sndInit2`.
+- Portanto, as ocorrências mostradas são compatíveis com a proteção que limita o som de dano a uma reprodução por banco. Não tratá-las como falha de transferência, de tradução ou de integridade do arquivo.
+
+#### `Ssd function error : -19` — índice de efeito fora do intervalo
+
+- `-19` é `SSD_ERROR_EFFECT_INDEX` em `games/x1/include/ssd/ssd_err.h`.
+- `SsdEffectData` declara `file_id` no offset `0x0e) e `effect_count` no offset `0x1a) em `games/x1/include/ssd/ssd_sec.h`.
+- `x1_ssd_SsdPlayEffectParam` separa o identificador em `file_id = effect_id >> 16` e índice nos 16 bits inferiores; quando o índice é maior ou igual a `effect_count`, registra `SSD_ERROR_EFFECT_INDEX`.
+- No log, os detalhes `0x21100002` até `0x2110000e` apontam para o identificador `0x2110) e índices de 2 a 14. Isso comprova solicitações de índices rejeitados pelo conjunto de efeitos carregado; ainda não comprova por que o conjunto e as solicitações divergem.
+- Pouco antes, o jogo leu `data\\yamamoto\\snd\\sed\\mons007.bin` (126.976 bytes) e instanciou o inimigo de ID 117, `MONS007`. O mapa `enemyBaseSeName` do código associa precisamente o ID 117 à entrada `x1_sndMONS007Text` (índice 84). Há, portanto, uma correlação forte para investigar o container `mons007.bin`, mas o cabeçalho SED real ainda não foi lido nesta etapa; não declarar que `0x2110` pertence a esse container até verificar os bytes.
+- A cobertura automatizada atual em `tests/test_x1_battle_sound.c` usa o personagem 2 e o inimigo 115 (`MONS005)); ela não exercita o inimigo 117 (`MONS007`). O wrapper `tools/sweep/x1_battle_sound_check.py` já existe para guardar as linhas de áudio de batalhas do sweep. Próxima checagem técnica: acrescentar/usar um diagnóstico direcionado para o container de `MONS007`, ler cada par SED/SWD e registrar `file_id`, `effect_count` e `bank_id`; então comparar o conjunto que contém `0x2110` com os índices solicitados. Não corrigir nem substituir áudio antes dessa leitura.
+
+#### `mvs0042` — log de carregamento de clipe pequeno, não legenda
+
+- A origem foi encontrada em `games/x1/src/main/unit6003.c`: `UNIT6003_LOADING_MVS_FORMAT` é documentado no próprio fonte como `mvs%04d を読み込みます` (japonês: “Loading mvs%04d”) e é impresso antes de `x1_RES_loadFile(..., UNIT6003_RES_TYPE_MVS, ...)`.
+- O grupo de recursos MVS começa em 20.000; o identificador 0042 é carregado por uma unidade de monitor/tela do cenário (tipo de recurso MVS 10). A documentação `docs/x1/movies.md` distingue esses clipes pequenos IPUM dos filmes de cutscene completos `.pss`.
+- A sequência japonesa exibida como caracteres ilegíveis no terminal pertence à mensagem de diagnóstico codificada em bytes antigos; não é texto renderizado na imagem do jogo, não é uma legenda e não indica corrupção do vídeo. Não criar uma tradução para essa linha de log.
+
+#### Classificação e próximo passo
+
+- Confirmado: o jogo concluiu a batalha e salvou; `SetTrans err` é a supressão de som de dano duplicado; `-19` é índice de efeito inválido; `mvs0042` é um log de carregamento de clipe MVS.
+- Pendente: ler o cabeçalho dos bancos de `mons007.bin` para verificar se um SED tem `file_id=0x2110` e qual é seu `effect_count`; correlacionar esse limite aos índices 2–14 efetivamente solicitados. Não pedir outra batalha ao usuário nem alterar recursos do disco antes dessa análise.
+- Manter a investigação de desempenho separada da integração PT-BR: o alerta de quadro lento aconteceu no estado `title screen`, e os avisos de upload descrevem contenção/espera, não uma falha de texto.
+- Nenhuma ISO, pack, conteúdo de jogo, texto extraído ou relatório local foi adicionado ao repositório nesta etapa.
