@@ -4764,3 +4764,21 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Arquivo preparado com BOM UTF-8 e CRLF para Windows PowerShell 5.1; hash e estrutura conferidos estaticamente neste ambiente. **Ainda não foi executado no Windows do usuário**, portanto não declarar diff/check aprovados.
 - Próxima tarefa: executar esse helper local uma vez e revisar somente `Gate`, `ZmodDiffExitCode`, `ZmodCheckExitCode`, `ZmodCheckErrors`, `ActiveModConflicts`, `DiffModRows` e caminhos temporários. Se houver erro/conflito, manter `REVIEW_REQUIRED` e não empacotar/instalar.
 
+### 27/12/2026 — Corrigida pré-validação CSV do helper OV10 (v2)
+
+#### Resultado da primeira tentativa
+
+- O usuário executou `run-x1-ov10-validation-v1-20261227.ps1`. A execução parou antes de chamar `zmod diff` ou `zmod check`, ao comparar os metadados da linha CSV 291. Nenhuma pasta de mod foi gerada por essa tentativa.
+- O v1 usava `Import-Csv` sem `-Encoding` em Windows PowerShell 5.1, cujo padrão é a página ANSI do sistema. O candidato do adaptador é gravado em UTF-8 com BOM; a tabela exportada pelo Zmod pode ser UTF-8 sem BOM. A leitura implícita de arquivos com marcadores diferentes é uma causa plausível para diferenças falsas em `context`/`original`; o erro não prova que os dados-fonte divergiram.
+- Outra fragilidade desnecessária do v1 era pressupor que base e candidato sempre teriam a mesma ordem física de linhas.
+
+#### Correção preparada
+
+- Novo helper exclusivo: `run-x1-ov10-validation-v2-20261227.ps1`, SHA-256 `72e9b19ddc181d88c3918bc4a7cec266852bdeb7770dec4d9452ee248e1af4aa`.
+- Todos os CSVs agora são lidos por `Import-Csv -Encoding UTF8), sem depender de BOM ou da página ANSI do Windows.
+- A comparação de integridade usa dicionários com comparação ordinal por `id`; verifica conjunto completo/sem duplicatas e compara `context`/`original` pelo mesmo ID, não pela posição.
+- Mantém os mesmos gates do adaptador: base 416, bridge 128, codificadas 120, recusadas 8, 5 bloqueadas, 0 warnings e 0 ocultas incluídas. A validação segue limitada a `text/card-game.csv`.
+- O diretório de saída agora usa prefixo `validation-v2-` mais GUID; a tentativa cria uma nova árvore isolada sem reutilizar a pasta anterior. Se a pré-validação passar, roda `zmod diff` e depois `zmod check`. Não executa `zmod pack`, instalação nem gameplay.
+- O script foi gravado com BOM UTF-8 e CRLF para Windows PowerShell 5.1. A revisão estática confirmou que os três usos de importação de CSV chamam a função UTF-8; nenhum `Import-Csv` direto sem encoding permanece; as operações de pack/instalação/launch não estão presentes. Não há PowerShell Windows disponível neste ambiente para uma execução real.
+- Próxima tarefa: usuário executa o v2 localmente e compartilha somente os campos não textuais do resumo. Não interpretar a primeira falha como defeito no CSV ou nas traduções; nenhum gate do Zmod foi executado ainda.
+
