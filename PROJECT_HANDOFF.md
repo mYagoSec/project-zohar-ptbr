@@ -4609,3 +4609,26 @@ O usuário forneceu um trecho de log de uma sessão real. O jogo iniciou a batal
 - Examinar as linhas << SE Play bank=... id=... no=... >> imediatamente próximas de SSD_ERROR_EFFECT_INDEX no log da batalha já executada. O campo bank identifica o slot físico; id identifica o seType; no identifica o índice solicitado. Isso permite cruzar o erro com a resolução da técnica do inimigo ou do som de personagem.
 - Não pedir ao usuário para repetir a batalha. Não pedir ISO, main.zpk, bancos SED/SWD, dumps ou log integral; solicitar apenas as linhas filtradas pertinentes caso elas ainda não estejam disponíveis.
 - Até essa correlação, não alterar driver, IDs, arquivos de áudio, packs ou lógica de carregamento. Nenhum desses itens foi modificado nesta etapa.
+
+### 27/12/2026 — Correlação do log de batalha com o handle SED efetivamente enviado
+
+#### Captura de runtime que está disponível na conversa
+
+- Foi revisado integralmente o texto de runtime compartilhado em `Texto colado(20261226-164120).txt`. Ele contém a batalha com MONS007 e suas linhas `SE Play`, mas **não contém** `Ssd function error`, `SSD_ERROR_EFFECT_INDEX`, `-19`, `0x2110` ou os detalhes `0x21100002..0x2110000e`. Portanto, esta captura não é o trecho que originou os erros anotados acima.
+- Na ação `ATK tid=272` de MONS007, a captura mostra `sndSeTrans: 8626 8626`, seguida de `SE Play bank=2 id=3 no=1` e `no=2`.
+- `x1_xglSoundSendSed` retorna o valor de `x1_SsdAddEffectData`; a implementação de `x1_ssd_SsdAddEffectData` retorna o `file_id` do SED. Assim, 8626 decimal = `0x21B2`. O inspetor local confirmou que o terceiro par de `mons007.bin` (índice de container 2) usa precisamente SED/SWD ID `0x21B2`. A transferência e a reprodução desta ação específica correspondem a `0x21B2`, não a `0x2110`.
+- Isto confirma que a associação temporal à batalha de MONS007 não basta para atribuir os erros `0x2110` àquela ação. Não foi encontrado um erro -19 na captura disponível.
+
+#### Reavaliação do risco de colisão entre km_wp1.bin e etko01.bin
+
+- A resolução de nomes já auditada sugere que `km_wp1` usa `seType=17`; `x1_sndBankGet` envia sons de personagem com IDs 5..22 ao slot físico 2.
+- Se `etko01` for a fonte dinâmica de técnica de inimigo suspeitada, os `seType` 3..7 de inimigos também são enviados ao slot físico 2 por `x1_sndBankGet`. A associação exata de `etko01` a um `seType` de runtime ainda não foi provada.
+- `x1_xglSoundSendSed` para o mesmo slot para os efeitos, descarta o handle SED anterior e só então adiciona o novo SED. `x1_xglSoundSendSwd` faz o equivalente para o banco SWD. Portanto, a duplicidade de ID entre esses dois arquivos, se ambos forem usados apenas pelo slot físico 2, não demonstra por si só que os dois registros permaneçam simultaneamente residentes em slots diferentes. O risco global de alias entre slots continua tecnicamente possível, mas não está demonstrado para este par.
+- A falha de índice continua explicável de forma direta: ambas as variantes `0x2110` têm `effect_count=2`, logo a solicitação de índice 2 ou superior é rejeitada pelo driver. Ainda falta identificar qual ação e qual arquivo estavam ativos quando o driver recebeu `0x21100002`.
+- Não alterar o driver, remapear IDs, trocar recursos, ou editar packs com base apenas nesta duplicidade do scanner. Nenhum arquivo de áudio ou pack foi modificado.
+
+#### Próxima evidência necessária — log já existente, sem repetir a batalha
+
+- A captura de texto atualmente disponível não contém o bloco de erro. A próxima correlação depende somente do trecho do arquivo real `runtime-profile\data\logs\zohar.log` em volta de `Ssd function error` / `0x21100002`, incluindo as linhas vizinhas `SE Play`, `sndSeTrans`, `dataSndSeLoad` e `NBread` que existirem.
+- Solicitar/compartilhar apenas esse trecho filtrado, idealmente até 10 linhas antes e 10 depois do erro. Não pedir outra batalha, ISO, `main.zpk`, bancos SED/SWD, dumps ou log integral.
+- Até essa correlação, o estado é: origem dos dois SEDs candidatos e seus índices inválidos confirmados; uso de `0x21B2` na ação específica do MONS007 confirmado; vínculo do erro -19 a uma das variantes `0x2110` em runtime ainda não identificado.
