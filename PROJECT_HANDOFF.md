@@ -5424,3 +5424,29 @@ O gerador `x1_local_chat_summary.py` agora é metadata-only: compara os candidat
 - O handoff foi atualizado após o resultado CI; mudanças documentais são ignoradas pelo gatilho do CI.
 
 **Próxima tarefa imediata:** entregar e executar a rotina PowerShell conservadora de retomada, confirmar 42 volumes reutilizados + 2 reprocessados, depois examinar o resumo de metadados e criar uma extração local pequena e direcionada para os recursos OVL/Think prioritários. Não voltar ao scanner antigo nem pedir anexos/ZIPs.
+
+### 28/12/2026 — retomada local dos 44 pacotes concluída
+
+O usuário executou em PowerShell 5.1 a rotina conservadora de retomada usando o commit validado `66892be6f479824ce741fe9594d08af8d52d9feb`. A execução terminou com sucesso e confirmou:
+
+- Os 44 ZIPs foram encontrados com o padrão correto de dois dígitos (`part-01-of-44.zip` a `part-44-of-44.zip`).
+- Os relatórios completos dos volumes 01–42 foram reutilizados; os volumes 43 e 44 foram reprocessados.
+- Recursos: 1.138; lados verificados por SHA-256: 2.276; bytes lógicos verificados: 13.331.181.076.
+- O resumo agregado registra 48 lados varridos pelo scanner heurístico, 32 amostras limitadas e zero diferenças alinhadas por posição/codificação.
+- Foram ignorados na consolidação 17.040.414 candidatos legados (incluindo 17.037.815 do volume 42); os JSONL legados permaneceram intactos no D:.
+- Contagem por categoria: 831 text/script resources, 103 other binary resources, 93 battle Think programs, 92 video/caption, 14 visual e 5 executable/overlay.
+- Extensões mais frequentes: .evt 491, .uml 319, .a 98, .bin 96, .pss 91, .txt 18, .jpg 7, .xtx 7 e .ovl 5.
+
+Arquivos locais resultantes:
+- Relatórios: `D:\\Zohar-LocalExport-Reports\\all-44-20261228-061723\\`
+- Resumo agregado: `RESUMO-44-PARTES.json`
+- Índice de recursos: `all-resource-index.jsonl`
+- Resumo paste-ready: `COPIAR-NO-CHAT.txt`
+- Log da execução: `batch-resume-20261228-120653.log`
+
+**Interpretação e limites:** o resumo é um inventário/triagem, não uma prova de cobertura da tradução. O scanner genérico procura sequências imprimíveis em bytes brutos; não interpreta os formatos estruturados. Portanto, zero diferenças alinhadas não significa ausência de texto PT-BR. Os arquivos .evt são contêineres de classes Java/FL00 com strings dependentes de bytecode e contexto de chamada; .uml possui cabeçalho de página, texto e referências JPEG; o boot `SLUS_204.69` e os cinco overlays contêm strings executáveis; `data/yamamoto/think/*.bin` contém bytecode de IA de batalha, não deve ser tratado como texto comum.
+
+Próximo passo seguro: validar a ISO PT-BR existente, somente leitura, com o preflight do Xenosaga1PythonExtractor v1.4.0 (`cli.py region` e, se a TOC impedir o relatório, a sonda metadata-only de boot/SHA-256/símbolos/overlays). Só depois decidir o uso do parser OVL e do bridge de endereços. Os dumps de strings e relatórios de mapeamento permanecem locais no D:; nunca enviar ao GitHub. As famílias .evt/.uml devem ser tratadas pelos respectivos parsers estruturais, não pelo scanner heurístico. Nenhuma ISO ou payload foi enviado ou adicionado ao repositório nesta execução.
+
+A conferência upstream continua em 0.4.3 (publicada em 25/12/2026) e `main` em `4ebc8d1f6e112ac6acebadc08997b18bb716949b` (27/12/2026); não houve nova release identificada nesta conferência. Nenhuma escrita em `OpokXeno/project-zohar`, sem merge, force-push, rebase, release ou alteração de `main`.
+
