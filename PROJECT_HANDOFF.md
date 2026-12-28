@@ -5235,3 +5235,17 @@ Foi consultada a árvore pública atual de `mYagoSec/project-zohar-ptbr`, branch
 - Nenhum arquivo com extensão `.iso`, `.zip`, `.zpk`, `.pss`, `.xtx`, `.vds`, `.swd` ou `.bin` foi encontrado na árvore inspecionada.
 
 Distinção para a conversa: o conteúdo já público é código-fonte, build, documentação, testes e ferramentas do port; não é uma cópia das ISOs nem o conjunto de recursos extraídos. Os 44 ZIPs locais têm 1,138 recursos alterados em pares original/traduzido e incluem payload de jogo. Não publicar os payloads extraídos no repositório público. Além da questão de distribuição de conteúdo do jogo, a integração GitHub deste ambiente lê arquivos de texto/UTF-8 e não baixa esses ZIPs binários para análise, então publicar os ZIPs não resolveria o bloqueio técnico. O que pode ser versionado publicamente são scripts de extração/análise, testes sintéticos, manifestos de metadados, hashes e documentação sem payloads/strings substanciais do jogo.
+
+
+### 28/12/2026 — analisador local do pacote 44 para relatórios legíveis pelo Dropbox
+
+Como a integração Dropbox consegue localizar/validar o ZIP, mas não lê conteúdo ZIP binário acima de 5 MiB, foi criado `tools/translation/x1_local_bundle_report.py`. Ele abre localmente o ZIP já extraído (não reabre ISOs nem refaz os 44 pacotes), valida o CRC do ZIP, lê `LOCAL_EXPORT_MANIFEST.json`, confere os tamanhos e SHA-256 de todos os payloads e gera:
+- `part44-inventory.json`: caminhos, tipos, categorias, extensões, tamanhos, hashes, magic e contagem de strings candidatas por lado;
+- `part44-strings-NNN.jsonl`: strings imprimíveis candidatas extraídas localmente de recursos não audiovisuais, com offset, lado e indicação heurística de codificação single-byte/CP1252 ou UTF-16 LE/BE. Cada relatório é limitado por padrão a 3 MiB, abaixo do limite de 5 MiB do Dropbox;
+- `RESUMO-PART44.json`: guia de arquivos gerados e contagens.
+
+O scanner não modifica o ZIP ou as ISOs, não envia payloads ao GitHub e não pretende substituir um parser definitivo: as strings são candidatas heurísticas; textos codificados em formatos/fontes proprietários, mensagens Think e tabelas referenciadas podem precisar de parsers específicos. Recursos de imagem/vídeo/áudio conhecidos são inventariados, mas não varridos como texto. Os relatórios poderão ser carregados em uma pasta privada do Dropbox e lidos via `mcp__Dropbox__fetch` (limite 5 MiB). O objetivo é evitar novo upload binário e tornar visíveis ao assistente os dados necessários para triagem/mapeamento.
+
+Teste sintético `tools/translation/test_x1_local_bundle_report.py` criado, incluindo verificação de hashes, classificação de famílias, extração de strings, divisão dos relatórios e rejeição de caminhos inseguros. O teste foi acrescentado ao CI Windows no commit `779987b2a39f86ebacc1b7914d25cd8c12c95a6a`; execução CI `52256948150` já mostrou o novo teste e os testes Python anteriores como `success`, mas o job completo ainda estava executando os demais checks e CMake/Build no último poll.
+
+A execução local seguinte deve mirar apenas o ZIP 44 já existente em `D:\\Zohar-LocalExport-20261227-192105\\x1-local-analysis-part-44-of-44.zip`, gravando em `D:\\Zohar-LocalExport-Reports\\part44\\`. Não solicitar novo upload do ZIP nem dos outros 43 lotes. Após gerar, carregar primeiro o inventário JSON (e apenas então selecionar os arquivos de strings prioritários).
