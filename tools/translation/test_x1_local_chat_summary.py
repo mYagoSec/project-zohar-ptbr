@@ -21,8 +21,10 @@ class LocalChatSummaryTests(unittest.TestCase):
         changed, counts = pair_changed_strings(records)
         self.assertEqual(len(changed), 1)
         self.assertEqual(counts, {"data/scene/a.evt": 1})
-        self.assertEqual(changed[0]["original"], "HELLO")
-        self.assertEqual(changed[0]["translated"], "OLA")
+        self.assertEqual(changed[0]["original_length"], 5)
+        self.assertEqual(changed[0]["translated_length"], 3)
+        self.assertNotIn("original", changed[0])
+        self.assertNotIn("translated", changed[0])
 
     def test_builds_short_paste_ready_summary(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -57,7 +59,10 @@ class LocalChatSummaryTests(unittest.TestCase):
             result = build_summary(root)
             self.assertIn("Recursos no conjunto: 1", result)
             self.assertIn("iso9660/ov01.ovl", result)
-            self.assertIn("MENU TRADUZIDO", result)
+            self.assertIn("conteúdo omitido; tamanho=13", result)
+            self.assertIn("conteúdo omitido; tamanho=14", result)
+            self.assertNotIn("ORIGINAL MENU", result)
+            self.assertNotIn("MENU TRADUZIDO", result)
             self.assertLess(len(result.encode("utf-8")), 256 * 1024)
 
     def test_empty_candidate_set_is_reported(self) -> None:
@@ -99,6 +104,8 @@ class LocalChatSummaryTests(unittest.TestCase):
             result = build_summary(root, max_records_to_read=5)
             self.assertIn("Registros candidatos lidos: 5", result)
             self.assertIn("limite de segurança (5 registros)", result)
+            self.assertNotIn("ORIGINAL TEXT", result)
+            self.assertIn("conteúdo omitido", result)
 
 if __name__ == "__main__":
     unittest.main()
