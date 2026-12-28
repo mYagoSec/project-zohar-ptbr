@@ -55,7 +55,7 @@ class LocalChatSummaryTests(unittest.TestCase):
                 encoding="utf-8",
             )
             result = build_summary(root)
-            self.assertIn("Recursos no pacote: 1", result)
+            self.assertIn("Recursos no conjunto: 1", result)
             self.assertIn("iso9660/ov01.ovl", result)
             self.assertIn("MENU TRADUZIDO", result)
             self.assertLess(len(result.encode("utf-8")), 256 * 1024)
