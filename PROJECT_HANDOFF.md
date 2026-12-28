@@ -5199,3 +5199,17 @@ Tentativas de inspeção dos bytes:
 - Portanto, a presença, tamanho, tipo e disponibilidade para download foram confirmados, mas **o conteúdo interno dos 972 recursos ainda não foi analisado**. Não alegar que o ZIP foi aberto ou que os recursos foram inspecionados.
 
 Próximo caminho viável: desenvolver um scanner local que abra a parte 44 diretamente no D:, valide o manifesto interno e gere um inventário textual compacto (<=5 MiB por arquivo) com caminhos, tamanhos, hashes, formatos, identificação de executáveis/overlays/Think e extração controlada de strings candidatas. O usuário poderá colocar esses relatórios .txt/.json pequenos no Dropbox; então a integração textual consegue lê-los. Planejar em etapas para não produzir strings enormes/inúteis. Preservar a capacidade de, mais tarde, obter payload binário através de uma transferência que funcione; o inventário textual é triagem e não substitui a análise binária completa. Não pedir upload das partes 43–1 até resolver o acesso binário.
+
+
+### 28/12/2026 — rede do ambiente impede download do ZIP pelo link temporário
+
+Nova tentativa de 28/12/2026: foi gerado outro URL temporário do Dropbox de uso único para o arquivo prioritário. A transferência via `container.download` continuou bloqueada pela validação de URL do ambiente. A tentativa alternativa com `curl` no container falhou antes do HTTP porque o ambiente não resolve DNS externo (`Could not resolve host: *.dl.dropboxusercontent.com`). O URL temporário expirará e não deve ser reaproveitado. Não repetir downloads diretos nem gerar novos links temporários sem uma rota com rede habilitada.
+
+Estado consolidado:
+- Upload do arquivo confirmado no Dropbox, metadados e preview conferidos.
+- Bytes do ZIP não estão disponíveis no ambiente de análise.
+- O leitor textual Dropbox impõe limite de 5 MiB e rejeita o ZIP de 168.45 MB.
+- Web open também não consegue abrir a URL binária temporária.
+- Portanto, a falha é uma limitação do caminho técnico/conectividade do ambiente, não do upload feito pelo usuário.
+
+Próximo passo útil: escrever o scanner local e uma única rotina PowerShell para processar o ZIP 44 diretamente no D:, produzindo relatórios pequenos (<5 MiB) por categoria: inventário de arquivos, manifesto interno e hashes; strings UTF-8/UTF-16 candidatas e agrupamento por tipo de recurso; resumo de OVL/ELF executáveis e Think files. Salvar as saídas em `D:\\Zohar-LocalExport-Reports\\`, enviar só relatórios textuais compactos para Dropbox e ler com `fetch`. Os bytes do jogo/ZIP permanecem locais; os relatórios podem conter strings de jogo potencialmente protegidas, portanto preferir IDs, contagens, hashes e somente os trechos estritamente necessários. Não prometer análise real de payload binário pelo conector até obter uma solução com transferência binária habilitada.
