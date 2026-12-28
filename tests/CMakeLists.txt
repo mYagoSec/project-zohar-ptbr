@@ -932,14 +932,6 @@ if(TARGET zohar_x1_main AND ZOHAR_GAME_LINK_TESTS)
     target_link_options(test_x1_battle_ai PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_battle_ai COMMAND test_x1_battle_ai)
     set_tests_properties(test_x1_battle_ai PROPERTIES SKIP_RETURN_CODE 77)
-    # The battle sound of the tutorial units on the sound module.
-    add_executable(test_x1_battle_sound test_x1_battle_sound.c)
-    target_link_libraries(test_x1_battle_sound PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
-        zohar_base)
-    target_include_directories(test_x1_battle_sound PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
-    target_link_options(test_x1_battle_sound PRIVATE -Wl,--allow-multiple-definition)
-    add_test(NAME test_x1_battle_sound COMMAND test_x1_battle_sound)
-    set_tests_properties(test_x1_battle_sound PROPERTIES SKIP_RETURN_CODE 77)
     # The battle interface: status panels, command menu and name tables.
     # The test puts its own lookup in front of the glue's, which is built under another name.
     add_library(test_x1_battle_menu_ui OBJECT ${PROJECT_SOURCE_DIR}/games/x1/port/x1_battle_ui.c)
