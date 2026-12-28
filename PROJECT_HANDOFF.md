@@ -5377,3 +5377,12 @@ Para eliminar essa lacuna sem reduzir verificações, o workflow .github/workflo
 A execução CI #270 (run 52295072911) está associada ao commit de código cbf304ad490abe381c83203f9234c006f23addef. Na última atualização deste handoff, os jobs Windows e Linux estavam em execução; a instalação Linux e a construção da biblioteca de vídeo FFmpeg tinham terminado com sucesso e ambos os jobs haviam entrado na configuração CMake. Nenhum resultado de Build/CTest da #270 pode ser declarado ainda. Esta execução deve confirmar se test_x1_text_overflow compila e passa no Linux e se test_x1_archive passa nos dois ambientes.
 
 Cabeça de código em validação: cbf304ad490abe381c83203f9234c006f23addef. A atualização deste handoff é documental e paths-ignore exclui PROJECT_HANDOFF.md do gatilho de CI. Sem alteração de main, merge, rebase, force-push, mudança de base ou release pública.
+
+
+### Complemento — correção da configuração Linux (28/12/2026)
+
+A ampliação de CI #270 (run 52295072911, código cbf304ad490abe381c83203f9234c006f23addef) expôs uma duplicidade CMake que o runner Windows não vê, pois ZOHAR_GAME_LINK_TESTS fica OFF nele. Na configuração Linux, tests/CMakeLists.txt declarou duas vezes o mesmo add_executable/add_test de test_x1_battle_sound (linhas 611 e 936), com mesmo arquivo fonte, bibliotecas e propriedades. O CMake encerrou a configuração com erro por nome de alvo/teste duplicado; não houve compilação nem CTest Linux nessa execução. A causa não foi a nova proteção de texto nem o leitor de arquivo da ISO.
+
+A segunda declaração, idêntica e redundante, foi removida em commit 47372af4d985a5f14cd974c94719c88fd8adf50d. A primeira declaração original do teste foi preservada. Uma verificação estática de add_executable em tests/CMakeLists.txt confirmou que test_x1_battle_sound era o único alvo duplicado no arquivo.
+
+CI #271 (run 52295710535), associado ao commit 47372af4d985a5f14cd974c94719c88fd8adf50d, estava pending na última checagem. A execução #270 ainda tinha o job Windows em andamento; o resultado dele deve ser distinguido do erro de configuração Linux. A validação de test_x1_text_overflow e test_x1_archive permanece pendente até o CTest do novo run confirmar que ambos realmente foram selecionados e concluídos.
