@@ -5278,3 +5278,19 @@ O comando PowerShell final não deverá pedir uploads ao Dropbox nem anexos do C
 5. O único passo do usuário é voltar a esta conversa, pressionar Ctrl+V e enviar **texto normal**. Nenhum arquivo será enviado, anexado ou carregado em nuvem.
 
 A ordenação dos exemplos foi ajustada para priorizar executáveis/overlays, depois Think, tabelas/scripts/textos e outros recursos binários. A execução CI `52260504930` mostrou os testes do scanner e do resumo de texto como sucesso; o workflow inteiro ainda estava em andamento no último registro. Um ajuste posterior somente refinou a ordem de prioridade da amostra.
+
+
+### 28/12/2026 — análise consolidada dos 44 ZIPs locais
+
+A abordagem anterior de executar o leitor apenas contra o volume 44 foi substituída por uma rotina de lote. O volume 44 serviu como validação inicial do formato do relatório; não era necessário limitar o trabalho a ele nem pedir ao usuário 44 execuções.
+
+Novos arquivos:
+- `tools/translation/x1_local_batch_report.py`: localiza os 44 arquivos `x1-local-analysis-part-N-of-44.zip`, exige a presença de todos os volumes de 1 a 44, lê e valida previamente os manifestos internos e confere que o número do volume no nome corresponde ao manifesto. Se faltar volume, houver repetição ou divergência, interrompe antes de começar a varredura.
+- Executa a inspeção dos ZIPs sequencialmente, um por vez, sem carregar os 12,34 GB de payload simultaneamente na RAM. Cada volume ganha uma subpasta de relatório, mas os resultados também são consolidados no diretório raiz: `part44-inventory.json`, `all-resource-index.jsonl`, `part44-strings-NNN.jsonl` e `RESUMO-44-PARTES.json`.
+- O inventário combinado mantém o ZIP/volume de origem de cada recurso e candidato. Caminhos repetidos entre volumes são explicitamente contabilizados, sem misturar a identidade das amostras.
+- `x1_local_chat_summary.py` agora lê o inventário e os JSONL consolidados e produz um único resumo, compatível com a rotina PowerShell que salva o resultado em `COPIAR-NO-CHAT.txt` e copia texto para a área de transferência.
+- `x1_local_bundle_report.py` deixou de fazer uma passagem `testzip()` completa antes de reler cada payload. Em vez disso, cada membro declarado é lido uma vez, validando CRC do ZIP e SHA-256 do manifesto no mesmo acesso; membros inesperados são rejeitados. Isso evita descompactar duas vezes todo o conjunto de 12+ GiB.
+
+Teste sintético novo `tools/translation/test_x1_local_batch_report.py`: cria 44 ZIPs de fixture, valida a execução integrada, os 44 volumes no relatório final, a preservação do ZIP de origem, o resumo único, a recusa de conjunto incompleto antes da criação do diretório e a detecção de divergência entre nome do ZIP e volume do manifesto. O CI Windows foi atualizado para executar esse teste.
+
+A análise continua sendo uma triagem heurística de strings (single-byte/CP1252 e UTF-16), não um parser definitivo dos formatos Think/OVL ou das tabelas proprietárias. O usuário não precisa anexar nem enviar arquivos: os 44 ZIPs ficam em D:, e somente o texto curto consolidado é colado no chat. Nenhum ZIP ou payload será publicado no repositório.
