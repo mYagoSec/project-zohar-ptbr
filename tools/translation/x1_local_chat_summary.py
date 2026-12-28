@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Create a paste-ready summary from one or many local X1 bundle reports.
+"""Create a paste-ready summary from bounded local X1 bundle reports.
 
-Reads only the small reports generated locally. ZIP and ISO payloads are never
-uploaded, copied to cloud storage, or modified by this script.
+The reader has hard record limits so an old, unexpectedly large JSONL dump
+cannot exhaust system memory. It reads only small text reports; ZIP/ISO
+payloads are never uploaded, copied to cloud storage, or modified.
 """
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 REPORT_SCHEMA = "zohar-x1-local-bundle-report-v1"
+DEFAULT_MAX_RECORDS_TO_READ = 8192
+HARD_MAX_RECORDS_TO_READ = 12000
 CATEGORY_PRIORITY = {
     "executable_or_overlay": 0,
     "battle_think_program": 1,
@@ -51,25 +54,34 @@ def load_inventory(report_dir: Path, inventory: dict[str, Any]) -> list[dict[str
                     if not isinstance(row, dict):
                         raise ValueError("Linha inválida no índice JSONL.")
                     result.append(row)
-
     default_source = inventory.get("source_zip", "")
     for row in result:
         row.setdefault("source_zip", default_source)
     return result
 
 
-def load_strings(report_dir: Path) -> list[dict[str, Any]]:
-    records = []
-    for path in sorted(report_dir.glob("part44-strings-*.jsonl")):
+def load_strings(
+    report_dir: Path,
+    max_records: int = DEFAULT_MAX_RECORDS_TO_READ,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Read no more than max_records; return whether additional records were present."""
+    limit = max(0, min(int(max_records), HARD_MAX_RECORDS_TO_READ))
+    records: list[dict[str, Any]] = []
+    paths = sorted(report_dir.glob("part44-strings-*.jsonl"))
+    truncated = False
+    for path in paths:
         with path.open("r", encoding="utf-8-sig") as stream:
             for line in stream:
                 if not line.strip():
                     continue
+                if len(records) >= limit:
+                    truncated = True
+                    return records, truncated
                 row = json.loads(line)
                 if not isinstance(row, dict):
                     raise ValueError(f"Linha inválida em {path.name}")
                 records.append(row)
-    return records
+    return records, truncated
 
 
 def pair_changed_strings(
@@ -90,7 +102,7 @@ def pair_changed_strings(
             source_zip = ""
         grouped[(source_zip, path, offset, encoding)][side] = row
 
-    changed = []
+    changed: list[dict[str, Any]] = []
     counts: Counter[str] = Counter()
     for (source_zip, path, offset, encoding), sides in grouped.items():
         original = sides.get("original")
@@ -141,6 +153,7 @@ def build_summary(
     max_samples: int = 70,
     max_per_resource: int = 6,
     max_text_chars: int = 110,
+    max_records_to_read: int = DEFAULT_MAX_RECORDS_TO_READ,
 ) -> str:
     report_dir = report_dir.expanduser().resolve()
     if not report_dir.is_dir():
@@ -153,7 +166,7 @@ def build_summary(
     if inventory.get("schema") != REPORT_SCHEMA:
         raise ValueError("Schema do inventário não reconhecido.")
     resource_rows = load_inventory(report_dir, inventory)
-    string_rows = load_strings(report_dir)
+    string_rows, strings_truncated = load_strings(report_dir, max_records_to_read)
     default_source = inventory.get("source_zip", "")
     for row in string_rows:
         row.setdefault("source_zip", default_source)
@@ -175,8 +188,9 @@ def build_summary(
         f"Bytes lógicos verificados: {inventory.get('logical_payload_bytes_verified', 'n/d')}",
         f"Lados varridos em busca de strings: {inventory.get('string_sides_scanned', 'n/d')}",
         f"Lados ignorados por limite de tamanho: {inventory.get('string_sides_skipped_size_limit', 'n/d')}",
-        f"Registros candidatos extraídos: {len(string_rows)}",
+        f"Registros candidatos lidos: {len(string_rows)} (limite de segurança: {min(max_records_to_read, HARD_MAX_RECORDS_TO_READ)})",
         f"Candidatos diferentes por posição/codificação: {len(changed)}",
+        f"Linhas legadas ignoradas na consolidação: {inventory.get('legacy_candidate_rows_ignored', 0)}",
         "",
         "=== CATEGORIAS DE RECURSOS ===",
     ]
@@ -251,12 +265,18 @@ def build_summary(
             "revisar inventário e formatos proprietários."
         )
     else:
-        output.append(f"\nAmostras exibidas: {emitted}; diferenças candidatas totais: {len(changed)}.")
+        output.append(f"\nAmostras exibidas: {emitted}; diferenças candidatas lidas: {len(changed)}.")
         output.append(
-            "NOTA: extração heurística; offsets podem mudar e os formatos proprietários "
+            "NOTA: extração heurística limitada; offsets podem mudar e formatos proprietários "
             "exigem validação por parser específico."
         )
 
+    if strings_truncated:
+        output.append(
+            f"AVISO: leitura de strings interrompida no limite de segurança "
+            f"({min(max_records_to_read, HARD_MAX_RECORDS_TO_READ):,} registros). "
+            "O resumo usa uma amostra inicial, não todas as linhas."
+        )
     duplicate_paths = inventory.get("duplicate_resource_paths_across_volumes", [])
     if duplicate_paths:
         output.append(
@@ -276,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-samples", type=int, default=70)
     parser.add_argument("--max-per-resource", type=int, default=6)
     parser.add_argument("--max-text-chars", type=int, default=110)
+    parser.add_argument("--max-records-to-read", type=int, default=DEFAULT_MAX_RECORDS_TO_READ)
     parser.add_argument("--output", type=Path, help="optional UTF-8 text output file")
     args = parser.parse_args(argv)
     try:
@@ -284,6 +305,7 @@ def main(argv: list[str] | None = None) -> int:
             max_samples=args.max_samples,
             max_per_resource=args.max_per_resource,
             max_text_chars=args.max_text_chars,
+            max_records_to_read=args.max_records_to_read,
         )
         if args.output:
             output_path = args.output.expanduser().resolve()
