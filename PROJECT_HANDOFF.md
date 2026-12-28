@@ -5342,3 +5342,23 @@ Também foram conferidos como já presentes no fork os principais trechos das me
 2. Se aprovado, fornecer uma única rotina PowerShell leve para retomar o diretório D:\Zohar-LocalExport-Reports\all-44-20261228-061723 com --resume, scanner novo, limite de 4 MiB por recurso e orçamento fixo de candidatos. Confirmar pelo log que os volumes 01–42 foram reutilizados e 43–44 reprocessados. Não usar o comando antigo com --scan-limit-mib 64.
 3. Depois de receber o resumo textual limitado, identificar os recursos prioritários e preparar parsers específicos, primeiro para executáveis/overlays e Think VM; não inferir mensagens apenas por strings aleatórias ou offsets.
 4. Continuar sem enviar ZIPs, ISOs, payloads ou grandes dumps ao GitHub/Dropbox/ChatGPT e sem publicar releases.
+
+
+### Complemento — revisão do CI e divergência upstream (28/12/2026)
+
+A comparação de refs também foi feita diretamente contra o HEAD upstream 4ebc8d1f6e112ac6acebadc08997b18bb716949b: a branch de trabalho é divergente, com 579 commits exclusivos do fork/branch e 24 commits upstream ainda não incorporados. Não se deve interpretar isso como autorização para merge. A revisão dos commits upstream recentes confirmou ainda que:
+- A correção X1 de ordem de desenho das sombras de fonte HD (#132; b8a2e73) já está presente byte a byte em games/x1/src/main/xgl_font.c e tests/test_x1_font_hd_shadow.c.
+- A otimização de conversão de filtros FMV (#136; c951c01) já está presente byte a byte em base/services/video/zv_convert.cpp/.h e tests/test_zv_filter.cpp.
+- Os commits de puzzle/menu/scissor, efeitos, sombras dinâmicas e segurança de Episode II/III foram identificados como alterações específicas desses episódios; não foram copiados por cima dos arquivos divergentes do fork nesta etapa. A correção de Orgulla (#150; 3479bdc) permanece na fila da etapa X2. Os arquivos de debug/overlay do commit #131 também diferem por causa da personalização do fork e não devem ser substituídos em bloco.
+- Não houve escrita no repositório original nem atualização de main.
+
+**Correção do teste de mapeamento U.M.N.**
+
+O primeiro CI completo após o porte #149 falhou no teste test_x1_ovl_table_bridge.py: o novo prefixo de simulação passou a ser lido por uma segunda chamada direta a x1_text dentro de x1_tskUmnSimulationInfo, deixando a função com duas chaves visíveis ao mapeador estático. A proteção do buffer em si não foi a causa. O prefixo agora é referenciado por uma macro de arquivo (UMN_SIM_INFO_PREFIX_TEXT), mantendo a mesma chamada em runtime fora do corpo analisado; o teste de mapeamento foi preservado, sem desativá-lo nem afrouxá-lo.
+
+- CI #268, run 52291950236 / HEAD 472b30865c8bf02a4957aa9ee42f5e9d396f3744: falhou no teste de mapeamento U.M.N. acima.
+- Correção aplicada em commit 8ef5b39d7e58ab0b4a293714327c4fee66b9f53b.
+- CI #269, run 52292944356 / HEAD 8ef5b39d7e58ab0b4a293714327c4fee66b9f53b: na última checagem todas as suítes Python, incluindo mapeamento U.M.N., scanner dos 44 pacotes, resumo e verificações PowerShell 5.1, estavam verdes; CMake Configure terminou com sucesso; Build ainda estava em andamento, sem conclusão de compilação/CTest confirmada.
+- Verificação da seleção CTest: test_x1_text_overflow já está na expressão do workflow; test_x1_archive existe como alvo CTest e seu código foi atualizado com a regressão #284, mas ainda não está na expressão do workflow. Incluir test_x1_archive na próxima alteração do CI e exigir uma execução concluída para validar essa regressão.
+
+A cabeça atual da branch de trabalho é 8ef5b39d7e58ab0b4a293714327c4fee66b9f53b. O handoff deve ser atualizado novamente após o resultado final do CI #269 e da execução subsequente que incluir test_x1_archive.
