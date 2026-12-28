@@ -8,10 +8,12 @@ sampled. Candidate output has hard per-side and per-bundle limits.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
 import json
 import re
 import sys
+import time
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -26,7 +28,8 @@ DEFAULT_MAX_CANDIDATES_PER_SIDE = 12
 HARD_MAX_CANDIDATES_PER_SIDE = 24
 DEFAULT_MAX_CANDIDATES_PER_BUNDLE = 128
 HARD_MAX_CANDIDATES_PER_BUNDLE = 256
-READ_CHUNK_BYTES = 1024 * 1024
+READ_CHUNK_BYTES = 512 * 1024
+THROTTLE_SECONDS_PER_CHUNK = 0.01
 MAX_CAPTURED_RUN_BYTES = 1024
 
 SKIP_SUFFIXES = {
@@ -41,6 +44,17 @@ TEXT_CANDIDATE_SUFFIXES = {
 }
 PROGRAM_SUFFIXES = {".ovl", ".elf", ".exe"}
 MIN_STRING_LENGTH = 5
+
+
+def set_low_process_priority() -> None:
+    """Ask Windows to schedule this diagnostic below interactive applications."""
+    if sys.platform != "win32":
+        return
+    try:
+        kernel32 = ctypes.windll.kernel32
+        kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), 0x00004000)  # BELOW_NORMAL_PRIORITY_CLASS
+    except (AttributeError, OSError):
+        pass
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -228,6 +242,8 @@ def _read_member_streaming(
                 prefix.extend(chunk[:32 - len(prefix)])
             if captured is not None:
                 captured.extend(chunk)
+            # Yield regularly so a long sequential ZIP read does not monopolize the PC.
+            time.sleep(THROTTLE_SECONDS_PER_CHUNK)
     if total != expected_size:
         raise ValueError(f"Tamanho real divergente após leitura: {member}")
     return total, digest.hexdigest(), bytes(prefix), bytes(captured) if captured is not None else None
@@ -504,6 +520,7 @@ def inspect_bundle(
 
 
 def main(argv: list[str] | None = None) -> int:
+    set_low_process_priority()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--zip", required=True, type=Path, help="ZIP local exportado anteriormente")
     parser.add_argument("--out-dir", required=True, type=Path)
