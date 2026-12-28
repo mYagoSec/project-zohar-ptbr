@@ -5224,3 +5224,14 @@ O usuário perguntou se poderia transportar o ZIP pelo GitHub para o ChatGPT. De
 - Git LFS/release assets não resolvem a limitação de acesso binário do conector e poderiam expor conteúdo protegido. Não recomendar esse caminho nem pedir upload do arquivo para GitHub.
 
 Rota mantida: ZIP 44 permanece no Dropbox, upload confirmado. Dropbox MCP permite confirmar metadados e criar URL temporária, mas leitura textual tem limite de 5 MiB e o ambiente atual não conseguiu baixar o ZIP binário via URL externa. Não pedir uploads adicionais. Avançar com analisador local no D: para produzir relatórios textuais pequenos e específicos (inventário, formato, identificação dos principais tipos de recurso e strings/candidatos de texto), que possam ser lidos pelo Dropbox. Relatórios são triagem; não substituem acesso binário quando for preciso portar payloads. Qualquer novo método de transferência precisa ser validado com um arquivo pequeno antes de pedir trabalho ao usuário.
+
+
+### 28/12/2026 — inventário público do repositório e distinção dos payloads locais
+
+Foi consultada a árvore pública atual de `mYagoSec/project-zohar-ptbr`, branch `work/ptbr-compat`, em 28/12/2026. O repositório é público (`private=false`) e contém 3,684 entradas:
+- Raízes: `.github`, `app`, `base`, `cmake`, `docs`, `engine`, `games`, `licenses`, `tests`, `tools`.
+- Tipos principais: 1,480 arquivos `.h`, 1,421 `.c`, 300 `.cpp`, 126 `.md`, 73 `.txt`, 52 `.py`, 18 `.wgsl`, 12 `.cmake`, além de configs e documentação.
+- Arquivos com extensões binárias relevantes verificados na árvore: seis fontes TTF da interface; dois CSV minúsculos de fixture de teste (`tests/data/x1_translation_sample/mod/text/battle.csv`, 111 bytes, e `.../scenes/ST0210.csv`, 314 bytes).
+- Nenhum arquivo com extensão `.iso`, `.zip`, `.zpk`, `.pss`, `.xtx`, `.vds`, `.swd` ou `.bin` foi encontrado na árvore inspecionada.
+
+Distinção para a conversa: o conteúdo já público é código-fonte, build, documentação, testes e ferramentas do port; não é uma cópia das ISOs nem o conjunto de recursos extraídos. Os 44 ZIPs locais têm 1,138 recursos alterados em pares original/traduzido e incluem payload de jogo. Não publicar os payloads extraídos no repositório público. Além da questão de distribuição de conteúdo do jogo, a integração GitHub deste ambiente lê arquivos de texto/UTF-8 e não baixa esses ZIPs binários para análise, então publicar os ZIPs não resolveria o bloqueio técnico. O que pode ser versionado publicamente são scripts de extração/análise, testes sintéticos, manifestos de metadados, hashes e documentação sem payloads/strings substanciais do jogo.
