@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Create a paste-ready summary from bounded local X1 bundle reports.
+"""Create a metadata-only summary from bounded local X1 bundle reports.
 
-The reader has hard record limits so an old, unexpectedly large JSONL dump
-cannot exhaust system memory. It reads only small text reports; ZIP/ISO
-payloads are never uploaded, copied to cloud storage, or modified.
+The reader has hard record limits so old JSONL dumps cannot exhaust memory.
+Only paths, offsets, encodings, counts and lengths are emitted. Extracted game
+text, ZIP/ISO payloads and other copyrighted content remain local.
 """
 from __future__ import annotations
 
@@ -118,8 +118,12 @@ def pair_changed_strings(
             "path": path,
             "offset": offset,
             "encoding": encoding,
-            "original": old_text,
-            "translated": new_text,
+            "original_length": (
+                original.get("original_length", len(old_text)) if original and old_text is not None else None
+            ),
+            "translated_length": (
+                translated.get("original_length", len(new_text)) if translated and new_text is not None else None
+            ),
         })
         counts[f"{source_zip}::{path}" if source_zip else path] += 1
 
@@ -130,15 +134,6 @@ def pair_changed_strings(
         row["offset"],
     ))
     return changed, dict(counts)
-
-
-def _truncate(value: Any, maximum: int) -> str:
-    if value is None:
-        return "(sem candidato correspondente)"
-    text = " ".join(str(value).split())
-    if len(text) > maximum:
-        return text[:maximum - 1] + "…"
-    return text
 
 
 def _identity_from_count_key(value: str) -> tuple[str, str]:
@@ -237,7 +232,7 @@ def build_summary(
             f"[{row.get('category', 'unknown')}] {source_label}{path} — {count} candidato(s)"
         )
 
-    output.extend(["", f"=== AMOSTRA DE CANDIDATOS DIFERENTES (MÁXIMO {max_samples}) ==="])
+    output.extend(["", f"=== AMOSTRA DE METADADOS DE CANDIDATOS (MÁXIMO {max_samples}) ==="])
     emitted = 0
     per_resource_emitted: Counter[tuple[str, str]] = Counter()
     for item in changed:
@@ -252,8 +247,14 @@ def build_summary(
         output.append(
             f"\n[{category}] {path}{source_label} @0x{item['offset']:X} ({item['encoding']})"
         )
-        output.append(f"  ORIGINAL: {_truncate(item['original'], max_text_chars)}")
-        output.append(f"  PT-BR:    {_truncate(item['translated'], max_text_chars)}")
+        original_length = item["original_length"]
+        translated_length = item["translated_length"]
+        output.append(
+            f"  ORIGINAL: conteúdo omitido; tamanho={original_length if original_length is not None else 'n/d'}"
+        )
+        output.append(
+            f"  PT-BR:    conteúdo omitido; tamanho={translated_length if translated_length is not None else 'n/d'}"
+        )
         emitted += 1
         per_resource_emitted[identity] += 1
         if emitted >= max_samples:
@@ -267,8 +268,8 @@ def build_summary(
     else:
         output.append(f"\nAmostras exibidas: {emitted}; diferenças candidatas lidas: {len(changed)}.")
         output.append(
-            "NOTA: extração heurística limitada; offsets podem mudar e formatos proprietários "
-            "exigem validação por parser específico."
+            "NOTA: nenhuma string extraída é incluída neste resumo; somente metadados. "
+            "A extração é heurística, offsets podem mudar e formatos proprietários exigem parser específico."
         )
 
     if strings_truncated:
@@ -295,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reports", required=True, type=Path)
     parser.add_argument("--max-samples", type=int, default=70)
     parser.add_argument("--max-per-resource", type=int, default=6)
-    parser.add_argument("--max-text-chars", type=int, default=110)
+    parser.add_argument("--max-text-chars", type=int, default=110, help=argparse.SUPPRESS)  # legacy no-op; strings are never emitted
     parser.add_argument("--max-records-to-read", type=int, default=DEFAULT_MAX_RECORDS_TO_READ)
     parser.add_argument("--output", type=Path, help="optional UTF-8 text output file")
     args = parser.parse_args(argv)
