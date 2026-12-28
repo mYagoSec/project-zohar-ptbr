@@ -5249,3 +5249,20 @@ O scanner não modifica o ZIP ou as ISOs, não envia payloads ao GitHub e não p
 Teste sintético `tools/translation/test_x1_local_bundle_report.py` criado, incluindo verificação de hashes, classificação de famílias, extração de strings, divisão dos relatórios e rejeição de caminhos inseguros. O teste foi acrescentado ao CI Windows no commit `779987b2a39f86ebacc1b7914d25cd8c12c95a6a`; execução CI `52256948150` já mostrou o novo teste e os testes Python anteriores como `success`, mas o job completo ainda estava executando os demais checks e CMake/Build no último poll.
 
 A execução local seguinte deve mirar apenas o ZIP 44 já existente em `D:\\Zohar-LocalExport-20261227-192105\\x1-local-analysis-part-44-of-44.zip`, gravando em `D:\\Zohar-LocalExport-Reports\\part44\\`. Não solicitar novo upload do ZIP nem dos outros 43 lotes. Após gerar, carregar primeiro o inventário JSON (e apenas então selecionar os arquivos de strings prioritários).
+
+
+### 28/12/2026 — fluxo sem envio de arquivos: resumo em texto pela área de transferência
+
+O usuário esclareceu repetidamente que **não consegue enviar/anexar nenhum arquivo** nesta conversa. Não voltar a pedir anexos, não depender de upload do relatório ao Dropbox e não tratar o Dropbox como forma de enviar resultados pequenos. O arquivo 44 permanece no D:; o ZIP original também está no Dropbox, mas os bytes não são acessíveis no ambiente do assistente.
+
+Nova decisão operacional: **nenhuma transferência de arquivos**. O analisador local roda no PC, e um gerador de resumo produz diretamente texto curto para a conversa. O usuário só precisa colar texto normal no chat, algo que já consegue fazer (como mostrou ao colar o log do PowerShell).
+
+Foi criado `tools/translation/x1_local_chat_summary.py`:
+- Lê `part44-inventory.json` e `part44-strings-*.jsonl` produzidos por `x1_local_bundle_report.py`.
+- Compara candidatos originais e traduzidos por caminho, offset e codificação, lista diferenças candidatas e apresenta contagens por categoria/extensão/arquivo.
+- Limita a saída a 256 KiB, com no máximo 70 pares de candidatos por padrão, cada trecho limitado a 110 caracteres. Não faz upload.
+- A saída é stdout e o comando PowerShell poderá copiar o resultado com `Set-Clipboard`; o usuário cola o texto resultante diretamente na conversa. Não enviar JSON/ZIP como anexo.
+
+Fluxo local a preparar para o usuário: baixar para D: os scripts `x1_local_bundle_report.py` e `x1_local_chat_summary.py`; executar o primeiro sobre o ZIP 44 existente em `D:\\Zohar-LocalExport-20261227-192105\\x1-local-analysis-part-44-of-44.zip` e gravar em `D:\\Zohar-LocalExport-Reports\\part44\\`; executar o segundo, direcionando stdout para um `.txt` local em D:, e copiar esse conteúdo ao clipboard com `Get-Content -Raw | Set-Clipboard`. Instrução final ao usuário: apenas Ctrl+V no chat. Não pedir Dropbox, Google Drive, GitHub upload ou anexos.
+
+O teste sintético `tools/translation/test_x1_local_chat_summary.py` e a etapa CI foram adicionados. Aguardar resultado da execução Windows antes de fornecer bloco PowerShell definitivo. Os relatórios contêm apenas candidatos heurísticos; strings por offset não são prova de correspondência de referência. Depois da primeira síntese, criar parsers específicos para os formatos relevantes (principalmente overlays/executável e Think VM) e gerar saídas textuais menores direcionadas, mantendo os bytes locais.
