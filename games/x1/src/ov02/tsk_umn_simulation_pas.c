@@ -96,6 +96,7 @@ extern int x1_MenuScenarioNoGet(void);
 static int UmnSimulationScriptNoTbl[] = {0x000300EF, 0x00040149, 0x00010333, 0x00010419,
                                          0x0001058B, 0x0001097D, 0x00010B35};
 static const char *msg00_0_00A10888 = X1_TEXT_CELL(X1_TEXT_OV02_TSK_UMN_SIMULATION_PAS_MSG00_0_00_A10888);
+#define UMN_SIM_INFO_PREFIX_TEXT x1_text(X1_TEXT_OV02_SIMULATE_INFO_NAME_SIMULATE)
 /* JP: シミュレーション
  * EN: Simulation */
 const char x1_simulationDebugLabel[] = "\245\267\245\337\245\345\245\354\241\274\245\267\245\347\245\363";
@@ -265,7 +266,7 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
                     if (tab_state >= UMN_STEP_OPEN) {
                         if (x1_UmnWork.simulation.list_index >= 0 &&
                             x1_UmnWork.simulation.list_index < UMN_SIM_LIST_MAX) {
-                            const char *prefix = x1_text(X1_TEXT_OV02_SIMULATE_INFO_NAME_SIMULATE);
+                            const char *prefix = UMN_SIM_INFO_PREFIX_TEXT;
                             const char *sim_name = ListText[x1_UmnWork.simulation.list_index];
                             const char *period = x1_text(X1_TEXT_OV02_SIMULATION_PERIOD_TEXT);
 
