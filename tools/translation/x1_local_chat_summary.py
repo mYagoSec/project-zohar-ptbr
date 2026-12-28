@@ -210,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-samples", type=int, default=70)
     parser.add_argument("--max-per-resource", type=int, default=6)
     parser.add_argument("--max-text-chars", type=int, default=110)
+    parser.add_argument("--output", type=Path, help="optional UTF-8 text output file")
     args = parser.parse_args(argv)
     try:
         result = build_summary(
@@ -218,6 +219,10 @@ def main(argv: list[str] | None = None) -> int:
             max_per_resource=args.max_per_resource,
             max_text_chars=args.max_text_chars,
         )
+        if args.output:
+            output_path = args.output.expanduser().resolve()
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(result, encoding="utf-8")
     except (OSError, UnicodeError, ValueError, KeyError, json.JSONDecodeError) as exc:
         print(f"ERRO: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
