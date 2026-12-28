@@ -5386,3 +5386,41 @@ A ampliação de CI #270 (run 52295072911, código cbf304ad490abe381c83203f9234c
 A segunda declaração, idêntica e redundante, foi removida em commit 47372af4d985a5f14cd974c94719c88fd8adf50d. A primeira declaração original do teste foi preservada. Uma verificação estática de add_executable em tests/CMakeLists.txt confirmou que test_x1_battle_sound era o único alvo duplicado no arquivo.
 
 CI #271 (run 52295710535), associado ao commit 47372af4d985a5f14cd974c94719c88fd8adf50d, estava pending na última checagem. A execução #270 ainda tinha o job Windows em andamento; o resultado dele deve ser distinguido do erro de configuração Linux. A validação de test_x1_text_overflow e test_x1_archive permanece pendente até o CTest do novo run confirmar que ambos realmente foram selecionados e concluídos.
+
+
+### 28/12/2026 — CI verde, resumo sem strings e retomada local pronta
+
+**CI #274 concluído com sucesso** — run `52296191702`, código validado `66892be6f479824ce741fe9594d08af8d52d9feb`.
+
+- Jobs `linux-x86_64` e `windows-x86_64`: ambos concluídos com sucesso. Configure, Build e CTest passaram.
+- Suítes Python de exportação, scanner, lote dos 44 ZIPs e resumo paste-ready: sucesso nos dois jobs.
+- Linux: os alvos `test_x1_text_overflow` e `test_x1_archive` foram realmente compilados e executados; ambos passaram. CTest selecionou 22 testes, 0 falhas.
+- Windows: `test_x1_archive` foi compilado e passou. CTest selecionou 18 testes, 0 falhas. `test_x1_text_overflow` é específico do bloco que requer linker GNU e foi executado no Linux, não no Windows.
+- O teste de lote de 44 volumes e o novo teste de privacidade do resumo passaram nos dois sistemas.
+- Algumas condições de ambiente/dados geraram testes explicitamente ignorados pelo CTest; não foram falhas.
+- Job `release`: skipped. Nenhuma release pública foi criada e nenhum artefato foi publicado como release.
+
+**Resumo que pode ser colado no chat**
+
+O gerador `x1_local_chat_summary.py` agora é metadata-only: compara os candidatos localmente, mas não imprime o conteúdo textual extraído dos jogos. Mostra caminho, volume, offset, codificação, categorias, quantidades e comprimentos; as linhas de texto original/PT-BR são omitidas. O argumento legado `--max-text-chars` continua aceito sem efeito para compatibilidade. Os testes verificam que exemplos como `SCENE ORIGINAL` e `CENA TRADUZIDA` não aparecem no resumo. Os candidatos de texto continuam somente nos relatórios locais em D:.
+
+**Caminhos confirmados no histórico local**
+- ZIPs já existentes: `D:\Zohar-LocalExport-20261227-192105\` (ex.: `x1-local-analysis-part-44-of-44.zip`).
+- Relatórios com volumes 01–42 completos e volume 43 parcial: `D:\Zohar-LocalExport-Reports\all-44-20261228-061723\`.
+- Ferramentas auxiliares: `D:\Zohar-LocalExport-Tools\`.
+- Reutilizar somente se as pastas `volume-01` a `volume-42` contiverem ambos `part44-inventory.json` e `RESUMO-PART44.json`. Se qualquer um estiver ausente, o PowerShell deve parar em vez de iniciar uma análise dos 44 volumes sem confirmação.
+
+**Parâmetros da retomada a entregar**
+- Baixar os três scripts atuais (`x1_local_bundle_report.py`, `x1_local_batch_report.py`, `x1_local_chat_summary.py`) de um commit fixo da branch para D:.
+- Executar lote com `--resume`, `--scan-limit-mib 4`, `--max-candidates-per-side 4`, `--max-candidates-per-bundle 32` e `--max-report-mib 3`. O scanner usa blocos de 512 KiB, prioridade Windows abaixo do normal e pausa entre blocos.
+- Esperado: volumes 01–42 reutilizados; volumes 43–44 reprocessados. Confirmar pelo log os números efetivos antes de confiar no resultado. Os milhares de JSONL antigos do volume 42 não são carregados nem excluídos.
+- Gerar `COPIAR-NO-CHAT.txt` com `--max-records-to-read 4096`, `--max-samples 40`, `--max-per-resource 3`, e colocá-lo no clipboard. O texto não contém strings de jogo.
+- O PowerShell deve validar os 44 ZIPs, a existência dos relatórios anteriores 01–42 e a disponibilidade do Python antes de iniciar; gravar logs no D:; interromper se pré-condições falharem. Não iniciar qualquer cópia para C:, nem enviar ZIPs ou payloads à nuvem.
+
+**Estado Git**
+- Cabeça de código validada: `66892be6f479824ce741fe9594d08af8d52d9feb`.
+- Comparação com a `main` do fork: 587 commits à frente, 0 atrás; `main` continua intacta.
+- Workflow disparou apenas jobs de build/teste; sem release. Original `OpokXeno/project-zohar` não foi modificado.
+- O handoff foi atualizado após o resultado CI; mudanças documentais são ignoradas pelo gatilho do CI.
+
+**Próxima tarefa imediata:** entregar e executar a rotina PowerShell conservadora de retomada, confirmar 42 volumes reutilizados + 2 reprocessados, depois examinar o resumo de metadados e criar uma extração local pequena e direcionada para os recursos OVL/Think prioritários. Não voltar ao scanner antigo nem pedir anexos/ZIPs.
