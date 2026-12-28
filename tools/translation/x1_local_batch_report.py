@@ -284,7 +284,7 @@ def inspect_all_bundles(
         "string_candidates": total_string_candidates,
         "category_counts": dict(sorted(category_counts.items())),
         "extension_counts": dict(sorted(extension_counts.items())),
-        "resources_index": [],
+        "resources_index": None,
         "resources_index_file": index_path.name,
         "resources_index_records": indexed_rows,
         "duplicate_resource_paths_across_volumes": sorted(duplicate_paths),
