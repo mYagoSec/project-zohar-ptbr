@@ -5136,3 +5136,10 @@ O usuário informou explicitamente que não consegue anexar arquivos nesta conve
 Alternativa tentada: sugerida a conexão do Dropbox ao ChatGPT em 28/12/2026. O estado permanece **não confirmado** até o usuário conectar e a integração ficar disponível. Fluxo pretendido: enviar somente o pacote prioritário `x1-local-analysis-part-44-of-44.zip` (168.4 MiB, 972 recursos) para uma pasta privada no Dropbox e acessar o arquivo pela integração conectada. Não exigir link público nem expor arquivos em repositório público. Antes de prometer leitura binária de ZIP via conector, verificar as capacidades reais das ações Dropbox disponíveis após a conexão.
 
 Se o conector não permitir recuperar os bytes do ZIP, alternativa sem anexos: desenvolver um analisador local que extraia e consolide metadados/strings relevantes em relatórios de texto compactos, para o usuário copiar o resultado do terminal e colar na conversa. Isso é uma alternativa de triagem e não substitui a inspeção de payload binário; não afirmar que os arquivos foram analisados sem acesso efetivo a eles.
+
+
+### 28/12/2026 — tamanho agregado dos pacotes e estratégia de transferência
+
+Com base nos 44 tamanhos individuais impressos pelo usuário no terminal, a soma dos ZIPs é exatamente **12,343,676,307 bytes**, equivalente a aproximadamente **12.34 GB decimais / 11.50 GiB**. Esse valor é o total agregado dos arquivos ZIP gerados, não o tamanho de um único pacote. A estimativa de 12.42 GiB exibida pelo pré-flight era o volume lógico dos payloads antes da compressão, mais a reserva adicional de 1 GiB.
+
+O usuário não consegue anexar arquivos diretamente nesta conversa e não deve ser instruído a enviar os 44 ZIPs. A estratégia de transferência é seletiva: começar somente com `x1-local-analysis-part-44-of-44.zip` (176,631,250 bytes / 168.4 MiB), que contém 972 entradas. Após acesso real ao seu conteúdo, escolher próximos pacotes por relevância. Evitar solicitar upload de todos os ZIPs ou exigir plano de armazenamento de 12.34 GB. Se for usado Dropbox, basta transferir inicialmente esse único arquivo para pasta privada, sujeito à confirmação de conexão/acesso do conector.
