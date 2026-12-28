@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Create a paste-ready text summary from local X1 bundle reports.
+"""Create a paste-ready summary from one or many local X1 bundle reports.
 
-Reads the JSON/JSONL reports produced by x1_local_bundle_report.py and prints
-a compact comparison summary to stdout. No files are uploaded or modified.
+Reads only the small reports generated locally. ZIP and ISO payloads are never
+uploaded, copied to cloud storage, or modified by this script.
 """
 from __future__ import annotations
 
@@ -35,21 +35,26 @@ def load_json(path: Path) -> dict[str, Any]:
 def load_inventory(report_dir: Path, inventory: dict[str, Any]) -> list[dict[str, Any]]:
     rows = inventory.get("resources_index")
     if isinstance(rows, list):
-        return rows
-    index_name = inventory.get("resources_index_file")
-    if not isinstance(index_name, str):
-        raise ValueError("Inventário sem resources_index e sem arquivo JSONL referenciado.")
-    index_path = (report_dir / index_name).resolve()
-    if index_path.parent != report_dir.resolve():
-        raise ValueError("O caminho do índice JSONL saiu da pasta de relatórios.")
-    result = []
-    with index_path.open("r", encoding="utf-8-sig") as stream:
-        for line in stream:
-            if line.strip():
-                row = json.loads(line)
-                if not isinstance(row, dict):
-                    raise ValueError("Linha inválida no índice JSONL.")
-                result.append(row)
+        result = [row for row in rows if isinstance(row, dict)]
+    else:
+        index_name = inventory.get("resources_index_file")
+        if not isinstance(index_name, str):
+            raise ValueError("Inventário sem resources_index e sem arquivo JSONL referenciado.")
+        index_path = (report_dir / index_name).resolve()
+        if index_path.parent != report_dir.resolve():
+            raise ValueError("O caminho do índice JSONL saiu da pasta de relatórios.")
+        result = []
+        with index_path.open("r", encoding="utf-8-sig") as stream:
+            for line in stream:
+                if line.strip():
+                    row = json.loads(line)
+                    if not isinstance(row, dict):
+                        raise ValueError("Linha inválida no índice JSONL.")
+                    result.append(row)
+
+    default_source = inventory.get("source_zip", "")
+    for row in result:
+        row.setdefault("source_zip", default_source)
     return result
 
 
@@ -67,22 +72,27 @@ def load_strings(report_dir: Path) -> list[dict[str, Any]]:
     return records
 
 
-def pair_changed_strings(records: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    grouped: dict[tuple[str, int, str], dict[str, dict[str, Any]]] = defaultdict(dict)
+def pair_changed_strings(
+    records: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    grouped: dict[tuple[str, str, int, str], dict[str, dict[str, Any]]] = defaultdict(dict)
     for row in records:
         path = row.get("path")
         side = row.get("side")
         offset = row.get("offset")
         encoding = row.get("encoding")
+        source_zip = row.get("source_zip", "")
         if not isinstance(path, str) or side not in {"original", "translated"}:
             continue
         if not isinstance(offset, int) or not isinstance(encoding, str):
             continue
-        grouped[(path, offset, encoding)][side] = row
+        if not isinstance(source_zip, str):
+            source_zip = ""
+        grouped[(source_zip, path, offset, encoding)][side] = row
 
     changed = []
     counts: Counter[str] = Counter()
-    for (path, offset, encoding), sides in grouped.items():
+    for (source_zip, path, offset, encoding), sides in grouped.items():
         original = sides.get("original")
         translated = sides.get("translated")
         old_text = original.get("text") if original else None
@@ -92,16 +102,18 @@ def pair_changed_strings(records: list[dict[str, Any]]) -> tuple[list[dict[str, 
         if original is None and translated is None:
             continue
         changed.append({
+            "source_zip": source_zip,
             "path": path,
             "offset": offset,
             "encoding": encoding,
             "original": old_text,
             "translated": new_text,
         })
-        counts[path] += 1
+        counts[f"{source_zip}::{path}" if source_zip else path] += 1
 
     changed.sort(key=lambda row: (
         CATEGORY_PRIORITY.get(row.get("category", ""), 99),
+        row.get("source_zip", "").casefold(),
         row["path"].casefold(),
         row["offset"],
     ))
@@ -115,6 +127,13 @@ def _truncate(value: Any, maximum: int) -> str:
     if len(text) > maximum:
         return text[:maximum - 1] + "…"
     return text
+
+
+def _identity_from_count_key(value: str) -> tuple[str, str]:
+    if "::" in value:
+        source_zip, path = value.split("::", 1)
+        return source_zip, path
+    return "", value
 
 
 def build_summary(
@@ -135,14 +154,20 @@ def build_summary(
         raise ValueError("Schema do inventário não reconhecido.")
     resource_rows = load_inventory(report_dir, inventory)
     string_rows = load_strings(report_dir)
-    changed, per_path_counts = pair_changed_strings(string_rows)
+    changed, per_resource_counts = pair_changed_strings(string_rows)
 
     category_counts = inventory.get("category_counts", {})
     extension_counts = inventory.get("extension_counts", {})
+    volume_count = inventory.get("bundle_volume_count", 1)
+    volume_label = (
+        f"{volume_count} volumes" if isinstance(volume_count, int) and volume_count > 1
+        else "1 pacote"
+    )
     output: list[str] = [
-        "=== RESUMO LOCAL XENOSAGA EPISODE I — PARTE 44 ===",
-        f"ZIP de origem: {inventory.get('source_zip', '(desconhecido)')}",
-        f"Recursos no pacote: {inventory.get('resources', len(resource_rows))}",
+        "=== RESUMO LOCAL XENOSAGA EPISODE I ===",
+        f"Origem: {inventory.get('source_zip', '(desconhecido)')}",
+        f"Pacotes analisados: {volume_label}",
+        f"Recursos no conjunto: {inventory.get('resources', len(resource_rows))}",
         f"Lados verificados por SHA-256: {inventory.get('sides_verified', 'n/d')}",
         f"Bytes lógicos verificados: {inventory.get('logical_payload_bytes_verified', 'n/d')}",
         f"Lados varridos em busca de strings: {inventory.get('string_sides_scanned', 'n/d')}",
@@ -159,49 +184,82 @@ def build_summary(
     for name, count in sorted(extension_counts.items(), key=lambda item: (-item[1], item[0]))[:25]:
         output.append(f"{name}: {count}")
 
-    output.extend(["", "=== ARQUIVOS COM MAIS CANDIDATOS DIFERENTES ==="])
-    inventory_by_path = {row.get("path"): row for row in resource_rows if isinstance(row.get("path"), str)}
+    inventory_by_key = {
+        (str(row.get("source_zip", "")), row.get("path")): row
+        for row in resource_rows if isinstance(row.get("path"), str)
+    }
     changed.sort(key=lambda row: (
-        CATEGORY_PRIORITY.get(inventory_by_path.get(row["path"], {}).get("category", ""), 99),
+        CATEGORY_PRIORITY.get(
+            inventory_by_key.get((row["source_zip"], row["path"]), {}).get("category", ""),
+            99,
+        ),
+        row["source_zip"].casefold(),
         row["path"].casefold(),
         row["offset"],
     ))
-    ranked_paths = sorted(
-        per_path_counts.items(),
-        key=lambda item: (
-            CATEGORY_PRIORITY.get(inventory_by_path.get(item[0], {}).get("category", ""), 99),
-            -item[1],
-            item[0].casefold(),
+
+    ranked_resources = []
+    for key, count in per_resource_counts.items():
+        source_zip, path = _identity_from_count_key(key)
+        ranked_resources.append((source_zip, path, count))
+    ranked_resources.sort(key=lambda item: (
+        CATEGORY_PRIORITY.get(
+            inventory_by_key.get((item[0], item[1]), {}).get("category", ""),
+            99,
         ),
-    )
-    for path, count in ranked_paths[:100]:
-        row = inventory_by_path.get(path, {})
-        output.append(f"[{row.get('category', 'unknown')}] {path} — {count} candidato(s)")
+        -item[2],
+        item[0].casefold(),
+        item[1].casefold(),
+    ))
+
+    output.extend(["", "=== ARQUIVOS COM MAIS CANDIDATOS DIFERENTES ==="])
+    for source_zip, path, count in ranked_resources[:120]:
+        row = inventory_by_key.get((source_zip, path), {})
+        source_label = f"{source_zip} | " if source_zip and volume_count > 1 else ""
+        output.append(
+            f"[{row.get('category', 'unknown')}] {source_label}{path} — {count} candidato(s)"
+        )
 
     output.extend(["", f"=== AMOSTRA DE CANDIDATOS DIFERENTES (MÁXIMO {max_samples}) ==="])
     emitted = 0
-    per_path_emitted: Counter[str] = Counter()
+    per_resource_emitted: Counter[tuple[str, str]] = Counter()
     for item in changed:
+        source_zip = item["source_zip"]
         path = item["path"]
-        if per_path_emitted[path] >= max_per_resource:
+        identity = (source_zip, path)
+        if per_resource_emitted[identity] >= max_per_resource:
             continue
-        row = inventory_by_path.get(path, {})
+        row = inventory_by_key.get(identity, {})
         category = row.get("category", "unknown")
+        source_label = f" | {source_zip}" if source_zip and volume_count > 1 else ""
         output.append(
-            f"\n[{category}] {path} @0x{item['offset']:X} ({item['encoding']})"
+            f"\n[{category}] {path}{source_label} @0x{item['offset']:X} ({item['encoding']})"
         )
         output.append(f"  ORIGINAL: {_truncate(item['original'], max_text_chars)}")
         output.append(f"  PT-BR:    {_truncate(item['translated'], max_text_chars)}")
         emitted += 1
-        per_path_emitted[path] += 1
+        per_resource_emitted[identity] += 1
         if emitted >= max_samples:
             break
 
     if not changed:
-        output.append("Nenhuma diferença de string alinhada por offset/codificação foi encontrada; revisar inventário e formatos proprietários.")
+        output.append(
+            "Nenhuma diferença de string alinhada por offset/codificação foi encontrada; "
+            "revisar inventário e formatos proprietários."
+        )
     else:
         output.append(f"\nAmostras exibidas: {emitted}; diferenças candidatas totais: {len(changed)}.")
-        output.append("NOTA: extração heurística; offsets podem mudar e os formatos proprietários exigem validação por parser específico.")
+        output.append(
+            "NOTA: extração heurística; offsets podem mudar e os formatos proprietários "
+            "exigem validação por parser específico."
+        )
+
+    duplicate_paths = inventory.get("duplicate_resource_paths_across_volumes", [])
+    if duplicate_paths:
+        output.append(
+            f"AVISO: {len(duplicate_paths)} caminho(s) aparecem em mais de um volume; "
+            "a amostra mantém a identificação do ZIP de origem."
+        )
 
     result = "\n".join(output) + "\n"
     if len(result.encode("utf-8")) > 256 * 1024:
