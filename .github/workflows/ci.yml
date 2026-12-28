@@ -72,6 +72,9 @@ jobs:
       - name: Test X1 local changed-resource export bundle
         run: python tools/translation/test_x1_local_analysis_bundle.py
 
+      - name: Test X1 local bundle report inspector
+        run: python tools/translation/test_x1_local_bundle_report.py
+
       - name: Test X1 executable translation read-back
         run: python tools/translation/test_x1_executable_readback.py
 
