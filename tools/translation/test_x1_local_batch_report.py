@@ -89,6 +89,7 @@ class LocalBatchReportTests(unittest.TestCase):
             self.assertIn("Pacotes analisados: 44 volumes", summary)
             self.assertIn("Recursos no conjunto: 44", summary)
             self.assertIn("x1-local-analysis-part-44-of-44.zip", summary)
+            self.assertIn("[text_or_script_resource]", summary)
             self.assertIn("CENA TRADUZIDA", summary)
 
     def test_rejects_incomplete_set_before_creating_reports(self) -> None:
