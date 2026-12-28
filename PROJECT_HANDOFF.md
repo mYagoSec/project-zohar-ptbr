@@ -5167,3 +5167,16 @@ O usuário informou que possui amplo armazenamento no Google Drive e perguntou s
 O usuário confirmou que conectou o Dropbox ao ChatGPT. A identidade autenticada do Dropbox foi consultada com sucesso pela integração em 28/12/2026; portanto, o conector está efetivamente disponível nesta conversa. Não é necessário instalar o aplicativo de desktop do Dropbox: o usuário pode enviar arquivos pelo site e a integração autenticada pode pesquisar/acessar o conteúdo permitido na conta.
 
 Próximo passo assim que o usuário concluir o upload: pesquisar o Dropbox pelo nome `x1-local-analysis-part-44-of-44.zip`, obter metadados e, para análise real do pacote, usar a capacidade de download binário disponível no conector e processar o ZIP localmente, caso permitido. Não exigir link público; não alterar compartilhamento; não afirmar leitura interna do ZIP até obter e validar os bytes. Começar apenas pelo pacote 44 (168.4 MiB); não solicitar o conjunto completo de 12.34 GB antes de comprovar o primeiro fluxo.
+
+
+### 28/12/2026 — primeiro ZIP encontrado no Dropbox e limitação binária confirmada
+
+O usuário colocou `x1-local-analysis-part-44-of-44.zip` na raiz do Dropbox. O conector confirmou a conta conectada e encontrou o arquivo:
+- Caminho Dropbox: `/x1-local-analysis-part-44-of-44.zip`
+- Tamanho: `176,631,250` bytes (`168.45 MB`)
+- Tipo: `application/zip`
+- Metadata confirma `is_downloadable=true`.
+
+A tentativa de ler o conteúdo via ação textual Dropbox `fetch` falhou de forma explícita: o conector só aceita até **5 MiB**, enquanto o ZIP tem 168.45 MB (`FILE_TOO_LARGE`). A ferramenta Dropbox `download_link` consegue gerar um URL temporário, mas esse runtime não aceitou a transferência direta pelo caminho de container (exigiu URL previamente acessado; não expor nem consumir o URL de uso único com previews). Portanto, **ainda não temos os bytes do ZIP no nosso ambiente** e não podemos afirmar que o pacote foi analisado internamente.
+
+Decisão: NÃO pedir upload das partes 43, 42, 41 etc. Mais ZIPs grandes não corrigem o limite de leitura binária do conector. Manter somente a parte 44 no Dropbox enquanto preparamos alternativa. Próximo caminho técnico a estudar é criar um relatório local compacto, gerado a partir dos ZIPs no D:, contendo inventário completo de 972 recursos, classificação por formato/diretório, hashes/tamanhos e extração de strings/candidatos de texto relevantes. O relatório deve ficar abaixo de 5 MiB ou ser dividido em arquivos menores e ser enviado ao Dropbox, de onde o conector textual pode lê-lo. Isso permitirá triagem detalhada, mas não equivale à leitura direta de payloads binários nem substitui a necessidade futura de um fluxo binário confiável para criar o mod. Qualquer análise de bytes feita no PC deve preservar os payloads originais, hashes e dados privados localmente; não enviar ISOs/payloads brutos ao GitHub.
