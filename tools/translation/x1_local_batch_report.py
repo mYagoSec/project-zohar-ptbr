@@ -25,6 +25,7 @@ from x1_local_bundle_report import (
     DEFAULT_MAX_CANDIDATES_PER_BUNDLE,
     HARD_MAX_CANDIDATES_PER_BUNDLE,
     inspect_bundle,
+    set_low_process_priority,
 )
 
 VOLUME_COUNT = 44
@@ -463,6 +464,7 @@ def inspect_all_bundles(
 
 
 def main(argv: list[str] | None = None) -> int:
+    set_low_process_priority()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--zip-dir", required=True, type=Path, help="pasta contendo os 44 ZIPs")
     parser.add_argument("--out-dir", required=True, type=Path)
