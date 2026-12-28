@@ -75,6 +75,9 @@ jobs:
       - name: Test X1 local bundle report inspector
         run: python tools/translation/test_x1_local_bundle_report.py
 
+      - name: Test X1 consolidated inspection of all 44 local bundles
+        run: python tools/translation/test_x1_local_batch_report.py
+
       - name: Test X1 paste-ready local chat summary
         run: python tools/translation/test_x1_local_chat_summary.py
 
