@@ -5110,3 +5110,20 @@ Próxima ação local: executar o coletor com o relatório e as duas ISOs já co
 
 
 **Restrição de armazenamento definida pelo usuário (27/12/2026):** não gravar os recursos extraídos, ZIPs, relatórios novos nem arquivos auxiliares do coletor no volume C:. O espaço livre informado no C: é de aproximadamente 18 GB. A pasta de ferramentas baixadas pelo comando de execução também deve ficar no D:. O destino padrão da exportação é `D:\Zohar-LocalExport-<timestamp>\\`; os auxiliares ficam em `D:\Zohar-LocalExport-Tools\\`. A ISO PT-BR existente no C: é apenas uma entrada já existente, aberta somente para leitura; não copiar nem duplicar a imagem para outro local. Não usar C: como temporário ou staging. O D: foi escolhido para a exportação inicial; antes de uma execução que possa consumir muito espaço, verificar espaço disponível no D: e interromper com mensagem clara se não houver margem suficiente. O coletor foi atualizado para estimar o tamanho lógico total dos dois lados dos recursos selecionados e exigir essa margem mais 1 GiB livre antes de abrir as ISOs e criar ZIPs. Se não houver espaço suficiente, a exportação termina antes de criar ZIPs e solicita outro volume; nunca alternar silenciosamente para C:. O E: pode ser usado apenas se o usuário pedir ou se o D: não tiver espaço e o usuário autorizar a mudança.
+
+
+### 27/12/2026 — resultado da primeira exportação local das duas ISOs
+
+O usuário executou o coletor local com sucesso em PowerShell 5.1 em `27/12/2026 19:21`, com saída em `D:\\Zohar-LocalExport-20261227-192105`.
+
+Resultado efetivo:
+- Espaço livre detectado no destino D: `507.24 GiB`; estimativa de payload lógico para exportação `12.42 GiB`, além da reserva de `1 GiB).
+- As duas ISOs foram abertas em modo somente leitura e as três TOCs + arquivos ISO9660 foram indexados.
+- `1,138` recursos com diferenças lógicas foram extraídos dos dois lados (original e traduzido) e verificados contra os tamanhos e SHA-256 do relatório.
+- `300` recursos reconhecidos como áudio puro ficaram adiados.
+- Foram gerados `44` ZIPs, acompanhados de `RESUMO-DA-EXPORTACAO.json`; a exportação terminou sem erro de leitura/integridade reportado.
+- O pacote `x1-local-analysis-part-44-of-44.zip` contém `972` recursos e tem `176,631,250` bytes (168.4 MiB). É o primeiro lote recomendado para análise direta nesta conversa, pois concentra a maior quantidade de recursos em um arquivo que cabe confortavelmente no limite normal de anexo.
+- Dois pacotes com um recurso cada excedem 512,000,000 bytes: parte 06 (`517,250,156` bytes) e parte 13 (`551,022,965` bytes). Não pedir ao usuário que os anexe diretamente; o coletor precisa futuramente oferecer segmentação segura de payloads individuais ou um fluxo alternativo de transferência, sem enviar esses dados ao GitHub.
+- Não solicitar 44 uploads de uma vez. Começar pela parte 44; após analisar os caminhos e tipos reais contidos, escolher os próximos pacotes de forma orientada a conteúdo, evitando upload desnecessário de mídia grande.
+
+Próximo passo imediato: usuário anexar somente `x1-local-analysis-part-44-of-44.zip` para inspeção real dos recursos. Depois examinar o manifesto e classificar os próximos ZIPs prioritários (executáveis/overlays, textos, fontes, imagens/texturas e Think), em vez de exigir o envio indiscriminado dos 44.
