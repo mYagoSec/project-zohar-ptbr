@@ -108,5 +108,26 @@ class LocalBundleReportTests(unittest.TestCase):
                 inspect_bundle(zip_path, root / "reports")
 
 
+    def test_extract_strings_respects_candidate_sample_limit(self) -> None:
+        data = b"\\x00".join([b"REPEATED TEXT CANDIDATE"] * 200)
+        sample = extract_strings(data, max_candidates=3)
+        self.assertLessEqual(len(sample), 3)
+
+    def test_skips_generic_bin_resources_by_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            zip_path = root / "generic-bin.zip"
+            build_zip(zip_path, [
+                ("data/other/unknown.bin", b"GENERIC BINARY TEXT ORIGINAL", b"GENERIC BINARY TEXT PTBR"),
+            ])
+            result = inspect_bundle(zip_path, root / "reports")
+            inventory = json.loads(
+                (root / "reports" / "part44-inventory.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(result["string_candidates"], 0)
+            self.assertEqual(inventory["string_sides_skipped_policy"], 2)
+            side = inventory["resources_index"][0]["sides"]["original"]
+            self.assertEqual(side["string_scan"], "skipped-generic-bin-by-policy")
+
 if __name__ == "__main__":
     unittest.main()
