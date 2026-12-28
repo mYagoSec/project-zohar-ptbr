@@ -74,5 +74,31 @@ class LocalChatSummaryTests(unittest.TestCase):
             self.assertIn("Nenhuma diferença de string", result)
 
 
+    def test_summary_stops_reading_at_hard_record_budget(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inventory = {
+                "schema": REPORT_SCHEMA,
+                "source_zip": "all.zip",
+                "resources": 0,
+                "bundle_volume_count": 44,
+                "category_counts": {},
+                "extension_counts": {},
+                "resources_index": [],
+            }
+            (root / "part44-inventory.json").write_text(
+                json.dumps(inventory), encoding="utf-8"
+            )
+            rows = [
+                {"path": "data/scene/a.evt", "side": "original", "offset": i, "encoding": "cp1252", "text": f"ORIGINAL TEXT {i}"}
+                for i in range(20)
+            ]
+            (root / "part44-strings-001.jsonl").write_text(
+                "".join(json.dumps(row) + "\\n" for row in rows), encoding="utf-8"
+            )
+            result = build_summary(root, max_records_to_read=5)
+            self.assertIn("Registros candidatos lidos: 5", result)
+            self.assertIn("limite de segurança (5 registros)", result)
+
 if __name__ == "__main__":
     unittest.main()
