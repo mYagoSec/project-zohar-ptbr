@@ -5160,3 +5160,10 @@ O usuário informou que possui amplo armazenamento no Google Drive e perguntou s
 - Dropbox tem integração ChatGPT documentada, mas o plano gratuito é pequeno para os 12.34 GB. A integração documenta análise principalmente de PDFs/Word/planilhas/apresentações e capacidade de adicionar arquivos a conversas; não assumir que lê internamente ZIP arbitrário sem teste.
 - Prioridade recomendada: como o usuário já possui espaço no Google Drive, primeiro verificar se Google Drive aparece em Configurações > Apps/Plugins para a conta dele. Se disponível, conectar a conta privada e testar acesso com somente `x1-local-analysis-part-44-of-44.zip` (168.4 MiB). Ainda precisa confirmar que o app consegue entregar/permitir leitura dos bytes de ZIP, não apenas localizar nome/metadados.
 - Não solicitar compra de plano nem upload de todos os 44 ZIPs ao TeraBox antes de provar acesso real. Se Google Drive não aparecer, investigar alternativas que entreguem conteúdo binário (não apenas link/meta) antes de pedir trabalho adicional ao usuário.
+
+
+### 28/12/2026 — conexão Dropbox confirmada
+
+O usuário confirmou que conectou o Dropbox ao ChatGPT. A identidade autenticada do Dropbox foi consultada com sucesso pela integração em 28/12/2026; portanto, o conector está efetivamente disponível nesta conversa. Não é necessário instalar o aplicativo de desktop do Dropbox: o usuário pode enviar arquivos pelo site e a integração autenticada pode pesquisar/acessar o conteúdo permitido na conta.
+
+Próximo passo assim que o usuário concluir o upload: pesquisar o Dropbox pelo nome `x1-local-analysis-part-44-of-44.zip`, obter metadados e, para análise real do pacote, usar a capacidade de download binário disponível no conector e processar o ZIP localmente, caso permitido. Não exigir link público; não alterar compartilhamento; não afirmar leitura interna do ZIP até obter e validar os bytes. Começar apenas pelo pacote 44 (168.4 MiB); não solicitar o conjunto completo de 12.34 GB antes de comprovar o primeiro fluxo.
