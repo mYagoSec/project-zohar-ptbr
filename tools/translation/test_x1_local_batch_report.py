@@ -122,5 +122,30 @@ class LocalBatchReportTests(unittest.TestCase):
                 inspect_all_bundles(zip_dir, root / "reports")
 
 
+    def test_resume_reuses_completed_reports_and_ignores_oversized_legacy_strings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            zip_dir = root / "zips"
+            out_dir = root / "reports"
+            zip_dir.mkdir()
+            for volume in range(1, 45):
+                build_volume(zip_dir / f"x1-local-analysis-part-{volume}-of-44.zip", volume)
+
+            inspect_all_bundles(zip_dir, out_dir)
+            legacy_summary_path = out_dir / "volume-42" / "RESUMO-PART44.json"
+            legacy_summary = json.loads(legacy_summary_path.read_text(encoding="utf-8"))
+            legacy_summary["string_candidates"] = 17_037_815
+            legacy_summary_path.write_text(json.dumps(legacy_summary), encoding="utf-8")
+
+            incomplete_dir = out_dir / "volume-44"
+            (incomplete_dir / "part44-inventory.json").unlink()
+            (incomplete_dir / "RESUMO-PART44.json").unlink()
+
+            resumed = inspect_all_bundles(zip_dir, out_dir, resume=True)
+            self.assertEqual(len(resumed["volumes_reused"]), 43)
+            self.assertEqual(resumed["volumes_reprocessed"], [44])
+            self.assertEqual(resumed["legacy_candidate_rows_ignored"], 17_037_815)
+            self.assertEqual(resumed["volumes_inspected"], 44)
+
 if __name__ == "__main__":
     unittest.main()
