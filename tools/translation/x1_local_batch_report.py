@@ -352,12 +352,14 @@ def inspect_all_bundles(
                 continue
             emitted = 0
             for string_path in sorted(part_dir.glob("part44-strings-*.jsonl")):
+                if emitted >= allowed:
+                    break
                 with string_path.open("r", encoding="utf-8-sig") as stream:
                     for line in stream:
                         if not line.strip():
                             continue
                         if emitted >= allowed:
-                            return
+                            break
                         row = json.loads(line)
                         if not isinstance(row, dict):
                             raise ValueError(f"Linha inválida em {string_path.name}")
