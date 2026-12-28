@@ -5180,3 +5180,22 @@ O usuário colocou `x1-local-analysis-part-44-of-44.zip` na raiz do Dropbox. O c
 A tentativa de ler o conteúdo via ação textual Dropbox `fetch` falhou de forma explícita: o conector só aceita até **5 MiB**, enquanto o ZIP tem 168.45 MB (`FILE_TOO_LARGE`). A ferramenta Dropbox `download_link` consegue gerar um URL temporário, mas esse runtime não aceitou a transferência direta pelo caminho de container (exigiu URL previamente acessado; não expor nem consumir o URL de uso único com previews). Portanto, **ainda não temos os bytes do ZIP no nosso ambiente** e não podemos afirmar que o pacote foi analisado internamente.
 
 Decisão: NÃO pedir upload das partes 43, 42, 41 etc. Mais ZIPs grandes não corrigem o limite de leitura binária do conector. Manter somente a parte 44 no Dropbox enquanto preparamos alternativa. Próximo caminho técnico a estudar é criar um relatório local compacto, gerado a partir dos ZIPs no D:, contendo inventário completo de 972 recursos, classificação por formato/diretório, hashes/tamanhos e extração de strings/candidatos de texto relevantes. O relatório deve ficar abaixo de 5 MiB ou ser dividido em arquivos menores e ser enviado ao Dropbox, de onde o conector textual pode lê-lo. Isso permitirá triagem detalhada, mas não equivale à leitura direta de payloads binários nem substitui a necessidade futura de um fluxo binário confiável para criar o mod. Qualquer análise de bytes feita no PC deve preservar os payloads originais, hashes e dados privados localmente; não enviar ISOs/payloads brutos ao GitHub.
+
+
+### 28/12/2026 — tentativa de leitura binária do ZIP via Dropbox
+
+Após o usuário confirmar o upload, a integração Dropbox localizou e confirmou `/x1-local-analysis-part-44-of-44.zip`:
+- File ID: `id:U__uatVEGdIAAAAAAAAADw`
+- Tamanho: `176,631,250` bytes (`168.45 MB`)
+- MIME: `application/zip`
+- `is_downloadable=true`; revisão `663acbaa1669cd638f3d1`.
+- Dropbox file preview foi aberto pela integração e identificou arquivo ZIP.
+
+Tentativas de inspeção dos bytes:
+- Dropbox `fetch` textual rejeita o arquivo por limite de 5 MiB (`FILE_TOO_LARGE`).
+- Dropbox `download_link` emite uma URL temporária de uso único (900 s).
+- `container.download` recusou a URL informando que ela precisa estar previamente aberta via web.
+- `web.open` na URL temporária do Dropbox retornou erro interno / URL não acessível; repetição de `container.download` também recusou com a mesma validação. Não foi possível materializar os bytes do ZIP neste ambiente.
+- Portanto, a presença, tamanho, tipo e disponibilidade para download foram confirmados, mas **o conteúdo interno dos 972 recursos ainda não foi analisado**. Não alegar que o ZIP foi aberto ou que os recursos foram inspecionados.
+
+Próximo caminho viável: desenvolver um scanner local que abra a parte 44 diretamente no D:, valide o manifesto interno e gere um inventário textual compacto (<=5 MiB por arquivo) com caminhos, tamanhos, hashes, formatos, identificação de executáveis/overlays/Think e extração controlada de strings candidatas. O usuário poderá colocar esses relatórios .txt/.json pequenos no Dropbox; então a integração textual consegue lê-los. Planejar em etapas para não produzir strings enormes/inúteis. Preservar a capacidade de, mais tarde, obter payload binário através de uma transferência que funcione; o inventário textual é triagem e não substitui a análise binária completa. Não pedir upload das partes 43–1 até resolver o acesso binário.
