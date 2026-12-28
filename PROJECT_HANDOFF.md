@@ -5213,3 +5213,14 @@ Estado consolidado:
 - Portanto, a falha é uma limitação do caminho técnico/conectividade do ambiente, não do upload feito pelo usuário.
 
 Próximo passo útil: escrever o scanner local e uma única rotina PowerShell para processar o ZIP 44 diretamente no D:, produzindo relatórios pequenos (<5 MiB) por categoria: inventário de arquivos, manifesto interno e hashes; strings UTF-8/UTF-16 candidatas e agrupamento por tipo de recurso; resumo de OVL/ELF executáveis e Think files. Salvar as saídas em `D:\\Zohar-LocalExport-Reports\\`, enviar só relatórios textuais compactos para Dropbox e ler com `fetch`. Os bytes do jogo/ZIP permanecem locais; os relatórios podem conter strings de jogo potencialmente protegidas, portanto preferir IDs, contagens, hashes e somente os trechos estritamente necessários. Não prometer análise real de payload binário pelo conector até obter uma solução com transferência binária habilitada.
+
+
+### 28/12/2026 — GitHub descartado como transporte dos ZIPs binários
+
+O usuário perguntou se poderia transportar o ZIP pelo GitHub para o ChatGPT. Decisão: **não usar GitHub para transferir os payloads extraídos**.
+- O repositório do fork é público. Não colocar ISOs, payloads brutos extraídos, strings protegidas ou ZIPs com conteúdo do jogo no repositório, releases, issues ou artifacts públicos.
+- A regra de escopo existente também proíbe hospedar/redistribuir conteúdo extraído do jogo. Não alterar essa regra para contornar a limitação de anexos.
+- O conector GitHub disponível neste ambiente lê fontes/arquivos UTF-8 e rejeita respostas binárias/não UTF-8; portanto, mesmo que o usuário suba o ZIP em outro local do GitHub, isso não disponibiliza automaticamente os bytes no ambiente de análise.
+- Git LFS/release assets não resolvem a limitação de acesso binário do conector e poderiam expor conteúdo protegido. Não recomendar esse caminho nem pedir upload do arquivo para GitHub.
+
+Rota mantida: ZIP 44 permanece no Dropbox, upload confirmado. Dropbox MCP permite confirmar metadados e criar URL temporária, mas leitura textual tem limite de 5 MiB e o ambiente atual não conseguiu baixar o ZIP binário via URL externa. Não pedir uploads adicionais. Avançar com analisador local no D: para produzir relatórios textuais pequenos e específicos (inventário, formato, identificação dos principais tipos de recurso e strings/candidatos de texto), que possam ser lidos pelo Dropbox. Relatórios são triagem; não substituem acesso binário quando for preciso portar payloads. Qualquer novo método de transferência precisa ser validado com um arquivo pequeno antes de pedir trabalho ao usuário.
