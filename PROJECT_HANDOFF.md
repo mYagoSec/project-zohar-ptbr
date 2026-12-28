@@ -5297,3 +5297,48 @@ A análise continua sendo uma triagem heurística de strings (single-byte/CP1252
 
 
 Validação posterior do lote: na execução CI Windows `52264063108` (commit `b0dfe206264e19ecee4ef0befbd072fb2cc99e25`), os passos específicos do novo teste de 44 volumes e do resumo consolidado passaram, assim como os testes do inspetor e do exportador. O teste antigo do resumo inicialmente falhou apenas porque ainda esperava o rótulo anterior “Recursos no pacote”; sua asserção foi atualizada para o formato consolidado e voltou a passar. Isso confirma os testes Python relacionados à análise em lote; não equivale à conclusão de todo o build CMake da workflow.
+
+
+### 28/12/2026 — correção de segurança do analisador local após execução interrompida
+
+**Incidente e diagnóstico confirmado pelo log enviado pelo usuário**
+
+A execução PowerShell de 28/12/2026 analisou integralmente os volumes 01–42, iniciou o volume 43 e foi interrompida pelo usuário devido ao consumo extremo de RAM/CPU. O log mostra que o volume 42 produziu 17.037.815 candidatos heurísticos, distribuídos em 1.079 arquivos JSONL de aproximadamente 3 MiB cada. O volume 43 chegou ao primeiro recurso validado (1/47); não há evidência de análise concluída dos volumes 43 e 44 nem de resumo consolidado final. Não registrar o lote como concluído.
+
+A causa foi um defeito de desenho dos nossos scripts, não uma exigência normal do hardware: --max-report-mib 3 limitava o tamanho de cada fragmento de relatório, mas não a quantidade total de candidatos. O scanner acumulava uma lista e um conjunto Python sem teto, varria extensões binárias genéricas apesar da allowlist documentada e materializava recursos inteiros para hashing/extração. O gerador de resumo também carregava todos os JSONL antigos antes de aplicar o limite de exemplos. Um pacote com milhões de candidatos podia consumir vários GiB de memória. O usuário não deverá executar novamente o script antigo.
+
+**Implementação substituta em work/ptbr-compat**
+
+- tools/translation/x1_local_bundle_report.py: leitura de payload em blocos de 512 KiB com SHA-256 incremental e validação de CRC do ZIP ao chegar ao EOF; não usa archive.read() nos recursos de jogo. O scanner só captura recursos selecionados de até 4 MiB por padrão (teto absoluto de 8 MiB), aplica allowlist real de extensões e ignora .bin genérico; somente Think .bin permanece elegível. Amostra limitada por lado/pacote (12 por lado e 128 por pacote por padrão, com tetos absolutos). No Windows define prioridade abaixo do normal e faz pequenas pausas entre blocos para ceder tempo ao sistema interativo.
+- tools/translation/x1_local_batch_report.py: continua sequencial, um ZIP por vez; adiciona --resume, valida os 44 manifestos antes de começar e reaproveita inventários completos existentes. Relatórios antigos com mais de 256 candidatos não têm seus JSONL descontrolados lidos nem incorporados; somente o inventário/hash verificado é reutilizado. Volumes incompletos são reprocessados e os agregados de raiz são reconstruídos por streaming.
+- tools/translation/x1_local_chat_summary.py: limita a leitura a 8.192 registros JSONL por padrão e 12.000 no máximo absoluto; não carrega o despejo antigo inteiro na RAM e avisa quando a amostra foi truncada.
+- Testes sintéticos ampliados para limite de amostras, exclusão de .bin genérico, retomada de volumes concluídos, descarte de 17.037.815 candidatos legados sem leitura e teto de leitura do resumo.
+
+A rotina de retomada pretende reutilizar os relatórios completos dos volumes 01–42 e reprocessar os volumes 43–44. Os fragmentos de strings gigantes antigos permanecem no disco local e são ignorados; nenhum arquivo antigo será removido automaticamente. Confirmar os contadores de volumes reutilizados/reprocessados no log da próxima execução antes de considerar a retomada válida. Os ZIPs e os payloads permanecem locais.
+
+**Atualização de segurança do upstream 0.4.3**
+
+A versão publicada mais recente consultada foi a tag 0.4.3 (25/12/2026); o HEAD de main do original OpokXeno/project-zohar estava em 4ebc8d1f6e112ac6acebadc08997b18bb716949b (27/12/2026). Nenhuma escrita foi feita no repositório original. O fork não tinha releases publicadas no momento da consulta.
+
+Foi portada para esta branch a correção upstream f622c2a4b1d3898d5b9a8464054a4d28182c8b0e (#149), que protege buffers de texto traduzido do Episode I. Foram atualizados os helpers de cópia/concatenação respeitando tokens de fonte, ícones, glyphs de dois bytes e terminadores; os cabeçalhos de correio U.M.N. e os caminhos de mensagens dos menus, combate, itens e R.G. Também foram adicionados tests/test_x1_text_overflow.c, sua entrada em tests/CMakeLists.txt e a inclusão do teste na expressão CTest do workflow Windows. Os hunks foram aplicados sobre os arquivos do fork, preservando alterações PT-BR; os 27 arquivos alterados/adicionados desse patch foram portados.
+
+A correção upstream de leitura de recursos que ultrapassam os limites de peças de ISO (28438d8c6c5e4eb69b954345a12c6db7af0b6704) já estava presente nos leitores/conversores e na documentação do fork. A comparação encontrou faltando apenas a regressão específica em tests/test_x1_archive.cpp, que foi portada (4 hunks). O teste de conversão sintética de ISO modificada em tests/test_game_convert.cpp já estava no fork.
+
+Também foram conferidos como já presentes no fork os principais trechos das melhorias de pipeline/warmup do commit upstream 5d288c9dcc851bd9f84272862b2fc20684104475, a correção de loops de soft-float cac364792d195852cdef613204dcbde321d97a0f, a mudança de aspecto de cutscene dfd54cff5ca4649ed64f7a2bac7d639b2a836bdc e a correção de matriz de ator oculto 86cafef3273c5b1a5d5893cb112c345bb9491df3. A nova DoF em alta resolução de 4ebc8d1 não foi portada nesta etapa: é uma mudança gráfica ampla, não bloqueia a análise de texto/conversão X1 e precisa de revisão/testes próprios. A proteção do Orgulla em Episode II também fica para a etapa X2.
+
+**Commits e validação real**
+
+- Atualização do scanner, lote retomável, resumo limitado e respectivos testes: commits sequenciais em work/ptbr-compat; os arquivos finais estão na cabeça registrada abaixo.
+- Porte de texto seguro #149 e novo teste C: commits sequenciais em work/ptbr-compat.
+- Regressão de leitura além das peças em tests/test_x1_archive.cpp: commit 472b30865c8bf02a4957aa9ee42f5e9d396f3744.
+- Cabeça da branch na última checagem: 472b30865c8bf02a4957aa9ee42f5e9d396f3744. main não foi alterada; não houve merge, force-push, release ou mudança de base.
+- CI Windows 52291057477 falhou inicialmente apenas na fixture recém-adicionada do resumo, que serializava uma sequência de barra-n literal em vez de separar as linhas JSONL. A fixture foi corrigida no commit 173c78bbf761728a38793b57352aeacfab98476e; na execução subsequente os testes Python de scanner, lote e resumo mostraram sucesso.
+- A execução mais recente após o porte C/C++ e a regressão de arquivo é o workflow 52291950236, para o HEAD 472b30865c8bf02a4957aa9ee42f5e9d396f3744. Na atualização deste handoff o job Windows estava in progress, sem resultado final; não declarar build ou CTest completo como aprovado até a conclusão confirmada dessa execução.
+- A execução anterior 52264063108 segue sendo a última validação CMake/CTest completa confirmada antes destas mudanças: 17 testes, 14 passaram e 3 foram explicitamente ignorados; isso não valida os novos helpers de texto nem o teste de overflow.
+
+**Próxima tarefa**
+
+1. Aguardar e registrar o resultado final do workflow 52291950236, em particular a compilação C/C++, test_x1_text_overflow e os testes sintéticos de conversão.
+2. Se aprovado, fornecer uma única rotina PowerShell leve para retomar o diretório D:\Zohar-LocalExport-Reports\all-44-20261228-061723 com --resume, scanner novo, limite de 4 MiB por recurso e orçamento fixo de candidatos. Confirmar pelo log que os volumes 01–42 foram reutilizados e 43–44 reprocessados. Não usar o comando antigo com --scan-limit-mib 64.
+3. Depois de receber o resumo textual limitado, identificar os recursos prioritários e preparar parsers específicos, primeiro para executáveis/overlays e Think VM; não inferir mensagens apenas por strings aleatórias ou offsets.
+4. Continuar sem enviar ZIPs, ISOs, payloads ou grandes dumps ao GitHub/Dropbox/ChatGPT e sem publicar releases.
