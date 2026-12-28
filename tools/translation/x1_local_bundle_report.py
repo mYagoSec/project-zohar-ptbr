@@ -245,10 +245,10 @@ def inspect_bundle(
     skipped_sides = 0
 
     with zipfile.ZipFile(zip_path, "r") as archive:
-        bad = archive.testzip()
-        if bad is not None:
-            raise ValueError(f"CRC inválido no membro {bad}")
-        names = set(archive.namelist())
+        # Reading every declared member below verifies its ZIP CRC and SHA-256 in
+        # one pass. archive.testzip() here would decompress the complete 12+ GiB
+        # export once, then immediately decompress every payload a second time.
+        names = {name for name in archive.namelist() if not name.endswith("/")}
         if "LOCAL_EXPORT_MANIFEST.json" not in names:
             raise ValueError("ZIP sem LOCAL_EXPORT_MANIFEST.json")
         manifest = json.loads(archive.read("LOCAL_EXPORT_MANIFEST.json").decode("utf-8"))
@@ -257,6 +257,11 @@ def inspect_bundle(
         files = manifest.get("files")
         if not isinstance(files, list):
             raise ValueError("Manifesto sem lista de recursos")
+
+        checked_members = {"LOCAL_EXPORT_MANIFEST.json"}
+        if "LEIA-ME.txt" in names:
+            archive.read("LEIA-ME.txt")
+            checked_members.add("LEIA-ME.txt")
 
         print(f"[2/4] Conferindo {len(files):,} recursos dos dois lados...")
         seen_paths: set[str] = set()
@@ -284,6 +289,7 @@ def inspect_bundle(
                 member = f"{side}/{path}"
                 if member not in names:
                     raise ValueError(f"Payload declarado mas ausente no ZIP: {member}")
+                checked_members.add(member)
                 info = archive.getinfo(member)
                 if info.file_size != side_meta.get("size"):
                     raise ValueError(f"Tamanho divergente no manifesto: {member}")
@@ -324,6 +330,11 @@ def inspect_bundle(
             inventory.append(row)
             if index == 1 or index % 100 == 0 or index == len(files):
                 print(f"  Recursos validados: {index:,}/{len(files):,}", flush=True)
+
+        unexpected_members = names - checked_members
+        if unexpected_members:
+            preview = sorted(unexpected_members)[:10]
+            raise ValueError(f"ZIP contém membros não declarados no manifesto: {preview}")
 
     # Deterministic summaries for assistant-side review.
     category_counts: dict[str, int] = {}
