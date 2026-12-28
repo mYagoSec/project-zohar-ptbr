@@ -5362,3 +5362,18 @@ O primeiro CI completo após o porte #149 falhou no teste test_x1_ovl_table_brid
 - Verificação da seleção CTest: test_x1_text_overflow já está na expressão do workflow; test_x1_archive existe como alvo CTest e seu código foi atualizado com a regressão #284, mas ainda não está na expressão do workflow. Incluir test_x1_archive na próxima alteração do CI e exigir uma execução concluída para validar essa regressão.
 
 A cabeça atual da branch de trabalho é 8ef5b39d7e58ab0b4a293714327c4fee66b9f53b. O handoff deve ser atualizado novamente após o resultado final do CI #269 e da execução subsequente que incluir test_x1_archive.
+
+
+### Complemento — cobertura real de testes CMake/CTest (28/12/2026)
+
+A execução CI #269 (run 52292944356, código testado em 8ef5b39d7e58ab0b4a293714327c4fee66b9f53b) terminou com sucesso: Configure, Build, CTest, criação do arquivo de pacote e upload dos artefatos concluíram sem falha. CTest registrou 17/17 testes sem falhas, com test_text_forms e test_zr_image_replace_default explicitamente ignorados por suas condições de dados/dispositivo. O log completo foi conferido: test_x1_text_overflow **não foi executado** nessa execução, porque o alvo fica dentro de ZOHAR_GAME_LINK_TESTS, desativado no Windows; a presença do nome no regex não cria o alvo. Logo, #269 não valida o corpo do novo teste de overflow, embora compile a build principal com os helpers.
+
+Para eliminar essa lacuna sem reduzir verificações, o workflow .github/workflows/ci.yml foi ampliado:
+- mantém windows-2022 como build/artefato de destino;
+- adiciona ubuntu-24.04 para executar os testes de game-link que usam as opções de linker GNU e que a configuração Windows exclui;
+- separa os artefatos do inspetor de áudio X1 por sistema operacional, para não esperar um executável .exe no Linux;
+- inclui test_x1_archive no filtro CTest, além de test_x1_text_overflow.
+
+A execução CI #270 (run 52295072911) está associada ao commit de código cbf304ad490abe381c83203f9234c006f23addef. Na última atualização deste handoff, os jobs Windows e Linux estavam em execução; a instalação Linux e a construção da biblioteca de vídeo FFmpeg tinham terminado com sucesso e ambos os jobs haviam entrado na configuração CMake. Nenhum resultado de Build/CTest da #270 pode ser declarado ainda. Esta execução deve confirmar se test_x1_text_overflow compila e passa no Linux e se test_x1_archive passa nos dois ambientes.
+
+Cabeça de código em validação: cbf304ad490abe381c83203f9234c006f23addef. A atualização deste handoff é documental e paths-ignore exclui PROJECT_HANDOFF.md do gatilho de CI. Sem alteração de main, merge, rebase, force-push, mudança de base ou release pública.
