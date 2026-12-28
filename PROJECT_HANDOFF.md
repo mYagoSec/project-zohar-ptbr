@@ -5266,3 +5266,15 @@ Foi criado `tools/translation/x1_local_chat_summary.py`:
 Fluxo local a preparar para o usuário: baixar para D: os scripts `x1_local_bundle_report.py` e `x1_local_chat_summary.py`; executar o primeiro sobre o ZIP 44 existente em `D:\\Zohar-LocalExport-20261227-192105\\x1-local-analysis-part-44-of-44.zip` e gravar em `D:\\Zohar-LocalExport-Reports\\part44\\`; executar o segundo, direcionando stdout para um `.txt` local em D:, e copiar esse conteúdo ao clipboard com `Get-Content -Raw | Set-Clipboard`. Instrução final ao usuário: apenas Ctrl+V no chat. Não pedir Dropbox, Google Drive, GitHub upload ou anexos.
 
 O teste sintético `tools/translation/test_x1_local_chat_summary.py` e a etapa CI foram adicionados. Aguardar resultado da execução Windows antes de fornecer bloco PowerShell definitivo. Os relatórios contêm apenas candidatos heurísticos; strings por offset não são prova de correspondência de referência. Depois da primeira síntese, criar parsers específicos para os formatos relevantes (principalmente overlays/executável e Think VM) e gerar saídas textuais menores direcionadas, mantendo os bytes locais.
+
+
+### 28/12/2026 — saída final do analisador via clipboard
+
+O comando PowerShell final não deverá pedir uploads ao Dropbox nem anexos do ChatGPT. Ele:
+1. Baixa `x1_local_bundle_report.py` e `x1_local_chat_summary.py` diretamente para `D:\\Zohar-LocalExport-Tools`.
+2. Processa o ZIP 44 já existente no D:, gravando relatórios intermediários em `D:\\Zohar-LocalExport-Reports\\part44-<timestamp>\\`.
+3. Gera `COPIAR-NO-CHAT.txt` (UTF-8, saída limitada a 256 KiB, por padrão 70 pares e no máximo 6 exemplos por recurso).
+4. Usa `Get-Content -Raw -Encoding UTF8` e `Set-Clipboard` para deixar o resumo na área de transferência.
+5. O único passo do usuário é voltar a esta conversa, pressionar Ctrl+V e enviar **texto normal**. Nenhum arquivo será enviado, anexado ou carregado em nuvem.
+
+A ordenação dos exemplos foi ajustada para priorizar executáveis/overlays, depois Think, tabelas/scripts/textos e outros recursos binários. A execução CI `52260504930` mostrou os testes do scanner e do resumo de texto como sucesso; o workflow inteiro ainda estava em andamento no último registro. Um ajuste posterior somente refinou a ordem de prioridade da amostra.
