@@ -161,6 +161,11 @@ def build_summary(
 
     output.extend(["", "=== ARQUIVOS COM MAIS CANDIDATOS DIFERENTES ==="])
     inventory_by_path = {row.get("path"): row for row in resource_rows if isinstance(row.get("path"), str)}
+    changed.sort(key=lambda row: (
+        CATEGORY_PRIORITY.get(inventory_by_path.get(row["path"], {}).get("category", ""), 99),
+        row["path"].casefold(),
+        row["offset"],
+    ))
     ranked_paths = sorted(
         per_path_counts.items(),
         key=lambda item: (
