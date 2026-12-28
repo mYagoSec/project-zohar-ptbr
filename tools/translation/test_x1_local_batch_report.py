@@ -90,7 +90,9 @@ class LocalBatchReportTests(unittest.TestCase):
             self.assertIn("Recursos no conjunto: 44", summary)
             self.assertIn("x1-local-analysis-part-44-of-44.zip", summary)
             self.assertIn("[text_or_script_resource]", summary)
-            self.assertIn("CENA TRADUZIDA", summary)
+            self.assertIn("conteúdo omitido", summary)
+            self.assertNotIn("SCENE ORIGINAL", summary)
+            self.assertNotIn("CENA TRADUZIDA", summary)
 
     def test_rejects_incomplete_set_before_creating_reports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
