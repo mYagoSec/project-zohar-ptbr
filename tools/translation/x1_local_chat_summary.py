@@ -154,6 +154,9 @@ def build_summary(
         raise ValueError("Schema do inventário não reconhecido.")
     resource_rows = load_inventory(report_dir, inventory)
     string_rows = load_strings(report_dir)
+    default_source = inventory.get("source_zip", "")
+    for row in string_rows:
+        row.setdefault("source_zip", default_source)
     changed, per_resource_counts = pair_changed_strings(string_rows)
 
     category_counts = inventory.get("category_counts", {})
