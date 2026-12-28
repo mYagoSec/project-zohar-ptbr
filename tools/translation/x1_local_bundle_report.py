@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Inspect an already-exported local X1 ZIP and emit compact text reports.
+"""Inspect one already-exported local X1 ZIP using bounded memory and CPU.
 
-The ZIP and raw game payloads stay on the user's computer. Outputs are small
-JSON/JSONL reports intended for Dropbox's text reader (5 MiB maximum).
+ZIP payloads stay on the user's computer. Resource members are hashed and CRC
+checked in chunks; only explicitly selected, small text/script resources are
+sampled. Candidate output has hard per-side and per-bundle limits.
 """
 from __future__ import annotations
 
@@ -19,7 +20,15 @@ from typing import Any
 BUNDLE_SCHEMA = "zohar-x1-local-analysis-bundle-v1"
 REPORT_SCHEMA = "zohar-x1-local-bundle-report-v1"
 DEFAULT_REPORT_BYTES = 3 * 1024 * 1024
-DEFAULT_SCAN_LIMIT = 64 * 1024 * 1024
+DEFAULT_SCAN_LIMIT = 4 * 1024 * 1024
+HARD_SCAN_LIMIT = 8 * 1024 * 1024
+DEFAULT_MAX_CANDIDATES_PER_SIDE = 12
+HARD_MAX_CANDIDATES_PER_SIDE = 24
+DEFAULT_MAX_CANDIDATES_PER_BUNDLE = 128
+HARD_MAX_CANDIDATES_PER_BUNDLE = 256
+READ_CHUNK_BYTES = 1024 * 1024
+MAX_CAPTURED_RUN_BYTES = 1024
+
 SKIP_SUFFIXES = {
     ".pss", ".ipu", ".cap", ".swd", ".vds", ".vdm", ".sed", ".adx",
     ".aix", ".hca", ".at3", ".vag", ".wav", ".ogg", ".mp3",
@@ -28,7 +37,7 @@ SKIP_SUFFIXES = {
 }
 TEXT_CANDIDATE_SUFFIXES = {
     ".ovl", ".elf", ".exe", ".evt", ".uml", ".txt", ".csv", ".res",
-    ".lst", ".msg", ".dat", ".bin", ".str", ".tbl", ".69",
+    ".lst", ".msg", ".dat", ".str", ".tbl", ".69",
 }
 PROGRAM_SUFFIXES = {".ovl", ".elf", ".exe"}
 MIN_STRING_LENGTH = 5
@@ -51,7 +60,7 @@ def classify_path(path: str) -> str:
     suffix = Path(p).suffix.casefold()
     if "/yamamoto/think/" in f"/{p}/" or p.startswith("data/yamamoto/think/"):
         return "battle_think_program"
-    if suffix in PROGRAM_SUFFIXES or (p.startswith("iso9660/") and suffix == ".ovl"):
+    if suffix in PROGRAM_SUFFIXES:
         return "executable_or_overlay"
     if suffix in {".evt", ".uml", ".txt", ".csv", ".res", ".lst", ".msg", ".str", ".tbl"}:
         return "text_or_script_resource"
@@ -89,8 +98,7 @@ def identify_magic(data: bytes) -> str:
 def _is_printable_char(ch: str) -> bool:
     if ch in "\t\r\n":
         return True
-    category = unicodedata.category(ch)
-    return category[0] != "C"
+    return unicodedata.category(ch)[0] != "C"
 
 
 def _string_quality(value: str, min_length: int) -> bool:
@@ -98,89 +106,131 @@ def _string_quality(value: str, min_length: int) -> bool:
         return False
     letters = sum(1 for ch in value if unicodedata.category(ch).startswith("L"))
     printable = sum(1 for ch in value if _is_printable_char(ch))
-    if letters < 3 or printable / max(len(value), 1) < 0.90:
-        return False
-    # Avoid reporting long runs consisting almost entirely of numbers/punctuation.
-    return True
+    return letters >= 3 and printable / max(len(value), 1) >= 0.90
 
 
-def extract_strings(data: bytes, min_length: int = MIN_STRING_LENGTH) -> list[dict[str, Any]]:
-    """Extract conservative single-byte and UTF-16 printable runs with offsets."""
+def extract_strings(
+    data: bytes,
+    min_length: int = MIN_STRING_LENGTH,
+    max_candidates: int = DEFAULT_MAX_CANDIDATES_PER_SIDE,
+) -> list[dict[str, Any]]:
+    """Return a small deterministic sample; never build an unbounded string list."""
+    limit = max(0, min(int(max_candidates), HARD_MAX_CANDIDATES_PER_SIDE))
+    if limit == 0:
+        return []
     found: list[dict[str, Any]] = []
     seen: set[tuple[int, str]] = set()
 
-    # Single-byte (ASCII plus extended Latin) candidates. C1 controls are excluded.
-    start = None
-    for index, byte in enumerate(data + b"\x00"):
+    def add(offset: int, raw: bytes, encoding: str, original_length: int) -> None:
+        if len(found) >= limit:
+            return
+        try:
+            value = raw.decode("cp1252" if encoding.startswith("single") else encoding.replace("-candidate", ""), errors="replace").strip()
+        except (LookupError, UnicodeError):
+            return
+        if not _string_quality(value, min_length):
+            return
+        key = (offset, value)
+        if key in seen:
+            return
+        seen.add(key)
+        found.append({
+            "offset": offset,
+            "encoding": encoding,
+            "text": value[:512],
+            "original_length": original_length,
+        })
+
+    # Single-byte candidate runs. Inspect only a bounded prefix of each run.
+    start: int | None = None
+    for index in range(len(data) + 1):
+        byte = data[index] if index < len(data) else 0
         printable = byte in (9, 10, 13) or 0x20 <= byte <= 0x7E or 0xA0 <= byte <= 0xFF
         if printable:
             if start is None:
                 start = index
         elif start is not None:
-            raw = data[start:index]
-            try:
-                value = raw.decode("cp1252", errors="replace").strip()
-            except Exception:
-                value = ""
-            if _string_quality(value, min_length):
-                key = (start, value)
-                if key not in seen:
-                    seen.add(key)
-                    found.append({
-                        "offset": start,
-                        "encoding": "single-byte/cp1252-candidate",
-                        "text": value[:512],
-                        "original_length": len(value),
-                    })
+            end = index
+            add(start, data[start:min(end, start + MAX_CAPTURED_RUN_BYTES)], "single-byte/cp1252-candidate", end - start)
             start = None
+            if len(found) >= limit:
+                return found
 
-    # UTF-16LE/BE candidates. Only aligned printable code units are considered.
+    # UTF-16LE/BE at both alignments. Store at most a short prefix for each run.
     for byteorder, encoding in (("little", "utf-16le-candidate"), ("big", "utf-16be-candidate")):
         for alignment in (0, 1):
-            start_unit = None
-            units: list[int] = []
-            last_offset = 0
+            start: int | None = None
+            captured = bytearray()
+            run_units = 0
 
             def flush() -> None:
-                nonlocal start_unit, units
-                if start_unit is None or not units:
-                    start_unit = None
-                    units = []
-                    return
-                try:
-                    value = bytes().join(
-                        int(unit).to_bytes(2, byteorder) for unit in units
-                    ).decode("utf-16le" if byteorder == "little" else "utf-16be").strip()
-                except Exception:
-                    value = ""
-                if _string_quality(value, min_length):
-                    offset = start_unit
-                    key = (offset, value)
-                    if key not in seen:
-                        seen.add(key)
-                        found.append({
-                            "offset": offset,
-                            "encoding": encoding,
-                            "text": value[:512],
-                            "original_length": len(value),
-                        })
-                start_unit = None
-                units = []
+                nonlocal start, captured, run_units
+                if start is not None and run_units:
+                    add(start, bytes(captured), encoding, run_units)
+                start = None
+                captured = bytearray()
+                run_units = 0
 
             for offset in range(alignment, len(data) - 1, 2):
                 unit = int.from_bytes(data[offset:offset + 2], byteorder)
                 ch = chr(unit)
-                if _is_printable_char(ch) and (unit >= 0x20 or ch in "\t\r\n"):
-                    if start_unit is None:
-                        start_unit = offset
-                    units.append(unit)
-                    last_offset = offset
+                printable = _is_printable_char(ch) and (unit >= 0x20 or ch in "\t\r\n")
+                if printable:
+                    if start is None:
+                        start = offset
+                    run_units += 1
+                    if len(captured) < MAX_CAPTURED_RUN_BYTES:
+                        captured.extend(data[offset:offset + 2])
                 else:
                     flush()
+                    if len(found) >= limit:
+                        return found
             flush()
+            if len(found) >= limit:
+                return found
 
     found.sort(key=lambda item: (item["offset"], item["encoding"], item["text"]))
     return found
+
+
+def _scan_policy(path: str, category: str) -> tuple[bool, str]:
+    suffix = Path(path).suffix.casefold()
+    if suffix in SKIP_SUFFIXES or category in {"visual_resource", "video_or_caption", "audio_resource"}:
+        return False, "skipped-by-resource-type"
+    if suffix == ".bin":
+        if category == "battle_think_program":
+            return True, "think-program-sample"
+        return False, "skipped-generic-bin-by-policy"
+    if suffix not in TEXT_CANDIDATE_SUFFIXES:
+        return False, "skipped-by-extension-policy"
+    return True, "selected-text-or-program-resource"
+
+
+def _read_member_streaming(
+    archive: zipfile.ZipFile,
+    member: str,
+    expected_size: int,
+    capture_for_scan: bool,
+) -> tuple[int, str, bytes, bytes | None]:
+    """Read to EOF in fixed chunks; zipfile verifies CRC without materializing the member."""
+    digest = hashlib.sha256()
+    prefix = bytearray()
+    captured = bytearray() if capture_for_scan else None
+    total = 0
+    with archive.open(member, "r") as stream:
+        while True:
+            chunk = stream.read(READ_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            digest.update(chunk)
+            if len(prefix) < 32:
+                prefix.extend(chunk[:32 - len(prefix)])
+            if captured is not None:
+                captured.extend(chunk)
+    if total != expected_size:
+        raise ValueError(f"Tamanho real divergente após leitura: {member}")
+    return total, digest.hexdigest(), bytes(prefix), bytes(captured) if captured is not None else None
 
 
 def _append_jsonl_chunks(
@@ -198,9 +248,8 @@ def _append_jsonl_chunks(
 
     def write_chunk(lines: list[bytes], index: int) -> dict[str, Any]:
         name = f"{stem}-{index:03d}.jsonl"
-        path = out_dir / name
         payload = b"".join(lines)
-        path.write_bytes(payload)
+        (out_dir / name).write_bytes(payload)
         return {"file": name, "size_bytes": len(payload), "records": len(lines)}
 
     for record in records:
@@ -214,7 +263,6 @@ def _append_jsonl_chunks(
             current_size = 0
         current.append(line)
         current_size += len(line)
-
     if current:
         chunks.append(write_chunk(current, part))
     return chunks
@@ -226,6 +274,8 @@ def inspect_bundle(
     max_report_bytes: int = DEFAULT_REPORT_BYTES,
     scan_limit: int = DEFAULT_SCAN_LIMIT,
     min_string_length: int = MIN_STRING_LENGTH,
+    max_candidates_per_side: int = DEFAULT_MAX_CANDIDATES_PER_SIDE,
+    max_candidates_per_bundle: int = DEFAULT_MAX_CANDIDATES_PER_BUNDLE,
 ) -> dict[str, Any]:
     zip_path = zip_path.expanduser().resolve()
     out_dir = out_dir.expanduser().resolve()
@@ -235,19 +285,22 @@ def inspect_bundle(
         raise FileExistsError(f"A pasta de relatórios não está vazia: {out_dir}")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print("[1/4] Verificando integridade do ZIP...")
+    # These are hard ceilings even when a caller supplies older, larger values.
+    scan_limit = max(0, min(int(scan_limit), HARD_SCAN_LIMIT))
+    max_candidates_per_side = max(0, min(int(max_candidates_per_side), HARD_MAX_CANDIDATES_PER_SIDE))
+    max_candidates_per_bundle = max(0, min(int(max_candidates_per_bundle), HARD_MAX_CANDIDATES_PER_BUNDLE))
+
+    print("[1/4] Verificando manifesto e integridade dos recursos em fluxo...")
     inventory: list[dict[str, Any]] = []
     string_records: list[dict[str, Any]] = []
-    string_stats: list[dict[str, Any]] = []
     total_sides = 0
     total_payload_bytes = 0
     scanned_sides = 0
     skipped_sides = 0
+    policy_skipped_sides = 0
+    remaining_candidates = max_candidates_per_bundle
 
     with zipfile.ZipFile(zip_path, "r") as archive:
-        # Reading every declared member below verifies its ZIP CRC and SHA-256 in
-        # one pass. archive.testzip() here would decompress the complete 12+ GiB
-        # export once, then immediately decompress every payload a second time.
         names = {name for name in archive.namelist() if not name.endswith("/")}
         if "LOCAL_EXPORT_MANIFEST.json" not in names:
             raise ValueError("ZIP sem LOCAL_EXPORT_MANIFEST.json")
@@ -274,6 +327,7 @@ def inspect_bundle(
                 raise ValueError(f"Caminho duplicado no manifesto: {path}")
             seen_paths.add(normalized)
             category = classify_path(path)
+            should_scan, scan_reason = _scan_policy(path, category)
             row: dict[str, Any] = {
                 "path": path,
                 "kind": item.get("kind"),
@@ -291,42 +345,60 @@ def inspect_bundle(
                     raise ValueError(f"Payload declarado mas ausente no ZIP: {member}")
                 checked_members.add(member)
                 info = archive.getinfo(member)
-                if info.file_size != side_meta.get("size"):
+                expected_size = side_meta.get("size")
+                if info.file_size != expected_size:
                     raise ValueError(f"Tamanho divergente no manifesto: {member}")
-                payload = archive.read(member)
-                digest = sha256_bytes(payload)
+
+                can_scan = (
+                    should_scan
+                    and remaining_candidates > 0
+                    and max_candidates_per_side > 0
+                    and info.file_size <= scan_limit
+                )
+                size, digest, prefix, payload = _read_member_streaming(
+                    archive, member, info.file_size, can_scan
+                )
                 if digest != side_meta.get("sha256"):
                     raise ValueError(f"SHA-256 divergente no manifesto: {member}")
                 total_sides += 1
-                total_payload_bytes += len(payload)
-                magic = identify_magic(payload[:32])
-                side_record = {
-                    "size": len(payload),
+                total_payload_bytes += size
+                side_record: dict[str, Any] = {
+                    "size": size,
                     "sha256": digest,
-                    "magic": magic,
+                    "magic": identify_magic(prefix),
                 }
 
-                if Path(path).suffix.casefold() not in SKIP_SUFFIXES and category not in {
-                    "visual_resource", "video_or_caption", "audio_resource"
-                }:
-                    if len(payload) <= scan_limit:
-                        candidates = extract_strings(payload, min_string_length)
-                        scanned_sides += 1
-                        side_record["string_candidates"] = len(candidates)
-                        for candidate in candidates:
-                            string_records.append({
-                                "path": path,
-                                "side": side,
-                                "category": category,
-                                **candidate,
-                            })
-                    else:
-                        skipped_sides += 1
-                        side_record["string_scan"] = "skipped-over-size-limit"
+                if not should_scan:
+                    policy_skipped_sides += 1
+                    side_record["string_scan"] = scan_reason
+                elif info.file_size > scan_limit:
+                    skipped_sides += 1
+                    side_record["string_scan"] = "skipped-over-hard-size-limit"
+                elif remaining_candidates <= 0:
+                    side_record["string_scan"] = "skipped-bundle-candidate-budget-exhausted"
+                elif payload is None:
+                    side_record["string_scan"] = "skipped-not-buffered"
                 else:
-                    side_record["string_scan"] = "skipped-by-resource-type"
-
+                    candidates = extract_strings(
+                        payload,
+                        min_string_length,
+                        min(max_candidates_per_side, remaining_candidates),
+                    )
+                    scanned_sides += 1
+                    side_record["string_candidates"] = len(candidates)
+                    side_record["string_scan"] = (
+                        "bounded-sample" if candidates else "scanned-no-candidates"
+                    )
+                    for candidate in candidates:
+                        string_records.append({
+                            "path": path,
+                            "side": side,
+                            "category": category,
+                            **candidate,
+                        })
+                    remaining_candidates -= len(candidates)
                 row["sides"][side] = side_record
+
             inventory.append(row)
             if index == 1 or index % 100 == 0 or index == len(files):
                 print(f"  Recursos validados: {index:,}/{len(files):,}", flush=True)
@@ -336,7 +408,6 @@ def inspect_bundle(
             preview = sorted(unexpected_members)[:10]
             raise ValueError(f"ZIP contém membros não declarados no manifesto: {preview}")
 
-    # Deterministic summaries for assistant-side review.
     category_counts: dict[str, int] = {}
     extension_counts: dict[str, int] = {}
     for row in inventory:
@@ -355,20 +426,24 @@ def inspect_bundle(
         "logical_payload_bytes_verified": total_payload_bytes,
         "string_sides_scanned": scanned_sides,
         "string_sides_skipped_size_limit": skipped_sides,
+        "string_sides_skipped_policy": policy_skipped_sides,
+        "string_candidate_sample_limit_per_side": max_candidates_per_side,
+        "string_candidate_sample_limit_per_bundle": max_candidates_per_bundle,
+        "string_candidates_are_bounded_samples": True,
         "category_counts": dict(sorted(category_counts.items())),
         "extension_counts": dict(sorted(extension_counts.items())),
         "resources_index": inventory,
         "notes": [
-            "Relatório gerado localmente a partir do ZIP já exportado.",
-            "Cada payload foi validado por tamanho e SHA-256 do manifesto do ZIP.",
-            "Strings são candidatos heurísticos single-byte/UTF-16, não um parser definitivo dos formatos do jogo.",
-            "PSS/IPU/áudio e visuais conhecidos não são varridos como texto.",
-            "Bytes de recursos e ISOs permanecem locais; não foram enviados ao GitHub.",
+            "Leitura dos payloads em blocos de 1 MiB; CRC do ZIP e SHA-256 do manifesto conferidos sem materializar o membro inteiro.",
+            "Strings são amostras heurísticas limitadas, não parser definitivo nem inventário completo de texto.",
+            "A varredura aplica allowlist de extensões; .bin genérico é ignorado, exceto programas em data/yamamoto/think/.",
+            f"Limite efetivo de captura por recurso: {scan_limit // (1024 * 1024)} MiB; por lado: {max_candidates_per_side}; por pacote: {max_candidates_per_bundle}.",
+            "Recursos visuais, de vídeo e áudio são inventariados, não varridos como texto.",
+            "Bytes de recursos e ISOs permanecem locais; nenhum payload é enviado.",
         ],
     }
     index_bytes = (json.dumps(index_report, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     if len(index_bytes) > max_report_bytes:
-        # If the path index exceeds the chosen cap, spill rows into deterministic JSONL files.
         compact_rows = [
             json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n"
             for row in inventory
@@ -384,7 +459,7 @@ def inspect_bundle(
         )
     (out_dir / "part44-inventory.json").write_bytes(index_bytes)
 
-    print(f"[3/4] Gravando {len(string_records):,} strings candidatas em relatórios compactos...")
+    print(f"[3/4] Gravando amostra limitada de {len(string_records):,} strings candidatas...")
     string_chunks = _append_jsonl_chunks(
         string_records, out_dir, "part44-strings", max_report_bytes
     ) if string_records else []
@@ -397,7 +472,9 @@ def inspect_bundle(
         "logical_payload_bytes_verified": total_payload_bytes,
         "string_sides_scanned": scanned_sides,
         "string_candidates": len(string_records),
+        "string_candidate_sample_limit_per_bundle": max_candidates_per_bundle,
         "string_sides_skipped_size_limit": skipped_sides,
+        "string_sides_skipped_policy": policy_skipped_sides,
         "reports": [
             {
                 "file": "part44-inventory.json",
@@ -409,7 +486,7 @@ def inspect_bundle(
                     "file": chunk["file"],
                     "size_bytes": chunk["size_bytes"],
                     "records": chunk["records"],
-                    "purpose": "strings candidatas com lado e offset",
+                    "purpose": "amostra limitada de strings candidatas com lado e offset",
                 }
                 for chunk in string_chunks
             ],
@@ -421,10 +498,8 @@ def inspect_bundle(
     print("[4/4] Relatórios locais concluídos.")
     print(f"Recursos: {len(inventory):,}; lados verificados: {total_sides:,}")
     print(f"Bytes lógicos validados: {total_payload_bytes:,}")
-    print(f"Strings candidatas: {len(string_records):,}")
+    print(f"Strings candidatas amostradas: {len(string_records):,}")
     print(f"Relatórios: {out_dir}")
-    for item in summary["reports"]:
-        print(f"  {item['file']}: {item['size_bytes']:,} bytes")
     return summary
 
 
@@ -433,7 +508,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--zip", required=True, type=Path, help="ZIP local exportado anteriormente")
     parser.add_argument("--out-dir", required=True, type=Path)
     parser.add_argument("--max-report-mib", type=int, default=3)
-    parser.add_argument("--scan-limit-mib", type=int, default=64)
+    parser.add_argument("--scan-limit-mib", type=int, default=4)
+    parser.add_argument("--max-candidates-per-side", type=int, default=DEFAULT_MAX_CANDIDATES_PER_SIDE)
+    parser.add_argument("--max-candidates-per-bundle", type=int, default=DEFAULT_MAX_CANDIDATES_PER_BUNDLE)
     parser.add_argument("--min-string-length", type=int, default=MIN_STRING_LENGTH)
     args = parser.parse_args(argv)
     try:
@@ -443,8 +520,10 @@ def main(argv: list[str] | None = None) -> int:
             max_report_bytes=args.max_report_mib * 1024 * 1024,
             scan_limit=args.scan_limit_mib * 1024 * 1024,
             min_string_length=args.min_string_length,
+            max_candidates_per_side=args.max_candidates_per_side,
+            max_candidates_per_bundle=args.max_candidates_per_bundle,
         )
-    except (OSError, UnicodeError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+    except (OSError, UnicodeError, ValueError, KeyError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
         print(f"ERRO: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
     return 0
