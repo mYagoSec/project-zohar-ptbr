@@ -5294,3 +5294,6 @@ Novos arquivos:
 Teste sintético novo `tools/translation/test_x1_local_batch_report.py`: cria 44 ZIPs de fixture, valida a execução integrada, os 44 volumes no relatório final, a preservação do ZIP de origem, o resumo único, a recusa de conjunto incompleto antes da criação do diretório e a detecção de divergência entre nome do ZIP e volume do manifesto. O CI Windows foi atualizado para executar esse teste.
 
 A análise continua sendo uma triagem heurística de strings (single-byte/CP1252 e UTF-16), não um parser definitivo dos formatos Think/OVL ou das tabelas proprietárias. O usuário não precisa anexar nem enviar arquivos: os 44 ZIPs ficam em D:, e somente o texto curto consolidado é colado no chat. Nenhum ZIP ou payload será publicado no repositório.
+
+
+Validação posterior do lote: na execução CI Windows `52264063108` (commit `b0dfe206264e19ecee4ef0befbd072fb2cc99e25`), os passos específicos do novo teste de 44 volumes e do resumo consolidado passaram, assim como os testes do inspetor e do exportador. O teste antigo do resumo inicialmente falhou apenas porque ainda esperava o rótulo anterior “Recursos no pacote”; sua asserção foi atualizada para o formato consolidado e voltou a passar. Isso confirma os testes Python relacionados à análise em lote; não equivale à conclusão de todo o build CMake da workflow.
