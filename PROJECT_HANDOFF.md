@@ -5556,3 +5556,19 @@ O runner PowerShell deve validar previamente as entradas e os números de linhas
 **Responsabilidade de documentação:** todos os próximos comandos que gerarem arquivos devem registrar antecipadamente os caminhos de entrada/saída, comando/ferramenta, arquivos esperados e localização dos logs; depois da execução, registrar contagens, hashes relevantes, status e decisão. Antes de perguntar ao usuário onde um artefato está, consultar este handoff e reutilizar o caminho registrado. Se um diretório temporário estiver ausente, preparar uma recriação controlada com destino explícito em D: em vez de pedir ao usuário para procurar pastas.
 
 Nenhuma ISO, imagem, dump, string extraída, JSON com bytes Base64 ou payload foi enviado ao GitHub. Sem alteração de main, upstream, merge, rebase, force-push ou release.
+
+
+### 29/12/2026 — runner PowerShell preparado para os seis candidatos do read-back
+
+Foi preparado um runner local para executar o próximo gate sem depender de o usuário localizar manualmente diretórios ou repetir decisões antigas.
+
+- Artefato entregue no chat: x1-prepare-readback-candidates.ps1.
+- Destino local recomendado: D:\Zohar-LocalExport-Tools\x1-prepare-readback-candidates.ps1.
+- SHA-256 do arquivo entregue: 9458cc9c0255956f85577d1e06e332ba0c7ed105582b154da6507d2dbdb3a639.
+- Compatibilidade pretendida: Windows PowerShell 5.1.
+- Usa os caminhos já registrados para o zmod.exe 0.4.1, o snapshot do adapter, os seis bridge reports e o read-back normalizado.
+- Primeiro valida a base antiga em %TEMP%\x1-zohar-base-babb94a78ded4fa59b5e089b6f9768c2\text\. Se estiver ausente/incompleta ou as contagens/schema não coincidirem, extrai somente as seis tabelas de texto para um novo diretório base-refresh dentro do novo RunRoot em D:; não sobrescreve a base antiga.
+- Executa o x1_text_import_adapter.py sequencialmente para MAIN, OV01, OV02, OV10, OV11 e OV12, usando --raw-readback e sem --include-hidden/qualquer opt-in.
+- Os candidatos completos ficam em RunRoot\candidate\<familia>\text\<arquivo.csv>; os relatórios detalhados do adapter ficam em RunRoot\adapter-reports\; stdout/stderr ficam em RunRoot\logs\; o resumo sem strings/bytes fica em candidate-counts-only.json.
+- Confere contagens de base/bridge, preservação de id/context/original e conta as alterações de text. Classifica separadamente recusas hidden, locked, divergências, ausência de read-back e outros motivos.
+- Não executa zmod diff/check, não integra drafts anteriores, não cria ZPK e não instala/edita ISO nem packs. O runner ainda não foi executado pelo usuário; aguardar as contagens do console antes de escolher a próxima operação.
