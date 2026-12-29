@@ -5580,3 +5580,31 @@ Após uma revisão final do runner PowerShell, o arquivo entregue foi atualizado
 b5b16c17e78abfb891d8e4f18d3036b7d6889da26505a4b28192aa51eecbd312
 
 Este hash substitui o hash provisório anotado no complemento anterior. Ainda não há execução local confirmada.
+
+
+### 29/12/2026 — diagnóstico do primeiro runner e correção do Python launcher
+
+A primeira execução local do runner ocorreu em PowerShell 5.1 e concluiu corretamente:
+- validação dos pré-requisitos, dos seis bridge reports e do read-back;
+- identificação de que a base em %TEMP% estava ausente/incompleta;
+- nova extração somente das seis tabelas de texto, com as seis contagens/schema esperadas.
+
+A execução parou ao iniciar a família MAIN. O log local main-adapter.stderr.txt registrou literalmente Unknown option: -3, seguido do usage de C:\Users\Yago\AppData\Local\Programs\Python\Python312\python.exe; o stdout estava vazio. Portanto, o adaptador Python não chegou a processar a entrada. A causa foi o runner anexar -3 à invocação de um executável python.exe; essa opção pertence ao launcher py.exe, não ao interpretador Python. Não é erro do read-back, dos CSVs nem das traduções.
+
+Diretório da tentativa que falhou:
+- RunRoot: D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\
+- Base recém-extraída e validada, reutilizável: D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\base-refresh\text\
+- Logs do primeiro ensaio: D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\logs\
+- main-adapter.stdout.txt vazio; main-adapter.stderr.txt contém apenas a falha de opção -3.
+- Nenhum CSV candidato foi produzido pelo adaptador nessa tentativa; o zmod extract e a validação da base, por outro lado, foram bem-sucedidos.
+
+Runner PowerShell corrigido entregue no chat:
+- Nome: x1-prepare-readback-candidates.ps1
+- Destino local: D:\Zohar-LocalExport-Tools\x1-prepare-readback-candidates.ps1
+- SHA-256 da versão corrigida: 526c438a270d16aca236f242955e300ddd617aeb8fcc35e6787b7c58c2a53867
+- Agora prefere localizar e validar python.exe --version (Python 3.x), invocando o interpretador diretamente sem -3; só usa py.exe -3 como fallback quando o launcher real é localizado e validado.
+- Inclui notificação sonora e balloon do Windows em conclusão e falha, além dos logs por família.
+- A execução seguinte deve passar a base já validada por -BaseRoot D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\base-refresh, evitando nova extração.
+- O runner corrigido ainda não foi executado; nenhum candidato, ZPK, diff/check ou instalação foi gerado.
+
+A alteração desta etapa é somente documental no fork e o artefato PowerShell foi entregue fora do repositório. Nenhum payload, ISO, CSV de conteúdo, read-back Base64, relatório detalhado ou string do jogo foi adicionado ao GitHub. Sem mudança em main/upstream, merge, rebase, force-push ou release.
