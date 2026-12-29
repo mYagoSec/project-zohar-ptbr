@@ -5497,3 +5497,62 @@ A saída redigida comprova que hashes/IDs/endereço são suficientes para identi
 **Próxima etapa recomendada e já suportada no fork:** executar `tools/translation/x1_executable_readback.py` com a ISO USA original local (`D:\\Downloads\\Xenosaga Episode I - Der Wille zur Macht (USA).iso`) como `--original-iso` e a ISO atual em `C:\\Users\\Yago\\Desktop\\Demais pastas\\xdelta\\Xenosaga Episode I - Der Wille zur Macht (USA).iso` como `--translated-iso`. O read-back usa o extractor v1.4.0, segue os ponteiros retail até os endereços na ISO traduzida, verifica concordância de todas as referências e armazena somente hashes, comprimentos e payloads base64 dos bytes alterados — nunca texto decodificado. A saída contém dados sensíveis de jogo e deverá ficar exclusivamente em D:. Uma camada de normalização pode então indexar os registros pelas IDs atuais derivadas de `targets[].translated_va` e cruzá-los com os seis bridge maps; só registros alterados, legíveis e com referências concordantes podem avançar ao adaptador. Conflitos/ambiguidades de chave seguem excluídos até resolução estrutural. O adaptador mantém recusas para linhas bloqueadas/ocultas e usa os bytes raw para evitar re-encoding.
 
 Nenhum dos 26 casos foi resolvido automaticamente, nenhum CSV de tradução foi alterado e nenhum mod foi criado. Não houve alteração de código do jogo, ISO, main, upstream, merge, rebase, force-push ou release.
+
+
+### 29/12/2026 — read-back retail concluído e correlacionado com as seis famílias
+
+O usuário executou a comparação somente-leitura entre a ISO USA original e a ISO PT-BR atual, usando o x1_executable_readback.py do snapshot local do fork e o extractor v1.4.0. A rotina gerou o relatório completo com bytes Base64 e um índice normalizado por IDs atuais, ambos exclusivamente locais em D:.
+
+**Diretório desta execução**
+- D:\Zohar-LocalExport-Reports\all-44-20261228-061723\ovl-static-bridge-20261228-131000\retail-readback-20261229-094508\
+- Read-back completo (contém bytes Base64; privado): x1-executable-readback.json.
+- Índice normalizado por IDs atuais (contém bytes Base64; privado): x1-executable-readback-current-ids.json.
+- Resumo agregado sem strings/bytes: readback-bridge-counts-only.json.
+- Log: readback-log.txt.
+
+**Resultado da comparação**
+- 9.189 registros originais; API read-back complete.
+- 9.335 referências de destino; 9.335 IDs atuais únicos; zero colisões e zero destinos inválidos.
+- No nível dos registros originais: 1.025 alterados com referências concordantes; 7.596 inalterados; 568 divergências de referência; zero registros ilegíveis. Há um registro só na ISO traduzida.
+- As contagens por executável incluem registros que também aparecem na categoria de divergência: 1.593 alterados brutos no agregado por executável não são 1.593 traduções seguras. As 568 divergências continuam excluídas.
+
+**Correlação exata com os seis bridge reports**
+A interseção das 1.423 associações estruturais aceitas com os IDs atuais do read-back produziu:
+- MAIN: 280 alterados concordantes, 101 inalterados, 1 sem read-back.
+- OV01: 534 alterados concordantes, 265 inalterados.
+- OV02: 7 alterados concordantes, 7 inalterados, 6 com divergência de referência.
+- OV10: 8 alterados concordantes, 120 inalterados.
+- OV11: 8 alterados concordantes.
+- OV12: 52 alterados concordantes, 34 inalterados.
+
+Totais da interseção mapeada: 889 registros alterados com referências concordantes, 527 inalterados, 6 divergências de referência e 1 registro sem read-back. Não se deve somar esta contagem à categoria de pendentes.
+
+As 26 pendências estruturais foram todas correlacionadas: 20 alteradas com referências concordantes e 6 inalteradas. Elas continuam fora do conjunto de importação porque o bridge não conseguiu provar a chave/owner de forma inequívoca; não atribuir automaticamente os conflitos de menu_shop_quit_text, eth_name_auto_revive_text, eth_name_hp_half_text e eth_name_st_lock_text, nem as 18 ambiguidades OV01.
+
+**Comportamento do adaptador revisado**
+O x1_text_import_adapter.py aceita a tabela rows do read-back normalizado, importa os bytes exatos sem decodificar/re-encodar, verifica Base64/SHA-256 e exige references_agree == true e changed == true. Registros inalterados são ignorados; divergências/ausências são recusadas; flags lock são sempre recusadas e hide é recusada sem opt-in. Duplicatas de chave com bytes diferentes são recusadas. Os testes sintéticos do adaptador cobrem esses gates. Nenhum opt-in será usado nesta rodada.
+
+**CSV-base original já conhecido — não perguntar novamente ao usuário**
+Uma extração anterior, feita pelo zmod.exe 0.4.1 com configuração padrão e sem --data-dir, foi registrada em:
+%TEMP%\x1-zohar-base-babb94a78ded4fa59b5e089b6f9768c2\text\
+Os seis CSVs e suas contagens originais:
+- menus.csv: 685 linhas;
+- battle.csv: 1.254;
+- title-and-terminal.csv: 104;
+- card-game.csv: 416;
+- casino.csv: 69;
+- agws-game.csv: 123.
+O PROJECT_HANDOFF.md registra ainda o executável de extração: C:\Users\Yago\Desktop\Demais pastas\zohar-0.4.1-windows-x86_64\zohar-0.4.1-windows-x86_64\zmod.exe. Como %TEMP% pode ser limpo pelo Windows, a próxima rotina deve verificar os seis arquivos. Se a base ainda existir e as contagens/schema baterem, reutilizá-la sem escrita. Se estiver ausente, reextrair somente as seis fontes text/main.en.txt, text/ov01.en.txt, text/ov02.en.txt, text/ov10.en.txt, text/ov11.en.txt, text/ov12.en.txt para um novo diretório em D:, usando o mesmo zmod.exe e configuração padrão; nunca sobrescrever a base antiga.
+
+**Próxima etapa operacional**
+Preparar, em pasta isolada nova dentro de D:\Zohar-LocalExport-Reports\, seis CSVs candidatos completos com o adaptador, usando:
+- os seis bridge reports em D:\Zohar-LocalExport-Reports\all-44-20261228-061723\ovl-static-bridge-20261228-131000\;
+- o índice local x1-executable-readback-current-ids.json acima;
+- os seis CSVs-base originais listados acima;
+- o adaptador do snapshot fixo local D:\Zohar-LocalExport-Tools\project-zohar-ptbr-4d5d4eae0bbb89f0e16574dcf7bb86605fb06fed\tools\translation\x1_text_import_adapter.py.
+
+O runner PowerShell deve validar previamente as entradas e os números de linhas dos CSVs, chamar o adaptador uma vez por família sem --include-hidden/opt-ins, conservar logs e relatórios somente em D:, e imprimir apenas contagens agregadas. Recusas esperadas por hide/lock, referência divergente ou read-back ausente devem ser reportadas separadamente; qualquer outro motivo exige revisão, sem interromper a preservação dos candidatos anteriores. Não rodar zmod diff/check, não integrar drafts anteriores, não gerar ZPK e não instalar nada nesta etapa.
+
+**Responsabilidade de documentação:** todos os próximos comandos que gerarem arquivos devem registrar antecipadamente os caminhos de entrada/saída, comando/ferramenta, arquivos esperados e localização dos logs; depois da execução, registrar contagens, hashes relevantes, status e decisão. Antes de perguntar ao usuário onde um artefato está, consultar este handoff e reutilizar o caminho registrado. Se um diretório temporário estiver ausente, preparar uma recriação controlada com destino explícito em D: em vez de pedir ao usuário para procurar pastas.
+
+Nenhuma ISO, imagem, dump, string extraída, JSON com bytes Base64 ou payload foi enviado ao GitHub. Sem alteração de main, upstream, merge, rebase, force-push ou release.
