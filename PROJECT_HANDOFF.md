@@ -5681,3 +5681,40 @@ A soma das seis famílias fecha: 1.423 mappings = 760 importadas + 449 inalterad
 **Próxima decisão técnica:** fazer revisão agregada dos seis candidatos e confirmar requisitos/limites de `zmod diff` e `zmod check` antes de executar validação formal. Essa fase deverá usar apenas a pasta `candidate` desta execução; não integrar drafts anteriores, não produzir ZPK nem instalar até uma etapa posterior claramente separada.
 
 Nenhum dado do jogo, CSV, dump, JSON Base64 ou relatório detalhado foi enviado ao GitHub. Esta entrada é apenas documentação neste fork, branch `work/ptbr-compat`; sem alteração de `main`/upstream, merge, rebase, force-push ou release.
+
+
+### 29/12/2026 — runner local para gerar e validar o mod de texto com zmod
+
+Após a geração bem-sucedida dos seis CSVs candidatos (760 linhas alteradas), foi feita revisão do fluxo real de `zmod` antes de preparar a etapa seguinte. Foram consultados na branch `work/ptbr-compat`:
+- `docs/modding/zmod.md`, `docs/modding/text.md`, `docs/modding/first-mod.md` e `docs/modding/troubleshooting.md`;
+- `tools/zmod/zmod_tool.cpp`, `base/services/mod/zmod_text.cpp`, `base/include/zohar/zmod.h`;
+- `games/x1/convert/x1_text_forms.cpp` e `engine/convert/zgc_game_text.cpp`.
+
+Confirmações do código/documentação:
+- A árvore editada deve ter as tabelas em `text/<arquivo>.csv`; `zmod diff` produz uma pasta de mod com somente as linhas em que `text != original` e cria `mod.toml` quando ausente.
+- O parser aceita os quatro campos `id,context,original,text` em UTF-8. O importador do Episode I passa o texto por `zgc::encode_game_text`, que reconhece tags hexadecimais `{XX YY ...}` como bytes literais; em seguida, valida existência do ID, preservação da sequência de placeholders/conversões e limites de tamanho de células/script.
+- `zmod check` reporta quantas linhas mudam em cada tabela e termina com o resumo `N errors, M conflicts with K active mods`; o exit code 1 representa erros de validação.
+- `--mods-folder` é aceito por `zmod check`; o runner usa uma pasta vazia isolada para a análise de conflitos não depender dos mods já instalados no perfil do usuário.
+- Nenhuma etapa requer `zmod pack`; o produto desta fase será somente uma pasta de mod local preservada em D:.
+
+**Runner preparado (ainda não executado no Windows do usuário):**
+- Artefato: `x1-validate-readback-candidates-143c81ad.txt`, cópia byte a byte do script PowerShell.
+- SHA-256 do TXT e do PS1 correspondente: `143c81adc0a4ddcc47827e355eadad04e744c55ea9ce4ed458b608a9049bd151`.
+- Script instalado/executado pelo wrapper como `D:\Zohar-LocalExport-Tools\x1-validate-readback-candidates.ps1`.
+- Entradas padrão: candidatos em `D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-191225-8a638f24\candidate\`; CSVs-base em `D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\base-refresh\text\`; zmod.exe 0.4.1 no caminho já registrado; Python 3.12.10 no caminho já confirmado.
+- Primeiro valida os seis CSVs contra a base com Python, incluindo schema/linhas/IDs, preservação exata de `id`, `context` e `original`, `base.text == base.original`, sintaxe estrita das tags raw e contagens esperadas por família; prepara cópia isolada em `edited-tree\text\` sem alterar fontes.
+- Executa `zmod diff` para gerar `candidate-mod\` (seis CSVs + `mod.toml`); em seguida verifica via Python que somente os seis arquivos esperados existem e que as 760 linhas alteradas foram preservadas byte/campo a campo.
+- Executa `zmod check` usando `empty-active-mods\` e registra os logs e as categorias agregadas de erro. Só marca PASS se seis tabelas/760 linhas forem lidas, zero erros, zero conflitos e zero mods ativos; caso contrário preserva a pasta e notifica revisão.
+- O runner não chama `zmod pack`, não cria ZPK, não instala/copia o mod para o perfil, não escreve na ISO, não modifica a base nem os candidatos. Todo o staging, relatórios e logs ficam abaixo do RunRoot em `D:\Zohar-LocalExport-Reports\` (incluindo a saída da verificação de versão do Python; não escreve mais em `%TEMP%`).
+- Sons e notificações Windows distinguem sucesso, revisão e falha.
+
+**Validação já executada do verificador Python embutido (somente dados sintéticos):**
+- `py_compile`/`compile()` passou.
+- Precheck sintético com seis tabelas e exatamente 760 tags raw alteradas passou e criou seis CSVs staged.
+- Verificação sintética do output semelhante a `zmod diff` passou, preservando exatamente 760 linhas em seis tabelas.
+- Teste negativo alterando `original` foi corretamente recusado com fingerprint de ID e sem revelar texto.
+- O processo/fluxo real `zmod diff` + `zmod check` ainda não foi executado e o script PowerShell completo não foi executado por Windows PowerShell 5.1 neste ambiente; não afirmar aprovação real antes do console do usuário.
+
+Próxima execução: baixar o TXT, copiá-lo automaticamente como PS1 com verificação SHA-256 e executá-lo em PowerShell 5.1. O wrapper deve manter toda a saída no D:, passar `-ExecutionPolicy Bypass` apenas ao processo filho e mostrar o som/notificação do runner ao terminar. Nenhum usuário precisa editar ou converter o TXT manualmente.
+
+Sem alteração de código do jogo, sem payload/strings/CSV/read-back Base64/logs detalhados enviados ao GitHub. Esta atualização é documental nesta branch `work/ptbr-compat`; nenhuma mudança em `main`/upstream, sem merge, rebase, force-push, PR ou release.
