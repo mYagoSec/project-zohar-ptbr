@@ -5718,3 +5718,21 @@ Confirmações do código/documentação:
 Próxima execução: baixar o TXT, copiá-lo automaticamente como PS1 com verificação SHA-256 e executá-lo em PowerShell 5.1. O wrapper deve manter toda a saída no D:, passar `-ExecutionPolicy Bypass` apenas ao processo filho e mostrar o som/notificação do runner ao terminar. Nenhum usuário precisa editar ou converter o TXT manualmente.
 
 Sem alteração de código do jogo, sem payload/strings/CSV/read-back Base64/logs detalhados enviados ao GitHub. Esta atualização é documental nesta branch `work/ptbr-compat`; nenhuma mudança em `main`/upstream, sem merge, rebase, force-push, PR ou release.
+
+
+### 29/12/2026 — primeira validação real com zmod: um placeholder recusado
+
+O usuário executou o runner `x1-validate-readback-candidates` em Windows PowerShell 5.1. Resultados confirmados no console:
+- Precheck Python passou: os seis candidatos/base foram encontrados, metadados protegidos preservados e exatamente 760 linhas alteradas verificadas.
+- A árvore temporária combinada foi criada sem alterar a árvore candidate de origem.
+- `zmod diff` terminou com exit code 0.
+- Auditoria Python do mod gerado passou: exatamente seis tabelas e 760 linhas, correspondentes aos candidatos.
+- `zmod check` terminou a análise com um erro, zero conflitos e zero mods ativos; o runner classificou o único erro como `placeholder_conversion` (mensagem do zmod sobre diferença na sequência de conversões/format placeholders).
+- O mod local foi preservado em `D:\Zohar-LocalExport-Reports\x1-zmod-candidate-validation-20261229-193502-7a1cbc1b\candidate-mod\`. Logs em `...\logs\zmod-check.stdout.txt` e `zmod-check.stderr.txt`; resumo agregado em `...\zmod-validation-summary.json`.
+- Nenhum ZPK foi criado, nenhum mod foi instalado, nenhuma ISO ou base/draft/candidate de origem foi alterada.
+
+**Bug no relatório do runner:** a saída real do zmod é construída em `tools/zmod/zmod_tool.cpp` como `a text table, <N> of its <M> rows change a text`. O regex da primeira versão procurou `of <M>` e omitiu a palavra `its`; por isso o resumo exibiu `Linhas verificadas pelo zmod: 0` e não contou tabelas, apesar de `zmod check` efetivamente ter terminado. Corrigir o regex para aceitar exatamente `of its` (ou opcionalmente `of`) e reprocessar os logs existentes, sem repetir `zmod diff`/`zmod check`.
+
+**Próximo diagnóstico necessário:** extrair dos logs existentes somente dados não textuais do erro de placeholder: arquivo/tabela, número da linha, ID e sequências de conversão esperada/encontrada (por exemplo, `%d`/`%s` representados como `d`/`s`). Não mostrar nem solicitar o texto real nem enviar log completo. A implementação `engine/convert/zgc_text_table.cpp::text_conversions` confirma que essas assinaturas são apenas os especificadores `d i o u x X e E f F g G a A c s p n` encontrados em bytes; a mensagem é gerada em `games/x1/convert/x1_text_forms.cpp::text_import`. Determinar o ID com discrepância antes de alterar/omitir qualquer linha.
+
+Status: 759 linhas não podem ser declaradas aprovadas enquanto a linha recusada não for resolvida; não remover validação, não liberar placeholders incompatíveis nem fazer pack/instalação. A contagem 0 exibida pelo runner não é uma contagem real de processamento, é apenas regex defeituoso. Nenhum dado do jogo foi anexado/commitado. Esta documentação é somente no fork, branch `work/ptbr-compat`; sem mudança em `main`/upstream, merge, rebase, force-push ou release.
