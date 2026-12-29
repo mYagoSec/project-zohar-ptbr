@@ -5633,3 +5633,13 @@ Nova versão entregue fora do repositório:
 Estado dos arquivos locais: a execução em `D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-185629-636c8755\` já produziu pelo menos o candidato MAIN antes da validação PowerShell interromper a etapa. Preservar essa pasta como evidência; não sobrescrever ou apagar. Não há confirmação de que os metadados estejam alterados ou intactos até a nova comparação Python. O diagnóstico PowerShell que falhou não modificou os CSVs. Nenhum ZPK, `zmod diff/check` ou instalação foi executado; as ISOs continuam somente leitura.
 
 O runner corrigido mantém alertas sonoros/notificação do Windows em sucesso e falha. Não foram enviados ao GitHub CSVs candidatos, conteúdo de jogo, JSON Base64, relatórios detalhados, fingerprints locais ou logs. Esta atualização é apenas documental na branch `work/ptbr-compat`; sem alteração de `main`/upstream, merge, rebase, force-push ou release.
+
+
+#### Reenvio do runner em formatos alternativos para contornar falha de download
+
+Como o usuário informou que o link do arquivo .ps1 não estava baixando, foram criadas cópias de distribuição com o mesmo conteúdo byte a byte:
+- `x1-prepare-readback-candidates-2fd9d69a.ps1` — SHA-256 `2fd9d69aafb02a2051879b929ac63df9f4ef37a344e811756d78e9f8491e8ad6`.
+- `x1-prepare-readback-candidates-2fd9d69a.txt` — o mesmo SHA-256 acima; cópia textual para navegador que bloqueie a extensão `.ps1`.
+- `x1-prepare-readback-candidates-2fd9d69a.zip` — contém a cópia `.ps1`; SHA-256 do ZIP `6312ee9805999aa19c5cba20a96a880bd47dbf976284b9bf5a89768d4926524e`.
+
+As cópias foram verificadas no ambiente de trabalho. O runner original e seu conteúdo não foram alterados nesta operação. A execução local pelo usuário ainda está pendente; manter a base validada e passar `-BaseRoot D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\base-refresh` para evitar reextração. Nenhum dado do jogo foi incluído nos artefatos.
