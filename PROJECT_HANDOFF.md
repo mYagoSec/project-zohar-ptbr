@@ -5450,3 +5450,32 @@ Próximo passo seguro: validar a ISO PT-BR existente, somente leitura, com o pre
 
 A conferência upstream continua em 0.4.3 (publicada em 25/12/2026) e `main` em `4ebc8d1f6e112ac6acebadc08997b18bb716949b` (27/12/2026); não houve nova release identificada nesta conferência. Nenhuma escrita em `OpokXeno/project-zohar`, sem merge, force-push, rebase, release ou alteração de `main`.
 
+### 29/12/2026 — preflight confirmado e primeiro bridge OVL executado localmente
+
+O usuário concluiu a validação metadata-only da ISO PT-BR/USA, mantendo o disco somente para leitura. O comando `cli.py region` continua falhando ao interpretar a TOC de `XENOSAGA.00` (`TocError: bad file name at 0x029116`), mas isso não bloqueou o caminho independente de executáveis/overlays. A sonda alternativa confirmou:
+- build `usa`, boot `SLUS_204.69`;
+- executável com 3.441.932 bytes e SHA-256 `68ac83ce8deff9b6a1c36fe5d188a6603041379c1518523a705b7328a9ace6df`;
+- 9.924 símbolos ELF;
+- presença de `OV01.OVL`, `OV02.OVL`, `OV10.OVL`, `OV11.OVL` e `OV12.OVL`.
+
+O dump especializado `txfam_ovl.py dump` foi executado com sucesso apesar da falha da TOC. Gerou localmente 8.660 linhas de referência em um JSON de 2,85 MiB. Em seguida, `x1_ovl_table_bridge.py` foi executado em modo report-only para as seis famílias, sem criar mod ou alterar tabelas:
+- MAIN: 384 consideradas, 382 mapeadas, 2 não resolvidas, 1 chave conflitante;
+- OV01: 823 consideradas, 799 mapeadas, 24 não resolvidas, 3 chaves conflitantes;
+- OV02: 20 consideradas, 20 mapeadas, nenhuma pendência;
+- OV10: 128 consideradas, 128 mapeadas, nenhuma pendência;
+- OV11: 8 consideradas, 8 mapeadas, nenhuma pendência;
+- OV12: 86 consideradas, 86 mapeadas, nenhuma pendência.
+
+Consolidação das famílias: 1.449 linhas consideradas; 1.423 associações estruturais aceitas (98,21% das consideradas); 26 linhas não resolvidas. Essas 26 incluem oito linhas que participam de quatro chaves com conflito de texto (uma chave MAIN e três OV01), além de 18 ambiguidades OV01. Os quatro conflitos de chave são `menu_shop_quit_text`, `eth_name_auto_revive_text`, `eth_name_hp_half_text` e `eth_name_st_lock_text`. As ambiguidades OV01 se devem a um contexto de proprietário truncado e a strings compartilhadas entre tabelas de registros (incluindo `engNameTbl`, `frmNameTbl`, `playerNameTbl`, `sklNameTbl` e `accNameTbl`); dois registros compartilham ainda uma outra tabela cujo nome saiu truncado na captura do console e precisa ser recuperado localmente, sem adivinhar o identificador.
+
+O diagnóstico metadata-only calculou 7.211 registros efetivamente ignorados por falta de proprietário/tabela registrada. Correção de interpretação: o campo histórico `ignored_non_table_rows` do bridge é calculado como `input_rows - considered` para cada relatório e, portanto, não é uma contagem de ignorados exclusiva daquela família; para o total real foram somados os arrays `ignored` dos seis relatórios.
+
+**Limites de interpretação:** 98,21% mede correspondência estrutural entre referências do executável/overlay e chaves conhecidas das tabelas Zohar; não mede porcentagem da tradução PT-BR recuperada nem cobertura de conteúdo visível. Os próprios relatórios preservam flags `hide`/`lock`, e parte dos registros estruturalmente mapeados é marcada como texto de desenvolvedor, formato de debug, caminho de arquivo, identificador, dado binário ou outro item não destinado ao jogador. Mesmo uma linha com flags nulas ainda exige comparação com o texto-base da tabela e validação de codificação/fontes antes de entrar no mod.
+
+Arquivos locais em `D:\\Zohar-LocalExport-Reports\\all-44-20261228-061723\\ovl-static-bridge-20261228-131000\\`:
+- `x1-ovl-rows.json` e os seis `*-map.json` contêm strings extraídas e permanecem exclusivamente locais; não anexar, enviar ou commitar.
+- `aggregate-counts-only.json` e `bridge-diagnostics-counts-only.json` contêm somente contagens/metadados sanitizados.
+
+**Próxima etapa:** produzir uma auditoria local redigida das 26 pendências, exibindo apenas IDs/chaves, endereços, proprietários, índices, flags e fingerprints (hash/comprimento), nunca strings. Resolver ou manter explicitamente excluídas as ambiguidades e conflitos. Em paralelo, comparar as associações estruturalmente válidas com os valores atuais das tabelas inglesas do Zohar para distinguir conteúdo realmente diferente da ISO das entradas que já são equivalentes. Só depois definir o conjunto de importação elegível e validar o adaptador/codificação/fontes; ainda não criar nem instalar mod.
+
+Nenhum payload, texto extraído, ISO, dump ou relatório contendo strings foi enviado ao repositório. Não houve alteração em `main`, merge, rebase, force-push, release ou escrita no upstream.
