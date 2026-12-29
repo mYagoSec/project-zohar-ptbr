@@ -5608,3 +5608,28 @@ Runner PowerShell corrigido entregue no chat:
 - O runner corrigido ainda não foi executado; nenhum candidato, ZPK, diff/check ou instalação foi gerado.
 
 A alteração desta etapa é somente documental no fork e o artefato PowerShell foi entregue fora do repositório. Nenhum payload, ISO, CSV de conteúdo, read-back Base64, relatório detalhado ou string do jogo foi adicionado ao GitHub. Sem mudança em main/upstream, merge, rebase, force-push ou release.
+
+
+### 29/12/2026 — segunda falha de validação CSV e correção do runner
+
+A execução do runner corrigido para o launcher Python localizou Python 3.12.10, reutilizou a base reextraída previamente em D: e iniciou a família MAIN. O adaptador gerou o CSV candidato, mas a validação posterior do runner interrompeu a etapa com `Candidate changed protected CSV metadata (original)`. Essa validação antiga usava `Import-Csv` do Windows PowerShell 5.1 para comparar os campos protegidos.
+
+Foi preparado um diagnóstico Python separado para comparar os CSVs com o módulo `csv`, o mesmo parser do adaptador. A primeira versão desse diagnóstico foi entregue e gravada localmente como `D:\Zohar-LocalExport-Tools\x1-csv-metadata-diagnostic.py`, porém sua chamada por `& python.exe ... 2>&1` no PowerShell 5.1 foi interrompida como `NativeCommandError` ao receber traceback do processo nativo; a mensagem interna do traceback não foi capturada de maneira confiável e nenhum resultado de comparação foi obtido. Portanto, não registrar essa tentativa como prova de diferença ou igualdade dos dados.
+
+**Correção implementada no runner:**
+- `Compare-CandidateWithBase` deixa de usar `Import-Csv` do PowerShell para comparar metadados de candidatos.
+- O runner grava `compare_candidate_csv.py` dentro de cada RunRoot e executa-o pelo mecanismo nativo de captura já existente (`Invoke-NativeCapture`), redirecionando stdout/stderr para logs em D:.
+- O checker Python usa `csv.DictReader`, verifica exatamente os quatro cabeçalhos esperados (`id,context,original,text`), compara `id`, `context` e `original` linha por linha, conta mudanças em `text` e registra somente contagens, número da linha, campo, comprimentos e fingerprints SHA-256 truncados. Nunca grava/imprime o texto das tabelas.
+- A falha de metadados continua bloqueando a família; não foi removida nem afrouxada a proteção.
+- O checker foi testado localmente com CSV sintético contendo aspas, vírgulas e newline dentro de campos: CSV idêntico passou; alteração somente em `text` passou e contou uma alteração; alteração em `original` falhou com código 3 e identificou o campo/registro por fingerprints, sem imprimir o conteúdo.
+
+Nova versão entregue fora do repositório:
+- Arquivo: `x1-prepare-readback-candidates.ps1`
+- Destino local: `D:\Zohar-LocalExport-Tools\x1-prepare-readback-candidates.ps1`
+- SHA-256: `2fd9d69aafb02a2051879b929ac63df9f4ef37a344e811756d78e9f8491e8ad6`
+- A execução ainda não foi testada pelo usuário.
+- Para a próxima tentativa, reutilizar a base já validada com `-BaseRoot D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\base-refresh`; não é necessário reextrair as seis tabelas.
+
+Estado dos arquivos locais: a execução em `D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-185629-636c8755\` já produziu pelo menos o candidato MAIN antes da validação PowerShell interromper a etapa. Preservar essa pasta como evidência; não sobrescrever ou apagar. Não há confirmação de que os metadados estejam alterados ou intactos até a nova comparação Python. O diagnóstico PowerShell que falhou não modificou os CSVs. Nenhum ZPK, `zmod diff/check` ou instalação foi executado; as ISOs continuam somente leitura.
+
+O runner corrigido mantém alertas sonoros/notificação do Windows em sucesso e falha. Não foram enviados ao GitHub CSVs candidatos, conteúdo de jogo, JSON Base64, relatórios detalhados, fingerprints locais ou logs. Esta atualização é apenas documental na branch `work/ptbr-compat`; sem alteração de `main`/upstream, merge, rebase, force-push ou release.
