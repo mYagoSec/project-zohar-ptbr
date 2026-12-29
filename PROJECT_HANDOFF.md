@@ -5643,3 +5643,41 @@ Como o usuário informou que o link do arquivo .ps1 não estava baixando, foram 
 - `x1-prepare-readback-candidates-2fd9d69a.zip` — contém a cópia `.ps1`; SHA-256 do ZIP `6312ee9805999aa19c5cba20a96a880bd47dbf976284b9bf5a89768d4926524e`.
 
 As cópias foram verificadas no ambiente de trabalho. O runner original e seu conteúdo não foram alterados nesta operação. A execução local pelo usuário ainda está pendente; manter a base validada e passar `-BaseRoot D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\base-refresh` para evitar reextração. Nenhum dado do jogo foi incluído nos artefatos.
+
+
+### 29/12/2026 — geração dos seis candidatos de importação concluída
+
+O usuário executou com sucesso o runner corrigido `x1-prepare-readback-candidates.ps1` (SHA-256 `2fd9d69aafb02a2051879b929ac63df9f4ef37a344e811756d78e9f8491e8ad6`) em Windows PowerShell 5.1, usando Python 3.12.10 e a base reextraída/validada na execução anterior. O runner reutilizou a base por `-BaseRoot`, sem repetir a extração.
+
+**Execução concluída**
+- RunRoot: `D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-191225-8a638f24\`
+- Base usada: `D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-184941-f067f992\base-refresh\text\`
+- Candidatos CSV completos: `D:\Zohar-LocalExport-Reports\x1-readback-candidates-20261229-191225-8a638f24\candidate\`
+- Relatórios detalhados do adaptador (privados): `...\adapter-reports\`
+- Logs: `...\logs\`
+- Resumo seguro: `...\candidate-counts-only.json`
+- Os seis CSVs foram confirmados por `CSV=True`; a comparação baseada em Python validou a preservação dos campos protegidos `id`, `context` e `original`. Os CSVs candidatos completos foram escritos, um por família.
+
+**Contagens confirmadas pelo console**
+
+| Família | Base | Bridge | Importadas | Recusadas | Inalteradas | Hide | Lock | Divergências | Sem read-back | Outros | Warnings |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| MAIN | 685 | 382 | 238 | 86 | 58 | 35 | 50 | 0 | 1 | 0 | 0 |
+| OV01 | 1.254 | 799 | 497 | 37 | 265 | 21 | 16 | 0 | 0 | 0 | 0 |
+| OV02 | 104 | 20 | 7 | 9 | 4 | 3 | 0 | 6 | 0 | 0 | 0 |
+| OV10 | 416 | 128 | 8 | 8 | 112 | 3 | 5 | 0 | 0 | 0 | 0 |
+| OV11 | 69 | 8 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| OV12 | 123 | 86 | 2 | 74 | 10 | 8 | 66 | 0 | 0 | 0 | 0 |
+| **Total** | **2.651** | **1.423** | **760** | **214** | **449** | **70** | **137** | **6** | **1** | **0** | **0** |
+
+A soma das seis famílias fecha: 1.423 mappings = 760 importadas + 449 inalteradas + 214 recusadas. As 214 recusas estão inteiramente explicadas por 70 recusas hide, 137 lock, seis divergências de referência e um read-back ausente. Não houve outros motivos nem warnings. A saída do adaptador de código 1 nas famílias com recusas foi intencional/documentada pelo runner; as tabelas CSV foram escritas e verificadas, e não representa falha de geração.
+
+**Interpretação e guardrails**
+- As 760 linhas importadas representam bytes traduzidos recuperados de forma concordante e mapeados às seis tabelas; não equivalem a 760 textos necessariamente distintos, nem a uma porcentagem de cobertura do jogo.
+- `hide` e `lock` permaneceram protegidos, sem opt-ins. Os seis casos com divergência em OV02 permaneceram de fora. As 26 pendências estruturais anteriores continuam excluídas; não foram resolvidas por comprimento/ordem/heurística.
+- Os seis CSVs são candidatos de trabalho, não um mod validado nem um ZPK. Ainda não foram executados `zmod diff`, `zmod check`, criação de pack ou instalação. Nenhuma ISO foi modificada; os drafts anteriores permaneceram intactos.
+- Não solicitar ao usuário os CSVs, relatórios detalhados ou logs completos; usar somente `candidate-counts-only.json` e logs sanitizados se uma próxima auditoria agregada for necessária. Manter conteúdo textual e payloads Base64 apenas localmente no D:.
+
+**Próxima decisão técnica:** fazer revisão agregada dos seis candidatos e confirmar requisitos/limites de `zmod diff` e `zmod check` antes de executar validação formal. Essa fase deverá usar apenas a pasta `candidate` desta execução; não integrar drafts anteriores, não produzir ZPK nem instalar até uma etapa posterior claramente separada.
+
+Nenhum dado do jogo, CSV, dump, JSON Base64 ou relatório detalhado foi enviado ao GitHub. Esta entrada é apenas documentação neste fork, branch `work/ptbr-compat`; sem alteração de `main`/upstream, merge, rebase, force-push ou release.
