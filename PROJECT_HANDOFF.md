@@ -5572,3 +5572,11 @@ Foi preparado um runner local para executar o próximo gate sem depender de o us
 - Os candidatos completos ficam em RunRoot\candidate\<familia>\text\<arquivo.csv>; os relatórios detalhados do adapter ficam em RunRoot\adapter-reports\; stdout/stderr ficam em RunRoot\logs\; o resumo sem strings/bytes fica em candidate-counts-only.json.
 - Confere contagens de base/bridge, preservação de id/context/original e conta as alterações de text. Classifica separadamente recusas hidden, locked, divergências, ausência de read-back e outros motivos.
 - Não executa zmod diff/check, não integra drafts anteriores, não cria ZPK e não instala/edita ISO nem packs. O runner ainda não foi executado pelo usuário; aguardar as contagens do console antes de escolher a próxima operação.
+
+
+#### Correção do SHA-256 do runner entregue
+
+Após uma revisão final do runner PowerShell, o arquivo entregue foi atualizado antes de qualquer execução local. O SHA-256 válido da versão final é:
+b5b16c17e78abfb891d8e4f18d3036b7d6889da26505a4b28192aa51eecbd312
+
+Este hash substitui o hash provisório anotado no complemento anterior. Ainda não há execução local confirmada.
