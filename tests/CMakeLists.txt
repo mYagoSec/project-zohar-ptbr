@@ -373,6 +373,9 @@ if(Python3_FOUND)
     # Every string literal of the game code is decided, and no text of the tables ends inside a
     # font control code (the font would read the next text as the code's operands).
     add_test(NAME text_pass_report COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/text_pass.py report)
+    # Literal percentages in Episode I must not be mistaken for printf's optional space flag.
+    add_test(NAME test_x1_text_pass_conversions
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/test_x1_text_pass_conversions.py)
     add_test(NAME x2_text_pass_report
              COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/text_pass.py --game x2 report)
     add_test(NAME x3_text_pass_report
