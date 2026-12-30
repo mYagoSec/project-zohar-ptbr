@@ -5770,3 +5770,51 @@ Status: 759 linhas não podem ser declaradas aprovadas enquanto a linha recusada
 2. Reprocessar apenas `zmod-check.stdout.txt`/ `stderr.txt` com um parser que aceite o prefixo `note: `; não repetir as duas operações do zmod.
 3. Fazer uma inspeção local metadata-only do registro recusado, preservando o conteúdo de tradução fora do console e do GitHub, para localizar o byte/posição que gera a conversão `a` e confirmar sua semântica. Só então decidir a correção compatível e executar novamente a validação local.
 4. Não gerar/instalar o .zpk enquanto houver erro. Depois, voltar à cobertura restante de cenas/dados, fontes/glyphs e imagens/texturas do Episode I conforme a ordem das seções 8 e 9.
+
+### 29/12/2026 — validação CI 0.5.0 aprovada e diagnóstico redigido dos 760 candidatos
+
+#### Resultado real do GitHub Actions
+A execução `52654847493`, no commit de código `a1d6a47d66e2dfca24b9a3e1d926f6954ed63ba3`, terminou com sucesso:
+- Job `windows-x86_64`: configure, build, CTest, geração de archive e upload do artefato concluídos com `success`.
+- CTest Windows: 20 testes selecionados; **18 passaram, 2 foram skipped e 0 falharam**. `test_zrt` passou (2,30 s) e `test_zstep` passou (0,01 s). Os skips foram `test_text_forms` e `test_zr_image_replace_default`, dependentes de dados/fixtures ausentes no runner hospedado.
+- Job `linux-x86_64` complementar: configure/build/CTest/archive/upload concluídos com `success`; 24 testes selecionados, **21 passaram, 3 foram skipped e 0 falharam**. `test_zrt` e `test_zstep` passaram. Skips: `test_text_forms`, `test_zr_image_replace_default` e `test_x2_render`.
+- Artefato Windows Actions: `zohar-windows-x86_64`, ID `18201099231`, tamanho 33.086.753 bytes, SHA-256 do ZIP enviado `afcd0ab8b6354091f35244bc01289e6796aec774064205ce90f4fe27e41540ac`. Link: https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/52654847493/artifacts/18201099231
+- Artefato Linux Actions: ID `18201569490`; apenas resultado complementar da CI, não é alvo de distribuição deste fork.
+- Job `release`: `skipped`. Nenhuma GitHub Release pública foi criada.
+- Os testes de relógio recém-incluídos foram realmente executados e aprovados em ambos os jobs. Isso valida o porte de sincronização/precisão nos testes automatizados, não substitui um teste de sessão real no PC do usuário.
+
+#### Novo diagnóstico local do ZMOD fornecido pelo usuário
+O usuário executou `ProjectZohar-Zmod-Placeholder-Redacted-Diagnostic.ps1` em Windows PowerShell 5.1 e confirmou:
+| Tabela | Linhas alteradas | Linhas totais |
+|---|---:|---:|
+| `text/agws-game.csv` | 2 | 2 |
+| `text/battle.csv` | 497 | 497 |
+| `text/card-game.csv` | 8 | 8 |
+| `text/casino.csv` | 8 | 8 |
+| `text/menus.csv` | 238 | 238 |
+| `text/title-and-terminal.csv` | 7 | 7 |
+| **Total** | **760** | **760** |
+
+O relatório agora reconhece corretamente as seis notas `note:` do ZMOD e confirma que o candidato possui as seis tabelas e 760 linhas alteradas. O resultado do `zmod check` permanece: **1 erro, 0 conflitos, 0 mods ativos**. O único erro continua em `text/battle.csv`, linha 262, ID `eth_name_increases_rare_item_acquisition_rate10_format2`, com conversão encontrada `a` e esperada vazia.
+
+Metadados redigidos adicionais do registro recusado:
+- Campo decodificado: 44 bytes.
+- Byte `%` localizado no offset 13.
+- O parser de conversões reconhece `a` a partir desse offset; não foi exibida nenhuma string da tradução.
+- `zgc::text_conversions` trata espaço como flag printf válida antes do especificador. Portanto, uma sequência como percentual + espaço + letra `a` em texto corrido PT-BR poderia ser interpretada como `% a`; isso é uma hipótese técnica plausível, não confirmação. O diagnóstico atual não informou os bytes adjacentes suficientes para provar a presença do espaço. Não modificar a linha nem o parser global até confirmar a sequência local de bytes e o uso do campo pelo jogo.
+- O relatório foi salvo localmente em `D:\\Zohar-LocalExport-Reports\\x1-zmod-candidate-validation-20261229-193502-7a1cbc1b\\logs\\zmod-placeholder-redacted-diagnostic.txt`. O script foi somente leitura; não repetiu `zmod diff/check`, não produziu ZPK e não instalou o mod.
+
+#### O que isso comprova — e o que ainda não comprova
+- O caminho de extração/read-back/bridge/adaptador realmente produziu **760 overrides candidatos** a partir de seis famílias de texto do Episode I; os campos protegidos do CSV foram validados antes, e o `zmod diff` gerou o candidato.
+- As 760 alterações não são 760 textos independentes nem a cobertura total do jogo. No mapeamento anterior, as 1.423 associações se dividem em 760 importadas, 449 inalteradas e 214 recusadas por flags hide/lock, seis divergências de referência e um read-back ausente; 26 associações estruturais adicionais continuam ambíguas/excluídas.
+- O `zmod check` não está aprovado enquanto existir o erro. Não há ZPK, instalação do mod ou sessão de jogo com esses 760 overrides. O jogo já havia sido convertido e iniciado anteriormente, mostrando parte da tradução, mas isso não valida este candidato.
+- A cobertura restante de cenas/tabelas de dados, fontes/glyphs e imagens/texturas ainda não foi fechada. O inventário bruto anterior é triagem e não permite calcular uma porcentagem exata de todo o conteúdo PT-BR da ISO.
+- Não declarar o projeto concluído nem inferir cobertura global de 100% a partir do sucesso da CI ou dos 760 registros.
+
+#### Próxima ordem de trabalho
+1. Investigar localmente os bytes adjacentes ao offset 13 do registro recusado, sem exibir a string: confirmar se o byte após `%` é espaço e identificar o offset do `a`; consultar também o caminho runtime da chave para saber se a string é formatada por printf. Se for percentual literal em texto corrido, definir uma representação que preserve a saída exibida e a semântica de formatação, com teste específico; não enfraquecer a validação para todas as tabelas.
+2. Reexecutar o `zmod check` apenas depois de uma correção fundamentada e confirmar zero erros/conflitos; então gerar o ZPK local, verificar seu conteúdo e instalá-lo somente em um perfil de teste separado.
+3. Validar no jogo menus, batalha, cartas, cassino, AGWS e título/terminal cobertos pelas seis tabelas; registrar visualmente/por checklist o que aparece corretamente.
+4. Retomar o inventário e a classificação por recurso de cenas, tabelas binárias, fontes/glyphs e imagens/texturas; somente então estimar cobertura global com denominador demonstrável.
+
+**Estimativa de progresso:** não existe ainda denominador confiável de todo o conteúdo PT-BR da ISO; qualquer percentual único seria uma estimativa de engenharia, não uma medição de cobertura. O progresso mensurável e o trabalho pendente estão separados nos itens acima.
