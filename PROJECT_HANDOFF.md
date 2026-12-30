@@ -5856,3 +5856,15 @@ Metadados redigidos adicionais do registro recusado:
 - Depois da CI: obter o executável Windows construído a partir desta branch e executar novamente somente zmod check na pasta de candidato já existente, com perfil de mods ativos vazio. Exigir seis tabelas/760 linhas, zero erros e zero conflitos antes de criar o ZPK.
 - Após aprovação do pacote: verificar seu conteúdo, ativá-lo somente em perfil isolado e testar os grupos cobertos (menus, batalha, cartas, cassino, AGWS e título/terminal).
 - A documentação do projeto registra que a extração de texto integral de Episode I produz **12.268 linhas em 491 tabelas**. Esse é o universo maior a inventariar/classificar depois do primeiro pacote; não deve ser confundido com as 2.653 entradas das sete tabelas de programa ou usado isoladamente como percentual de tradução.
+
+
+### 30/12/2026 — ajuste da seleção CTest após a primeira execução da correção de percentuais
+
+- A execução #279 / run ID 52660081581 para o código b23342fe660fcdf93adab3823d0c81098c4f06fe concluiu FAILURE em ambos os jobs somente porque o filtro CTest incluía text_pass_report. O relatório já continha uma string literal undecided (8315 literais, 1 undecided) e retorna exit 1 quando existe qualquer uma. A rotina percorre games/x1/src e seus headers incluídos; os arquivos da correção de conversões não pertencem a essa árvore. A execução anterior #277 (antes da inclusão no filtro) havia passado.
+- A compilação do código foi SUCCESS nos dois sistemas. Os testes que cobrem diretamente a correção também passaram: Linux test_x1_fixed_text_tables e test_x1_text; Windows test_x1_fixed_text_tables. test_zrt e test_zstep também passaram. Outros testes selecionados passaram; alguns que dependem de dados locais/fixtures foram skipped. O relatório geral text_pass_report não é evidência de falha na alteração e não será mascarado ou alterado: simplesmente não deve ser usado como gate desta correção.
+- Commit 27f2823671520573c65e0e85642c3be5f9f2d733 — ci: test X1 literal percentage parsing directly.
+  - Retirou apenas text_pass_report do filtro de CTest da CI (continua registrado como teste geral do projeto).
+  - Adicionou tests/test_x1_text_pass_conversions.py, com oito casos para 10% a, 10% of, %a, %d, %s, %%, a flag de espaço no X1 e preservação da flag em X2/X3.
+  - Registrou o novo teste em tests/CMakeLists.txt e incluiu-o no filtro do workflow.
+- Nova execução #280 / run ID 52661714308, HEAD 27f2823671520573c65e0e85642c3be5f9f2d733: em execução quando registrado. Linux já passou da configuração e está compilando; Windows ainda está na configuração. Aguardar build e CTest antes de declarar CI aprovada.
+- Não houve alteração no código de produção entre #279 e #280. A única mudança é o teste Python direcionado e a seleção de CTest; os dois testes C++ relevantes já passaram na primeira execução.
