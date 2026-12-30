@@ -2,7 +2,7 @@
 
 > **Documento principal de continuidade do projeto.** Leia este arquivo inteiro antes de alterar qualquer coisa. Ele registra a finalidade do fork, as regras que não podem ser quebradas, o histórico técnico relevante, o estado real do código, os testes e a próxima ordem de trabalho.
 >
-> Última atualização: **27/12/2026**  
+> Última atualização: **29/12/2026**  
 > Branch documentada: `work/ptbr-compat`  
 > Repositório: [mYagoSec/project-zohar-ptbr](https://github.com/mYagoSec/project-zohar-ptbr)
 
@@ -255,22 +255,18 @@ O pacote foi preparado para instalar `recomplauncher.json` ao lado do executáve
 Arquivo:
 - `.github/workflows/ci.yml`
 
-O workflow upstream tinha uma lacuna: a execução manual com campo `tag` vazio não fazia o configure/build/pacote como se esperava; em vez disso, as etapas de build eram puladas.
+O workflow mantém o gatilho automático `push` exclusivamente para `work/ptbr-compat`, ignorando mudanças limitadas a `PROJECT_HANDOFF.md`, `PROJECT_CONTEXT.md` e `docs/**`. Também possui `workflow_dispatch`, sem gatilho de tag.
 
-Na branch de trabalho, o workflow foi adaptado para este fork pessoal e ficou restrito a **Windows 64 bits (x86_64)**:
-- há um gatilho automático `push` exclusivamente para `work/ptbr-compat`, ignorando mudanças limitadas a `PROJECT_HANDOFF.md`, `PROJECT_CONTEXT.md` e `docs/**`;
-- também há o gatilho `workflow_dispatch` para execuções manuais;
-- não há gatilho de tag;
-- o único valor disponível e padrão do input `target` é `windows-x86_64`;
-- a matriz é fixa em `windows-2022`; passos e builds de Linux/macOS não são executados;
-- os gatilhos `push` e `workflow_dispatch` configuram, compilam, testam, empacotam e enviam o pacote como artefato do workflow;
-- ambos ativam `ZOHAR_BUILD_TESTS`;
-- o CTest seleciona `test_text_forms`, `test_x1_convert`, `test_game_convert`, `test_x1_gsmem`, `test_x1_texture_twin`, `test_x1_render_pack`, `test_x1_font_hd_shadow`, `test_zr_image_replace_default` e `legal_scan_archive`; este último depende da fixture `release_archive`, então o CTest também executa `package_archive`;
-- existe o input `publish`, cujo padrão é `false`; a job `release` só pode publicar em uma execução manual com `publish=true` e uma `tag` informada;
-- o artefato do Actions é separado de uma GitHub Release.
+**Matriz real verificada no YAML atual:**
+- `windows-x86_64` em `windows-2022`: build e pacote da plataforma-alvo do projeto.
+- `linux-x86_64` em `ubuntu-24.04`: job complementar necessário porque parte dos testes de regressão vinculados ao código do jogo usa recursos do GNU linker indisponíveis no Windows. O job atualmente também configura, compila e produz artefato Linux; esse artefato não é o alvo de distribuição deste fork.
+- Não há runner macOS na matriz. Existem etapas condicionais macOS no YAML que não são executadas por esta matriz.
 
-A compilação usa o preset `release`. Não executar builds, testes ou pacotes de Linux/macOS neste fork. A validação mais recente e os resultados efetivamente executados estão registrados no diário de sessão ao final deste documento.
+O input `target` do disparo manual oferece apenas `windows-x86_64`; o input `publish` tem padrão `false`. A job `release` só pode publicar em uma execução manual com `publish=true` e uma `tag` informada. Não iniciar esse fluxo sem pedido explícito.
 
+Os dois jobs executam configure, build, CTest e preparação de artefato. O filtro de CTest inclui `test_text_forms`, `test_zv_filter`, `test_x1_archive`, `test_x1_convert`, `test_x1_battle_sound_data`, `test_game_convert`, `test_x2_sound`, `test_x2_objx`, `test_x2_render`, `test_x1_gsmem`, `test_x1_texture_twin`, `test_x1_render_pack`, `test_x1_font_hd_shadow`, `test_x1_text_overflow`, `test_x1_fixed_text_tables`, `test_x1_uml_picture_resolver`, `test_zmod_tool`, `test_zr_image_replace_default`, `test_settings`, `test_settings_rows`, `test_zstep`, `test_zrt` e `legal_scan_archive`. Os dois últimos testes de clock foram adicionados ao filtro em 29/12/2026 porque o porte de sincronização de voz/frame depende dessas regressões; anteriormente estavam definidos no CMake, mas não eram selecionados pelo CTest do workflow.
+
+O job `release` permanece separado dos artefatos internos do Actions. Nesta etapa, não foi solicitada nem criada qualquer GitHub Release.
 ---
 
 ## 6. Tradução brasileira e como tratá-la — escopo ativo: Episode I
@@ -5736,3 +5732,39 @@ O usuário executou o runner `x1-validate-readback-candidates` em Windows PowerS
 **Próximo diagnóstico necessário:** extrair dos logs existentes somente dados não textuais do erro de placeholder: arquivo/tabela, número da linha, ID e sequências de conversão esperada/encontrada (por exemplo, `%d`/`%s` representados como `d`/`s`). Não mostrar nem solicitar o texto real nem enviar log completo. A implementação `engine/convert/zgc_text_table.cpp::text_conversions` confirma que essas assinaturas são apenas os especificadores `d i o u x X e E f F g G a A c s p n` encontrados em bytes; a mensagem é gerada em `games/x1/convert/x1_text_forms.cpp::text_import`. Determinar o ID com discrepância antes de alterar/omitir qualquer linha.
 
 Status: 759 linhas não podem ser declaradas aprovadas enquanto a linha recusada não for resolvida; não remover validação, não liberar placeholders incompatíveis nem fazer pack/instalação. A contagem 0 exibida pelo runner não é uma contagem real de processamento, é apenas regex defeituoso. Nenhum dado do jogo foi anexado/commitado. Esta documentação é somente no fork, branch `work/ptbr-compat`; sem mudança em `main`/upstream, merge, rebase, force-push ou release.
+
+### 29/12/2026 — atualização upstream 0.5.0, sincronização de áudio/frame e validação ZMOD
+
+#### Estado do upstream e das branches
+- A release mais recente conferida é **0.5.0**, publicada em 28/12/2026. O upstream `main` avançou até `36d4621eeec54cf9d8a057357b28b51fb1963529` em 29/12/2026.
+- A branch `work/ptbr-compat` foi comparada com a `main` do fork: **603 commits à frente e 0 atrás**. HEAD ao registrar este checkpoint: `a1d6a47d66e2dfca24b9a3e1d926f6954ed63ba3`. A `main` do fork continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- A auditoria dos arquivos relevantes confirmou que as correções da release 0.5.0 para leitura de entradas de archive além dos limites do bloco/disco e para buffers de texto maiores do Episode I já estavam presentes no fork, com os arquivos centrais comparados byte a byte com o upstream. O `games/x1/convert/x1_convert.cpp` mantém diferenças próprias do bridge/compatibilidade e não foi sobrescrito.
+- Não foram portadas alterações exclusivas de Episode II/III nem conteúdo fora do escopo ativo.
+
+#### Alterações upstream portadas
+- Commit do fork `e315b73a4419370c5254bbb75161d0a986c8c2ad` — `Port upstream X1 audio clock and frame pacing fixes`, filho do HEAD anterior `4ec41a63d6ab938f2054f2830c363a9b5a92bdd0`.
+- Portadas as correções compartilhadas de `8cb66b8a6c9fdcda2d07972ad38d2436598b5c48` e `36d4621eeec54cf9d8a057357b28b51fb1963529`: relógio de áudio separado do período de tela nativo; sincronização da linha temporal de voz com o vídeo em streams PCM/VAG do Episode I; contabilização de frames atrasados; preservação exata do resto fracionário do phase para impedir drift entre taxas de renderização. Foram incluídos os testes de regressão upstream `test_zrt` e `test_zstep`.
+- Arquivos portados/ajustados: `base/runtime/zstep.cpp`, `tests/test_zstep.cpp`, `games/x1/include/main/xgl_thread.h`, `games/x1/src/main/xgl_render.c`, `games/x1/src/main/xgl_thread.c`, `games/x1/src/main/xgl_sound.c`, `base/runtime/zrt.cpp`, `base/include/zohar/zrt.h`, `tests/test_zrt.cpp`, `app/session.cpp` e `app/settings/display.cpp`.
+- Em `app/session.cpp`, foi preservada a lógica local customizada de entrada do overlay de depuração; somente a inicialização do período nativo do console foi acrescentada. Em `app/settings/display.cpp`, foi acrescentada a atualização do período nativo para o relógio de áudio.
+- Commit `90e759631fe38cf9c367421e96fd429622b13bf0` — `Run frame and audio clock regressions in CI`: adicionou `test_zstep` e `test_zrt` ao filtro CTest do workflow. Esses testes já existiam no CMake, mas não eram executados pelo filtro.
+- Commit `a1d6a47d66e2dfca24b9a3e1d926f6954ed63ba3` — `Align fork version with upstream 0.5.0`: atualizou somente a versão do projeto no `CMakeLists.txt` de 0.4.3 para 0.5.0. Isso não publica uma release.
+- Nenhuma alteração foi feita em `OpokXeno/project-zohar`, na `main` do fork, na ISO ou nos dados locais do jogo. Sem merge, rebase, force-push ou release.
+
+#### GitHub Actions — estado confirmado ao registrar
+- A execução anterior `52296191702`, do commit de código `66892be6f479824ce741fe9594d08af8d52d9feb`, terminou `success` em Linux e Windows; os testes Python de bridge/read-back/inventário, os checks de PowerShell 5.1 no Windows, configure, build, testes sintéticos de conversão e criação do artefato terminaram com sucesso; job `release` = `skipped`. Essa execução é anterior às mudanças de relógio/áudio e não as valida.
+- Execução `52654523104`, iniciada para o commit `e315b73a4419370c5254bbb75161d0a986c8c2ad`, foi cancelada após nova atualização da CI.
+- Execução mais recente visível no momento do checkpoint: `52654730046`, para `90e759631fe38cf9c367421e96fd429622b13bf0`, estado `in_progress`. A atualização posterior de versão `a1d6a47...` foi feita depois do início dessa execução; confirmar que um run atualizado foi iniciado e validar o seu HEAD antes de atribuir sucesso ao código final. **Não há ainda resultado confirmado de build/teste para o HEAD atual `a1d6a47...`.**
+- Nenhum artefato foi publicado como release.
+
+#### Validação local do mod candidato — resultado mais recente do usuário
+- `zmod diff` terminou com exit code 0; auditoria do mod confirmou seis tabelas e 760 linhas alteradas.
+- `zmod check` terminou com **1 erro, 0 conflitos e 0 mods ativos**. Único erro: `text/battle.csv`, linha 262, ID `eth_name_increases_rare_item_acquisition_rate10_format2`; conversões encontradas = `a`, conversões esperadas = vazio. O texto traduzido não foi mostrado nem enviado.
+- O diagnóstico redigido do usuário reportou 0 tabelas porque seu regex esperava que a linha começasse em `text/`; o código de `zmod_tool.cpp` imprime cada resumo com prefixo literal `note: `. Portanto, essa contagem 0 é falha de extração do relatório, não evidência de zero tabelas processadas. Para reler os logs existentes, o padrão deve aceitar `note:\\s*` antes de `text/`; não repetir `zmod diff`/ `zmod check` apenas para corrigir o parser.
+- `zgc::text_conversions` detecta especificadores printf válidos incluindo `a` (conversão hexadecimal de ponto flutuante). A diferença encontrada pode ser um `%a` presente nos bytes importados, mas ainda não foi provado se é um placeholder real ou um sinal de porcentagem literal no texto PT-BR. Não duplicar `%`, remover a linha, ignorar a recusa ou enfraquecer o validador sem diagnóstico da origem.
+- O candidato local continua em `D:\\Zohar-LocalExport-Reports\\x1-zmod-candidate-validation-20261229-193502-7a1cbc1b\\candidate-mod\\`; os logs permanecem em sua subpasta `logs`. Nenhum .zpk foi criado/instalado. As 760 linhas ainda não estão aprovadas como mod.
+
+#### Próxima ordem exata
+1. Confirmar o run mais recente para o HEAD após o bump 0.5.0; verificar que `test_zstep` e `test_zrt` foram efetivamente executados, além de build/testes e pacote Windows. Inspecionar qualquer falha antes de declarar aprovação.
+2. Reprocessar apenas `zmod-check.stdout.txt`/ `stderr.txt` com um parser que aceite o prefixo `note: `; não repetir as duas operações do zmod.
+3. Fazer uma inspeção local metadata-only do registro recusado, preservando o conteúdo de tradução fora do console e do GitHub, para localizar o byte/posição que gera a conversão `a` e confirmar sua semântica. Só então decidir a correção compatível e executar novamente a validação local.
+4. Não gerar/instalar o .zpk enquanto houver erro. Depois, voltar à cobertura restante de cenas/dados, fontes/glyphs e imagens/texturas do Episode I conforme a ordem das seções 8 e 9.
