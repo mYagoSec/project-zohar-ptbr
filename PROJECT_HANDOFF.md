@@ -5737,7 +5737,7 @@ Status: 759 linhas não podem ser declaradas aprovadas enquanto a linha recusada
 
 #### Estado do upstream e das branches
 - A release mais recente conferida é **0.5.0**, publicada em 28/12/2026. O upstream `main` avançou até `36d4621eeec54cf9d8a057357b28b51fb1963529` em 29/12/2026.
-- A branch `work/ptbr-compat` foi comparada com a `main` do fork: **603 commits à frente e 0 atrás no checkpoint do HEAD de código** `a1d6a47d66e2dfca24b9a3e1d926f6954ed63ba3`; após os dois commits documentais seguintes, a contagem atual passou a **605 à frente e 0 atrás**. A `main` do fork continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- A branch `work/ptbr-compat` foi comparada com a `main` do fork: **603 commits à frente e 0 atrás no checkpoint do HEAD de código** `a1d6a47d66e2dfca24b9a3e1d926f6954ed63ba3`. Commits posteriores de manutenção deste handoff são apenas documentais; consulte o GitHub para a contagem atualizada antes do próximo bloco. A `main` do fork continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
 - A auditoria dos arquivos relevantes confirmou que as correções da release 0.5.0 para leitura de entradas de archive além dos limites do bloco/disco e para buffers de texto maiores do Episode I já estavam presentes no fork, com os arquivos centrais comparados byte a byte com o upstream. O `games/x1/convert/x1_convert.cpp` mantém diferenças próprias do bridge/compatibilidade e não foi sobrescrito.
 - Não foram portadas alterações exclusivas de Episode II/III nem conteúdo fora do escopo ativo.
 
@@ -5755,7 +5755,7 @@ Status: 759 linhas não podem ser declaradas aprovadas enquanto a linha recusada
 - Execução `52654523104`, iniciada para o commit `e315b73a4419370c5254bbb75161d0a986c8c2ad`, foi cancelada após nova atualização da CI.
 - Execução `52654730046`, para `90e759631fe38cf9c367421e96fd429622b13bf0`, foi cancelada quando a atualização de versão iniciou uma execução nova.
 - Execução `52654847493`, para o HEAD de código `a1d6a47d66e2dfca24b9a3e1d926f6954ed63ba3` (versão 0.5.0 e filtro CTest atualizado), está `in_progress` nos dois jobs Linux e Windows. No último exame, os jobs já haviam iniciado, mas as etapas Build e Test synthetic disc converters ainda estavam pendentes. **Não há ainda resultado confirmado de build/CTest para esse HEAD.**
-- Os commits documentais `9376cfc4243e294a9790d49cc5c21e1b982e0fa3` e `ad963f0e6010827816a8fc1e94a70b1874ae968d` atualizam somente este handoff e são ignorados pelo filtro `paths-ignore`; o HEAD de código avaliado pela execução continua sendo `a1d6a47...`.
+- Os commits posteriores de atualização do handoff nesta sessão alteram somente `PROJECT_HANDOFF.md` e são ignorados pelo filtro `paths-ignore`; o HEAD de código avaliado pela execução continua sendo `a1d6a47...`.
 - Nenhum artefato foi publicado como release.
 
 #### Validação local do mod candidato — resultado mais recente do usuário
