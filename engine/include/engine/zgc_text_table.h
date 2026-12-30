@@ -26,6 +26,9 @@ std::string format_table_entry(const std::string &key, const std::string &bytes)
 /* The printf conversions of a text, as the program compares them: the letters of every conversion
  * except %%. */
 std::string text_conversions(const std::string &bytes);
+/* As above, but the caller can disable the printf space flag when a game's text tables do not
+ * use it. In Episode I, a space after a literal percentage ("10% a") is ordinary text. */
+std::string text_conversions(const std::string &bytes, bool allow_space_flag);
 
 } // namespace zgc
 

@@ -193,11 +193,16 @@ def encode_literal(data):
 
 
 CONVERSION = re.compile(rb"%[-+ #0]*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|h|ll|l|j|z|t|L)?([diouxXeEfFgGaAcspn%])")
+# Episode I's text tables have literal percentages followed by prose (for example "10% a ...").
+# No Episode I format string uses printf's space flag, so its key metadata must not parse this as
+# a conversion. Episodes II and III retain their existing format grammar.
+CONVERSION_X1 = re.compile(rb"%[-+#0]*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|h|ll|l|j|z|t|L)?([diouxXeEfFgGaAcspn%])")
 
 
 def conversions(data):
     """The conversion letters of a format string in order, without the escaped percent signs."""
-    return "".join(m.group(1).decode() for m in CONVERSION.finditer(data) if m.group(1) != b"%")
+    pattern = CONVERSION_X1 if G == "x1" else CONVERSION
+    return "".join(m.group(1).decode() for m in pattern.finditer(data) if m.group(1) != b"%")
 
 
 # ---------------------------------------------------------------------------------------

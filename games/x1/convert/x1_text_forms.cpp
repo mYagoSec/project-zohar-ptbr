@@ -1157,9 +1157,9 @@ int text_import(ZfsSystem *files, const ZGameTextRow *rows, int count,
                 }
                 if (bytes == at->second.bytes)
                     continue;
-                if (zgc::text_conversions(bytes) != zgc::text_conversions(at->second.bytes)) {
-                    refuse(i, "the text has the conversions \"" + zgc::text_conversions(bytes) +
-                                  "\" where the game passes \"" + zgc::text_conversions(at->second.bytes) +
+                if (zgc::text_conversions(bytes, false) != zgc::text_conversions(at->second.bytes, false)) {
+                    refuse(i, "the text has the conversions \"" + zgc::text_conversions(bytes, false) +
+                                  "\" where the game passes \"" + zgc::text_conversions(at->second.bytes, false) +
                                   "\" (keep %d, %s and the others, in their order)");
                     continue;
                 }

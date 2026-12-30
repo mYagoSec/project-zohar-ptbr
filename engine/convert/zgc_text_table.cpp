@@ -136,6 +136,10 @@ std::string format_table_entry(const std::string &key, const std::string &bytes)
 }
 
 std::string text_conversions(const std::string &bytes) {
+    return text_conversions(bytes, true);
+}
+
+std::string text_conversions(const std::string &bytes, bool allow_space_flag) {
     std::string out;
     const char *text = bytes.c_str();
     const char *end = text + bytes.size();
@@ -143,7 +147,7 @@ std::string text_conversions(const std::string &bytes) {
         if (*p != '%')
             continue;
         const char *q = p + 1;
-        while (q < end && *q && std::strchr("-+ #0", *q))
+        while (q < end && *q && (std::strchr("-+#0", *q) || (allow_space_flag && *q == ' ')))
             q++;
         if (q < end && *q == '*')
             q++;

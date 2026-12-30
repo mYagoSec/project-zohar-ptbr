@@ -2,6 +2,7 @@
 #include "x1_table_forms.h"
 
 #include "engine/zgc_data_table.h"
+#include "engine/zgc_text_table.h"
 #include "zohar/zfs.h"
 #include "zohar/zmod.h"
 #include "ztest.h"
@@ -203,6 +204,16 @@ void expect_cell(const Tables &tables, const char *table_name, const char *id, c
     }
 }
 
+void test_x1_literal_percent_after_space() {
+    const std::string natural = "Rare item acquisition rate increases by 10% a turn.";
+    ZTEST_CHECK_STR(zgc::text_conversions(natural, false).c_str(), "");
+    ZTEST_CHECK_STR(zgc::text_conversions("10% of the total", false).c_str(), "");
+    ZTEST_CHECK_STR(zgc::text_conversions("10% of the total").c_str(), "o");
+    ZTEST_CHECK_STR(zgc::text_conversions("%d %s", false).c_str(), "ds");
+    ZTEST_CHECK_STR(zgc::text_conversions("% d", false).c_str(), "");
+    ZTEST_CHECK_STR(zgc::text_conversions("% d").c_str(), "d");
+}
+
 void expect_only_text_writes(const std::vector<uint8_t> &before, const std::vector<uint8_t> &after,
                              const std::vector<TextWrite> &writes) {
     ZTEST_CHECK_EQ(before.size(), after.size());
@@ -255,6 +266,7 @@ void expect_bad_export(const std::vector<uint8_t> &data, const std::string &dire
 
 int main(int argc, char **argv) {
     const std::string output = argc > 1 ? argv[1] : ".";
+    test_x1_literal_percent_after_space();
     const std::vector<uint8_t> original = fixture();
 
     ZfsSystem *files = zfs_create(1);

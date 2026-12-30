@@ -4278,7 +4278,7 @@ static const X1TextKey x1_text_keys[X1_TEXT_COUNT] = {
     {1, 0xd5467932fb281990ull, ""},
     {1, 0xd3a692f0eee582c0ull, ""},
     {1, 0x5f6970a83054a776ull, ""},
-    {1, 0x630b33f2ffa6ec6dull, "o"},
+    {1, 0x630b33f2ffa6ec6dull, ""},
     {1, 0xe05da04830af3e30ull, ""},
     {1, 0xd43ffb9ae692a898ull, ""},
     {1, 0x79d56e82c6a90295ull, ""},
