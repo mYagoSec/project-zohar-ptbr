@@ -5868,3 +5868,42 @@ Metadados redigidos adicionais do registro recusado:
   - Registrou o novo teste em tests/CMakeLists.txt e incluiu-o no filtro do workflow.
 - Nova execução #280 / run ID 52661714308, HEAD 27f2823671520573c65e0e85642c3be5f9f2d733: em execução quando registrado. Linux já passou da configuração e está compilando; Windows ainda está na configuração. Aguardar build e CTest antes de declarar CI aprovada.
 - Não houve alteração no código de produção entre #279 e #280. A única mudança é o teste Python direcionado e a seleção de CTest; os dois testes C++ relevantes já passaram na primeira execução.
+
+
+### 30/12/2026 — CI #280 aprovada e pacote Windows pronto para revalidar o candidato local
+
+#### CI final
+- Execução GitHub Actions **#280**, run ID **52661714308**, código avaliado **27f2823671520573c65e0e85642c3be5f9f2d733**, conclusão **success** em 30/12/2026.
+- Windows x86_64: build success; CTest **18 passed, 3 skipped, 0 failed** (21 selecionados). Skips por ausência de dados/fixtures no runner: test_x1_battle_sound_data, test_text_forms, test_zr_image_replace_default.
+- Linux x86_64: build success; CTest **22 passed, 4 skipped, 0 failed** (26 selecionados). Skips: test_x1_battle_sound_data, test_text_forms, test_zr_image_replace_default, test_x2_render.
+- A regressão nova test_x1_text_pass_conversions passou nos dois sistemas. test_x1_fixed_text_tables, test_zrt, test_zstep, test_zv_filter, test_x1_archive, test_zmod_tool, package_archive e legal_scan_archive passaram nos dois runners. test_x1_text e test_x1_text_overflow passaram no Linux; o test de runtime test_x1_text não é selecionado no Windows porque usa os wrappers de linker indisponíveis no MSVC.
+- Job release = **skipped**. A aprovação é CI de código/build/teste; não é aprovação do candidato PT-BR nem teste visual no jogo.
+
+#### Artefato Windows inspecionado
+- Artifact GitHub Actions: zohar-windows-x86_64, ID 18204203965, 33.086.978 bytes, SHA-256 13fa044f6701736197932da9f3fd6fcbc277f32c6f81d721c998815694d987ca. É o artefato da run #280, não uma release publicada.
+- O artifact contém o ZIP Windows zohar-0.5.0-windows-x86_64.zip, 33.161.419 bytes, SHA-256 6d9c7fa437b308d24dfd2b7d5184a27cfe05afffbb53bf0cd2a2f9193baf62d0.
+- Conteúdo conferido: zmod.exe é PE32+ console x86-64, 9.184.768 bytes, SHA-256 4b5dcccb7d1a791a6ab19dd12a9004e45639e9b3205c0886aa3fdda4d6179d0e; x1.project.zpk, 46.855 bytes, SHA-256 622bef71e698e761c99670654888ceaadbd6af54c6f241e14f08db5e71665a24. Os dois hashes são verificados pelo runner local.
+- O executável não foi executado neste ambiente Linux. Ainda depende do Windows local para usar os packs de jogo já instalados pelo usuário.
+
+#### Runner local preparado (não executado ainda)
+- Script PowerShell 5.1 criado como artefato local: executar-validacao-x1-ci280.ps1, SHA-256 dd384ce5b5138b8aaf8e0097dca6314562b6e6c32259357ae99032f17aefd663.
+- Bundle de validação preparado: x1-zmod-ci280-validation-bundle.zip, 33.383.534 bytes, 93 entradas, SHA-256 b352c93314f5251641f3f91d4ffd4dd3098c68701a48913cf9534067a0447f97. O bundle contém o diretório Zohar-CI280/, o app build completo, o runner e LEIA-ME.txt.
+- Depois de extrair o bundle diretamente em D:\, executar em Windows PowerShell 5.1:
+  
+      Set-ExecutionPolicy -Scope Process Bypass
+      & 'D:\Zohar-CI280\executar-validacao-x1-ci280.ps1'
+
+- O runner verifica os SHA-256 do zmod.exe e do x1.project.zpk, confirma que candidate-mod contém exatamente mod.toml e os seis CSVs esperados, cria uma pasta separada de mods ativos vazia e executa somente zmod check.
+- O runner mantém a raiz de dados Zohar padrão do Windows (não passa --data-dir nem --pack), como nas validações locais anteriores; informa --project-pack explicitamente apontando para o pack do build CI #280 e usa --mods-folder isolado.
+- PASS exige as contagens exatas já medidas: agws-game.csv 2, battle.csv 497, card-game.csv 8, casino.csv 8, menus.csv 238, title-and-terminal.csv 7; total **6 tabelas / 760 linhas / 0 erros / 0 conflitos / 0 mods ativos**. O resumo local redige detalhes de erro para nunca incluir texto traduzido.
+- Logs e JSON sumarizado são escritos numa pasta nova em D:\Zohar-LocalExport-Reports\x1-zmod-ci280-validation-<timestamp>\. O candidato-fonte, a ISO e os packs existentes não são alterados.
+- **Limite explícito:** o script auxiliar foi criado e inspecionado, mas não foi executado nesta sessão em Windows PowerShell 5.1. O usuário ainda precisa executá-lo localmente com os dados de jogo instalados para concluir a verificação ZMOD.
+- O runner não chama zmod pack, não gera ZPK, não instala nem ativa o mod. Não usar o pacote/test build como release geral.
+
+#### Próximo gate obrigatório
+1. O usuário executa o runner acima e fornece somente o resumo terminal ou zmod-validation-summary.json (sem compartilhar logs completos nem strings).
+2. Se e somente se o resultado for 6/760/0/0/0, criar o ZPK local e verificar seu conteúdo. Caso haja erro, corrigir a causa precisa e repetir apenas o gate necessário.
+3. Depois, instalar o mod somente num perfil de teste isolado e verificar visualmente menus, batalha, cartas, cassino, AGWS e título/terminal.
+4. Só então ampliar a tradução para as outras fontes de texto/cenas, além de recursos binários, fontes/glyphs e assets.
+
+A branch work/ptbr-compat continua separada: comparação no registro mostrou 613 commits à frente e 0 atrás; fork main permanece edad942ec37448c0740d9e282a8aaea24f88583e. Nenhuma release, alteração em upstream, alteração em main, merge, rebase ou force-push.
