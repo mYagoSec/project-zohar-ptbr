@@ -281,13 +281,13 @@ static long decode_literals(const char *p, const char *end, char *out) {
 
 /* The conversions of a format, as tools/port/text_pass.py writes them: the letters of
  * every conversion except %%. */
-static void conversions_of(const char *text, size_t length, char *out, size_t size) {
+static void conversions_of(const char *text, size_t length, int allow_space_flag, char *out, size_t size) {
     size_t n = 0;
     for (const char *p = text; p < text + length; p++) {
         if (*p != '%')
             continue;
         const char *q = p + 1;
-        while (*q && strchr("-+ #0", *q))
+        while (*q && (strchr("-+#0", *q) || (allow_space_flag && *q == ' ')))
             q++;
         if (*q == '*')
             q++;
@@ -358,7 +358,7 @@ static int read_table_file(const ZgsTextGame *game, ZfsFile *file, const char *p
         char *string = text + used;
         string[length] = 0;
         char found[64];
-        conversions_of(string, (size_t)length, found, sizeof(found));
+        conversions_of(string, (size_t)length, game->allow_space_flag, found, sizeof(found));
         if (strcmp(found, game->keys[id].conversions) != 0) {
             fault(game);
             zlog_write(channel(game), ZLOG_ERROR, "%s line %d has the conversions \"%s\" where the program passes \"%s\"",

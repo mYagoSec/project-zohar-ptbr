@@ -101,6 +101,7 @@ int main(int argc, char **argv) {
                       "eth_name_speed_boost_text \"Fast \" \"Boost\\x21\"\r\n"
                       "menu_text \"Men\\303\\274 \\\"\\\\\\t\"\n"
                       "eth_name_self_increase_speed50_format \"Speed %d\"\n"
+                      "eth_name_increases_rare_item_acquisition_rate10_format2 \"Rare item acquisition rate increases by 10% a turn.\"\n"
                       "this line is not an entry\n"
                       "an_entry_the_program_does_not_know \"x\"\n");
     CHECK(zfs_mount_folder(fs, folder, 1, ZFS_FOLDER_SLASHES) == Z_OK);
@@ -110,6 +111,8 @@ int main(int argc, char **argv) {
     CHECK(x1_text_fault_count() == faults + 2 + 1); /* and test_short again */
     CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT), "Fast Boost!") == 0);
     CHECK(strcmp(x1_text(X1_TEXT_OV01_MENU_TEXT), "Men\303\274 \"\\\t") == 0);
+    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_INCREASES_RARE_ITEM_ACQUISITION_RATE10_FORMAT2),
+                 "Rare item acquisition rate increases by 10% a turn.") == 0);
     CHECK(strcmp(test_names[0], "Fast Boost!") == 0);
     CHECK(strcmp(test_short, "Fast ") == 0);
     /* The refused format and the entries the override lacks keep the strings of the pack. */

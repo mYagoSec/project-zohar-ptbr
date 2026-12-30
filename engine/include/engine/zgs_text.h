@@ -65,6 +65,7 @@ typedef struct ZgsTextGame {
     const ZgsTextKey *keys;
     int count;
     ZgsTextState *state;
+    uint8_t allow_space_flag; /* Whether printf's space flag is used by this game's text tables. */
 } ZgsTextGame;
 
 /* The string of an identifier. Never null: an identifier without a string in the mounted

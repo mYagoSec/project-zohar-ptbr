@@ -7,6 +7,7 @@ static ZgsTextState state;
 static const ZgsTextGame game = {
     "x3.text", x3_text_units, (int)(sizeof(x3_text_units) / sizeof(x3_text_units[0])), x3_text_keys, X3_TEXT_COUNT,
     &state,
+    1,
 };
 
 const char *x3_text(X3TextId id) {
