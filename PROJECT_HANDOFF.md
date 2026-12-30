@@ -5818,3 +5818,41 @@ Metadados redigidos adicionais do registro recusado:
 4. Retomar o inventário e a classificação por recurso de cenas, tabelas binárias, fontes/glyphs e imagens/texturas; somente então estimar cobertura global com denominador demonstrável.
 
 **Estimativa de progresso:** não existe ainda denominador confiável de todo o conteúdo PT-BR da ISO; qualquer percentual único seria uma estimativa de engenharia, não uma medição de cobertura. O progresso mensurável e o trabalho pendente estão separados nos itens acima.
+
+
+### 30/12/2026 — correção do falso placeholder de percentual nas tabelas de Episode I
+
+#### Diagnóstico confirmado
+- A chave recusada no candidato, ov01.eth_name_increases_rare_item_acquisition_rate10_format2, pertence à descrição de acessório do programa X1. O fluxo em games/x1/src/ov01/menu.c atribui o texto ao campo de descrição da janela e o envia ao leitor de mensagens; não há formatação printf nesse caminho. Portanto, o sinal de percentual seguido por espaço e texto é literal.
+- O parser comum zgc::text_conversions, a validação X1 em games/x1/convert/x1_text_forms.cpp, o gerador tools/port/text_pass.py e o leitor de runtime engine/support/zgs_text.c tratavam espaço como flag válida de printf. Isso fazia o texto literal % a ser reconhecido como conversão a (float hexadecimal).
+- Havia ainda um falso positivo equivalente na tabela inglesa original: ov01.eth_name_recovers10_f_max_fhp_when_text, em que 10% of era escrito no cabeçalho de metadados como conversão o.
+- A varredura comparativa das sete tabelas originais de X1 (main 685, ov01 1.254, ov02 104, ov10 416, ov11 69, ov12 123 e ssd 2; total **2.653 entradas**) comparou a interpretação anterior com a nova regra. **Exatamente uma entrada teve a assinatura alterada:** ov01.eth_name_recovers10_f_max_fhp_when_text, de o para vazia. Os formatos legítimos restantes mantiveram suas assinaturas; não foi encontrada utilização da flag de espaço nas tabelas de programa X1.
+- X2 e X3 preservam explicitamente a regra anterior: o parâmetro de runtime para aceitar a flag de espaço permanece habilitado nessas duas unidades. O ajuste de gramática de geração também é condicionado a G == x1.
+
+#### Alterações implementadas na branch
+- Commit f5818af759c6601f60e51f28d810d9e1714ea949 — Fix Episode I literal percentage conversion parsing.
+  - Acrescenta overload de zgc::text_conversions(bytes, allow_space_flag); a função sem parâmetro preserva a interpretação antiga.
+  - O importador X1 chama a versão com allow_space_flag=false.
+  - O gerador de metadados usa, apenas para X1, regex sem a flag de espaço.
+  - Corrige no cabeçalho gerado o falso o da entrada original 10% of.
+  - Acrescenta regressões para texto literal 10% a, 10% of, %d, %s e preservação da regra antiga por padrão.
+- Commit b23342fe660fcdf93adab3823d0c81098c4f06fe — Align X1 runtime text parsing and add percent regression tests.
+  - Acrescenta allow_space_flag ao descritor compartilhado de texto; X1 define 0 e X2/X3 definem 1.
+  - Ajusta o leitor de runtime zgs_text.c para respeitar a opção por jogo.
+  - Adiciona à regressão de runtime test_x1_text uma linha sintética com percentual literal e verifica que ela é montada sem fault e preservada exatamente.
+  - Faz test_x1_fixed_text_tables linkar explicitamente o conversor compartilhado.
+  - Inclui test_x1_text e text_pass_report no filtro do CTest da CI.
+- A execução do projeto e os dados de jogo não foram alterados. A correção é exclusivamente no parsing/validação de texto e nos metadados derivados.
+
+#### CI e limites no momento deste registro
+- GitHub Actions run #279, ID 52660081581, iniciado por push do commit b23342fe660fcdf93adab3823d0c81098c4f06fe.
+- No instante deste registro, os jobs Windows e Linux estavam em execução: configuração do Windows ainda ativa; configuração Linux aprovada e compilação Linux ativa. **Nenhum resultado de build/CTest desta correção está aprovado ainda.** Atualizar esta seção quando a execução terminar.
+- A branch work/ptbr-compat está 610 commits à frente e 0 atrás de main; o SHA de main verificado continua edad942ec37448c0740d9e282a8aaea24f88583e. Nenhuma escrita em main, upstream, merge, rebase ou force-push.
+
+#### Estado do candidato local e próximo gate
+- A correção foi fundamentada pelo caminho de exibição e pela varredura das tabelas, mas o candidato local de 760 overrides ainda **não** foi revalidado com o novo executável zmod.exe.
+- O candidato original permanece em D:\Zohar-LocalExport-Reports\x1-zmod-candidate-validation-20261229-193502-7a1cbc1b\candidate-mod\; não foi refeito nem alterado remotamente.
+- Nenhum .zpk foi criado, instalado ou ativado nesta etapa.
+- Depois da CI: obter o executável Windows construído a partir desta branch e executar novamente somente zmod check na pasta de candidato já existente, com perfil de mods ativos vazio. Exigir seis tabelas/760 linhas, zero erros e zero conflitos antes de criar o ZPK.
+- Após aprovação do pacote: verificar seu conteúdo, ativá-lo somente em perfil isolado e testar os grupos cobertos (menus, batalha, cartas, cassino, AGWS e título/terminal).
+- A documentação do projeto registra que a extração de texto integral de Episode I produz **12.268 linhas em 491 tabelas**. Esse é o universo maior a inventariar/classificar depois do primeiro pacote; não deve ser confundido com as 2.653 entradas das sete tabelas de programa ou usado isoladamente como percentual de tradução.
