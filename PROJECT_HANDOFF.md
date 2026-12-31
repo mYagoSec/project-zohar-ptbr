@@ -5955,3 +5955,45 @@ A branch work/ptbr-compat continua separada: comparação no registro mostrou 61
 - Branch `work/ptbr-compat` após o commit 6a8: **616 commits à frente e 0 atrás** da `main` do fork, cujo SHA verificado continua `edad942ec37448c0740d9e282a8aaea24f88583e`.
 - Nenhuma escrita em `main`, nenhum merge/rebase/force-push, nenhuma alteração em `OpokXeno/project-zohar`, nenhuma release ou publicação no catálogo.
 - Nenhuma alteração na ISO, no candidato local, nos packs existentes ou nos dados do usuário.
+
+### 31/12/2026 — catálogo de mensagens Think protegido contra perda silenciosa; preservação no main.zpk comprovada no código
+
+#### Catálogo de mensagens realmente exibidas
+- CI #282, run ID 52945834773, head `6a8f691d3072fde43f92d7a1e2cf492132dd7f38`: **success** em Windows x86_64 e Linux x86_64. Em ambos, a etapa Python `Test X1 battle text catalogue`, Build e `Test synthetic disc converters` passaram. Release permaneceu skipped.
+- O catálogo `battle-texts.csv` registra somente mensagens Think que a execução de batalha realmente abriu. Não enumera strings literais de caminhos condicionais que a execução não percorreu.
+- O relatório anterior guardava até 24 mensagens únicas por batalha, com prévia máxima de 239 bytes, mas não informava quando ultrapassava esses limites. Isso podia esconder perda por truncamento ou saturação.
+- Commit `27b242f284ca038fe9cd2f0febb299a97177f0dd` — amplia `games/x1/port/x1_battle_report.c`:
+  - Calcula hash e comprimento do texto completo antes de guardá-lo, para não confundir mensagens longas que compartilham o mesmo prefixo armazenado.
+  - Continua guardando até 24 prévias por batalha, mas mede o comprimento em bytes original e marca cada texto truncado.
+  - Registra `texts_truncated` (quantidade de textos únicos armazenados com prévia truncada) e `text_events_dropped` (eventos de mensagem que não puderam ser registrados depois de esgotar o limite de textos únicos; eventos repetidos nessa condição também contam).
+  - Serializa `text_byte_lengths` e `text_truncated_flags` paralelamente à lista `texts`.
+- A saída `battle-texts.csv` agora inclui tamanho em bytes, flag de truncamento, eventos não registrados e o estado `report_storage_complete`.
+- A função gera também `battle-texts-summary.csv`, uma linha por batalha executada, inclusive execuções sem relatório, com contagens, resultado e status da captura. Valores `unknown` identificam relatórios antigos sem os metadados novos. `yes`/ `no` se referem somente à capacidade de armazenamento do relatório, não à cobertura de todos os caminhos condicionais do jogo.
+- O teste Python foi ampliado para cobrir caminhos `pathlib.Path` e strings, vírgulas/quebras de linha, textos repetidos em batalhas diferentes, mensagem longa truncada, eventos perdidos pelo limite, relatório antigo sem metadados e execução sem relatório.
+- CI #283 / run ID 52947506374 falhou na etapa Python por uma incompatibilidade concreta: o teste passava `pathlib.Path`, e o helper usava `path.lower()`. O log apontou `AttributeError: 'PosixPath' object has no attribute 'lower'`; não houve falha de compilação C.
+- Commit `deb192c0c1fd106cbcafe81cdcf5974fb6fd8370` corrige a entrada com `os.fspath` e cria o caminho do relatório-companheiro com `os.path.splitext`.
+- CI #284 (head deb192...) foi cancelada pela nova alteração de teste antes de concluir. Não contar como aprovação.
+- Commit `49f291c2afdd7f56d10f15969e374d45de418792` — adiciona regressão ao `tests/test_x1_convert.cpp`, incluindo `data\\yamamoto\\think\\think001.bin` no disco sintético e verificando que o arquivo lógico é lido byte a byte do `main.zpk`. Ajusta as contagens do cenário de conversão/resume para o novo sétimo arquivo.
+- CI #285, run ID 52947949373, avalia o HEAD atual `49f291c2afdd7f56d10f15969e374d45de418792`; estava pending quando este registro foi escrito. Confirmar antes de declarar a regressão aprovada.
+
+#### Preservação dos 93 recursos Think na conversão
+- Revisão estática de `games/x1/convert/x1_convert.cpp`, função `convert_main_pack`, e de `docs/x1/conversion.md` confirma:
+  1. Os três `ArchiveGroup` são abertos.
+  2. O conversor percorre todos os `ArchiveFile` de cada grupo, sem filtro de caminho que exclua `data\\yamamoto\\think\\`.
+  3. Recursos sem flag de compressão são escritos com seu caminho original e bytes lidos do disco.
+  4. Recursos marcados como packed passam pela mesma decisão do leitor original: ARX válido é expandido para os bytes lógicos; payload que falha o teste de cabeçalho/flags é preservado no formato armazenado.
+  5. O pack é verificado e o runtime lê esses recursos do `main.zpk`.
+- Portanto, não há evidência para criar overrides/mods redundantes dos 93 Think binários apenas porque seus bytes diferem entre as ISOs. A conversão já leva os dados lógicos da ISO de origem ao `main.zpk`; o novo teste sintético prova especificamente o caminho de um Think raw não comprimido quando a CI #285 passar.
+- Limite: a inspeção aqui é da implementação e do teste sintético. Não abrimos o `main.zpk` real do usuário nesta sessão nem comparamos os 93 arquivos locais individualmente. A validação local desses payloads permanece desnecessária para decidir criar um mod de substituição em lote; primeiro deve-se usar o pack já convertido e catalogar o que o runtime realmente mostra.
+
+#### Próxima ordem
+1. Confirmar CI #285: novo helper Python, build Windows/Linux, teste de conversão com Think e os testes sintéticos selecionados.
+2. Se aprovada, preparar uma execução local simples do battle sweep sobre o `main.zpk` já convertido pelo usuário, priorizando `--story` para catalogar as batalhas alcançáveis durante a campanha. O resultado esperado são `battle-texts.csv` e `battle-texts-summary.csv`; não pedir ZIP de 168 MB, upload das ISOs ou token GitHub.
+3. Conferir o estado de armazenamento de cada linha e comparar as mensagens realmente observadas com a origem da tradução. Só desenhar um importador/relayout de Think se a evidência mostrar que algum texto PT-BR necessário não chega corretamente do pack ao runtime.
+4. Retomar outras famílias PT-BR de Episode I depois de catalogar as mensagens Think e confirmar o alcance do conteúdo já preservado automaticamente.
+5. Manter o gate manual do candidato ZMOD de 760 overrides pausado, fora do caminho crítico, até existir um procedimento simples que não repita a fricção anterior.
+
+#### Integridade do fork
+- HEAD de código no momento do registro: `49f291c2afdd7f56d10f15969e374d45de418792`.
+- Branch `work/ptbr-compat`: 620 commits à frente e 0 atrás da `main` do fork; `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- Nenhuma escrita em `main`, upstream, merge, rebase, force-push, release ou publicação no catálogo. Nenhuma ISO, pack real ou dado do usuário foi enviado ao repositório.
