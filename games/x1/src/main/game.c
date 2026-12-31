@@ -2122,6 +2122,9 @@ void x1_Game(void) {
                 x1_StepPhase += x1_Step.dt;
                 continue;
             }
+            /* A preceding non-tick piece may have updated the camera's global fog. Clear it
+             * before the logic frame so field modes and battles start from a clean state. */
+            x1_nmlModelSetGlobalFogReset();
             x1_FieldStepTick();
             x1_GameCfPlayerPieceStop();
             x1_StepPhase = 0.0f;
