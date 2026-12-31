@@ -59,15 +59,14 @@ def write_battle_texts_csv(path, records, battles):
     239 source bytes per message. The companion summary flags report overflow/truncation.
     Repeated text in different battles is kept because its provenance differs.
     """
+    path = os.fspath(path)
     definitions = {
         battle["id"]: battle
         for battle in battles
         if isinstance(battle, dict) and battle.get("id")
     }
     written = 0
-    summary_path = (
-        path[:-4] + "-summary.csv" if path.lower().endswith(".csv") else path + "-summary.csv"
-    )
+    summary_path = os.path.splitext(path)[0] + "-summary.csv"
     with open(path, "w", newline="", encoding="utf-8") as handle, open(
         summary_path, "w", newline="", encoding="utf-8"
     ) as summary_handle:
