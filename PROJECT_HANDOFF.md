@@ -6066,3 +6066,31 @@ A branch work/ptbr-compat continua separada: comparação no registro mostrou 61
 3. Depois do relatório local, verificar coverage, mensagens truncadas e batalhas sem relatório; manter CSV e textos do jogo locais até selecionar o necessário.
 4. Prosseguir com as próximas famílias PT-BR de Episode I; ZMOD de 760 overrides permanece fora do caminho crítico.
 
+### 31/12/2026 — CI #290: runner ASCII/Windows portability e kit de coleta gerado
+
+- GitHub Actions run #290, ID 52954528465, HEAD avaliado `8a51c3d055c69872a6777970b54e740d224856bc`: conclusão global **success**.
+- Windows x86_64:
+  - PowerShell 5.1 parse + guarda ASCII: success.
+  - Build: success.
+  - Test synthetic disc converters: success.
+  - Preparação do kit Windows: success.
+  - Upload do artefato: success.
+- Linux x86_64: job completed, conclusão success.
+- O runner PowerShell foi convertido para ASCII e invoca Python via `$Python.Path`, evitando dependência de BOM/codepage no Windows PowerShell 5.1.
+- O sweep agora escolhe processo por plataforma: Windows usa `CREATE_NEW_PROCESS_GROUP` + `Popen.kill()`; POSIX mantém `stdbuf -oL`, `start_new_session` e `killpg`. O teste Python exercita os dois caminhos e o runner passa `--no-gdb`, portanto não tenta GDB em timeout.
+- O kit inclui o aplicativo Windows staged, `zscript.exe`, scripts de sweep, arquivos de mapa necessários e o PowerShell runner. O artefato Actions tem nome `x1-battle-text-sweep-windows`, ID 18325063196, retenção de 30 dias.
+- O pacote local normalizado entregue como `x1-battle-text-sweep-windows.zip` mantém diretórios com separadores ZIP portáveis e exclui ISO, `main.zpk`, saves e dados reais do usuário. O script lê o `main.zpk` existente em `%APPDATA%\\zohar\\data\\x1\\main.zpk`, sem alterá-lo, e grava relatórios em `D:\\Zohar-LocalExport-Reports\\`.
+- **Limite:** o ZIP/runner ainda não foi executado no PC local do usuário. O teste PowerShell da CI valida sintaxe e conteúdo, não substitui a execução de runtime no pack dele.
+
+#### Próximo passo local — um único comando
+Depois de extrair o ZIP para uma pasta, executar no Windows PowerShell 5.1:
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+& 'D:\X1-Battle-Text-Sweep\Run-X1BattleTextSweep.ps1'
+```
+O nome da pasta de extração pode ser escolhido pelo usuário, ajustando apenas o caminho da segunda linha. O runner usa o pack padrão do perfil Zohar e suporta `-PackPath` caso ele esteja em outro local. Compartilhar depois somente a contagem final e os status de truncamento/perda; manter o CSV com textos do jogo local até selecionar mensagens específicas.
+
+#### Integridade do fork
+- HEAD antes desta atualização documental: `8a51c3d055c69872a6777970b54e740d224856bc`.
+- Fork `main` permaneceu em `edad942ec37448c0740d9e282a8aaea24f88583e`; branch `work/ptbr-compat` estava 627 commits à frente e 0 atrás.
+- Nenhuma escrita em `main`/upstream, nenhum merge/rebase/force-push, release ou publicação.
