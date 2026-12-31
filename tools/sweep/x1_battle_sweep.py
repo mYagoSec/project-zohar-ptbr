@@ -66,7 +66,8 @@ Output folder (default: x1-battlesweep in the system temporary folder):
     battles.csv          the table of all battle definitions, with the result of each
     results.jsonl        one record per battle, the source of everything else (restart point)
     results.csv          one row per battle that ran
-    battle-texts.csv     unique player-visible Think messages observed per battle (report-capped)
+    battle-texts.csv         unique player-visible Think messages observed per battle
+    battle-texts-summary.csv per-battle message totals and report truncation/overflow status
     summary.txt          outcomes and causes, sorted by how many battles each one blocks
     captures/<id>_mid.jpg, <id>_last.jpg   a frame in the middle of the battle and its last frame
     sheets/sheet_NNN.jpg contact sheets, 10 battles per sheet (middle and last frame side by side)
@@ -1139,7 +1140,7 @@ def write_outputs(args, battles, records):
         f"turns: party {sum(r['report']['battle']['turns']['party'] for r in reached)} "
         f"enemies {sum(r['report']['battle']['turns']['enemies'] for r in reached)}, "
         f"effects started {total('effects_started')}, battle messages {total('messages')}",
-        f"unique displayed battle text rows: {battle_text_count} (up to 24 per battle)",
+        f"unique displayed battle text rows: {battle_text_count}; see battle-texts-summary.csv for truncation/overflow status",
         "", "Causes, by the number of battles each one blocks: [battles that met it and did not end ok]",
         "then all battles that met it.", ""]
 

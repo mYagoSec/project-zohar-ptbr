@@ -86,8 +86,13 @@ static struct {
     int object_count;
     unsigned long objects_created, objects_dropped;
     char texts[BATTLE_TEXT_LIMIT][BATTLE_TEXT_SIZE];
+    unsigned long long text_hashes[BATTLE_TEXT_LIMIT];
+    unsigned int text_lengths[BATTLE_TEXT_LIMIT];
+    unsigned char text_truncated[BATTLE_TEXT_LIMIT];
     int text_count;
     unsigned long messages;
+    unsigned long text_events_dropped;
+    unsigned long texts_truncated;
     unsigned long long asserts_begin[3], asserts_end[3];
     unsigned int script_faults_begin, script_faults_end;
     BattleNote notes[BATTLE_NOTE_LIMIT];
@@ -136,6 +141,20 @@ void x1_run_report_battle_end(int result) {
     active = 0;
     if (!battle.turn_limit_reached)
         close_battle();
+}
+
+/* Hash the complete source bytes so two long messages sharing the stored prefix are not
+ * mistaken for the same text. The report keeps only a bounded preview, but tracks its full
+ * byte length and whether that preview was truncated. */
+static unsigned long long battle_text_hash(const char *text) {
+    const unsigned char *at = (const unsigned char *)text;
+    unsigned long long hash = 14695981039346656037ull;
+
+    while (*at != 0) {
+        hash ^= (unsigned long long)*at++;
+        hash *= 1099511628211ull;
+    }
+    return hash;
 }
 
 void x1_run_report_battle_event(int event, int a, int b, const char *text) {
@@ -205,15 +224,38 @@ void x1_run_report_battle_event(int event, int a, int b, const char *text) {
             battle.objects_dropped++;
         }
         break;
-    case X1_BATTLE_EVENT_MESSAGE:
+    case X1_BATTLE_EVENT_MESSAGE: {
+        size_t text_length;
+        size_t copy_length;
+        unsigned long long hash;
+
         battle.messages++;
         if (!text)
             break;
-        for (i = 0; i < battle.text_count && strncmp(battle.texts[i], text, BATTLE_TEXT_SIZE - 1) != 0; i++) {
+        text_length = strlen(text);
+        hash = battle_text_hash(text);
+        for (i = 0; i < battle.text_count; i++) {
+            if (battle.text_hashes[i] == hash && battle.text_lengths[i] == (unsigned int)text_length)
+                break;
         }
-        if (i == battle.text_count && battle.text_count < BATTLE_TEXT_LIMIT)
-            snprintf(battle.texts[battle.text_count++], BATTLE_TEXT_SIZE, "%s", text);
+        if (i < battle.text_count)
+            break;
+        if (battle.text_count >= BATTLE_TEXT_LIMIT) {
+            /* Count every message event that could not be represented after the unique-text cap. */
+            battle.text_events_dropped++;
+            break;
+        }
+        i = battle.text_count++;
+        copy_length = text_length < sizeof(battle.texts[i]) ? text_length : sizeof(battle.texts[i]) - 1;
+        memcpy(battle.texts[i], text, copy_length);
+        battle.texts[i][copy_length] = '\\0';
+        battle.text_hashes[i] = hash;
+        battle.text_lengths[i] = (unsigned int)text_length;
+        battle.text_truncated[i] = (unsigned char)(copy_length < text_length);
+        if (battle.text_truncated[i])
+            battle.texts_truncated++;
         break;
+    }
     case X1_BATTLE_EVENT_SETTLEMENT:
         if (!battle.settlement) {
             battle.settlement = 1;
@@ -321,6 +363,16 @@ void x1_battle_report_write(ZreportWriter *w, int map, int set) {
     for (i = 0; i < battle.text_count; i++)
         zreport_string(w, 0, battle.texts[i]);
     zreport_end_array(w);
+    zreport_begin_array(w, "text_byte_lengths", 0);
+    for (i = 0; i < battle.text_count; i++)
+        zreport_uint(w, 0, battle.text_lengths[i]);
+    zreport_end_array(w);
+    zreport_begin_array(w, "text_truncated_flags", 0);
+    for (i = 0; i < battle.text_count; i++)
+        zreport_int(w, 0, battle.text_truncated[i]);
+    zreport_end_array(w);
+    zreport_uint(w, "texts_truncated", battle.texts_truncated);
+    zreport_uint(w, "text_events_dropped", battle.text_events_dropped);
     zreport_uint(w, "log_dropped", battle.notes_dropped);
     zreport_begin_array(w, "log", 1);
     for (i = 0; i < battle.note_count; i++) {
