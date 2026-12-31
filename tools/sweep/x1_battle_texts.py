@@ -1,5 +1,6 @@
 """CSV exports of player-visible Think messages observed during an X1 battle sweep."""
 
+import base64
 import csv
 import os
 
@@ -14,6 +15,9 @@ BATTLE_TEXT_FIELDS = (
     "unique_text_count",
     "message_events",
     "text_bytes",
+    "text_preview_bytes",
+    "text_preview_hex",
+    "text_preview_base64",
     "text_truncated",
     "texts_truncated",
     "text_events_dropped",
@@ -57,7 +61,11 @@ def write_battle_texts_csv(path, records, battles):
     messages that the tested execution actually opened; unexecuted conditional paths are
     not enumerated. The game's report stores at most 24 unique messages per battle and
     239 source bytes per message. The companion summary flags report overflow/truncation.
-    Repeated text in different battles is kept because its provenance differs.
+    Repeated text in different battles is kept because its provenance differs. The JSON writer
+    escapes each source byte >= 0x80 as U+00XX; the text column is therefore a Latin-1 byte
+    carrier, not a claim that the game used Unicode. Preview HEX and Base64 recover the exact
+    stored bytes. If a row is truncated, those columns contain only the stored preview;
+    text_bytes keeps the original full byte length.
     """
     path = os.fspath(path)
     definitions = {
@@ -113,6 +121,9 @@ def write_battle_texts_csv(path, records, battles):
                 length = _parallel_value(lengths, index)
                 flag = _parallel_value(truncated_flags, index)
                 text_truncated = "unknown" if flag == "" else ("yes" if bool(flag) else "no")
+                # zreport maps each source byte to the same U+00XX code point in JSON.
+                # Latin-1 encoding reverses that carrier exactly, including control bytes.
+                preview_bytes = value.encode("latin-1")
                 writer.writerow({
                     "battle_id": battle_id,
                     "think": battle.get("think", definition.get("think", "")),
@@ -124,6 +135,9 @@ def write_battle_texts_csv(path, records, battles):
                     "unique_text_count": len(valid_texts),
                     "message_events": battle.get("messages", ""),
                     "text_bytes": length,
+                    "text_preview_bytes": len(preview_bytes),
+                    "text_preview_hex": preview_bytes.hex(),
+                    "text_preview_base64": base64.b64encode(preview_bytes).decode("ascii"),
                     "text_truncated": text_truncated,
                     "texts_truncated": battle.get("texts_truncated", ""),
                     "text_events_dropped": battle.get("text_events_dropped", ""),

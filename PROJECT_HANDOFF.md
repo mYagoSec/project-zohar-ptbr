@@ -5997,3 +5997,47 @@ A branch work/ptbr-compat continua separada: comparação no registro mostrou 61
 - HEAD de código no momento do registro: `49f291c2afdd7f56d10f15969e374d45de418792`.
 - Branch `work/ptbr-compat`: 620 commits à frente e 0 atrás da `main` do fork; `main` continua em `edad942ec37448c0740d9e282a8aaea24f88583e`.
 - Nenhuma escrita em `main`, upstream, merge, rebase, force-push, release ou publicação no catálogo. Nenhuma ISO, pack real ou dado do usuário foi enviado ao repositório.
+
+### 31/12/2026 — CI #288 aprovada; kit autônomo para catálogo das mensagens Think
+
+#### CI #288 — confirmação de código e conversão
+- GitHub Actions run **#288**, ID **52950286393**, HEAD avaliado `6b58e36ac77fb3642641198b078d079cf6c1a911`: **success** em Windows x86_64 e Linux x86_64.
+- Nos dois runners: Configure, Build e Test synthetic disc converters terminaram com sucesso. Job release = skipped; nenhuma release pública foi criada.
+- O conjunto inclui o teste de conversão `test_x1_convert` com um recurso raw sintético em `data\\yamamoto\\think\\think001.bin`; a leitura de volta do `main.zpk` foi comparada byte a byte com o payload de entrada.
+- A CI também validou a correção do terminador NUL do relatório, a regressão de neblina na entrada/logic tick de batalha e as duas correções recentes do bridge MAIN para distinguir as células Quit de loja pelo dono real do ponteiro.
+- Commits do usuário preservados:
+  - `11af18a03cab53de26b1e42c14c91c0996ddcbf8` — override de endereço para `menu_shop_quit_text_2`, com evidência dos slots 3/7 do array `msg00_1_0036DB30`.
+  - `6b58e36ac77fb3642641198b078d079cf6c1a911` — regressão que verifica alias `msg00.1` → `msg00_1_0036DB30`, índice 3 e método `elf-address+pointer-index`.
+- CI #286/run 52948206646 falhou nos dois builds por uma constante de caractere multibyte no NUL terminador do texto do relatório. Commit `961c90776d74aa8259ce7ac04b35ab2303def8bf` corrigiu a linha para `'\\0'`. CI #287/run 52949134603 foi cancelada pela chegada dos dois commits de bridge; não foi contada como aprovação. A #288 é a primeira execução completa aprovada após a correção.
+
+#### Relatório Think com bytes preservados
+- A representação JSON do escritor `zreport` mapeia cada byte do texto original para o code point U+00XX. O CSV não deve presumir UTF-8 nem uma codepage específica.
+- `tools/sweep/x1_battle_texts.py` amplia `battle-texts.csv` com `text_preview_bytes`, `text_preview_hex` e `text_preview_base64`. O campo de texto legível é um carrier Latin-1 reversível; HEX/Base64 recuperam exatamente os bytes da prévia. Se houver corte, `text_bytes` informa o tamanho integral e os campos de bytes representam apenas a prévia armazenada.
+- `tests/test_x1_battle_texts.py` adiciona bytes sintéticos altos e de controle (incluindo newline) para verificar que a conversão HEX/Base64 é reversível, além das regressões de multiline, truncamento, eventos perdidos, relatórios antigos e batalhas sem relatório.
+- O limite de captura do runtime continua explícito: até 24 textos únicos por batalha, prévia de até 239 bytes. `texts_truncated`, `text_events_dropped` e `report_storage_complete` impedem tratar uma amostra parcial como completa.
+
+#### Kit local simplificado — próximo gate de runtime
+- Foi acrescentado `--zscript` à CLI do sweep, com fallback Windows para `zscript.exe`, para permitir que o pacote autocontido passe o executável da ferramenta explicitamente.
+- `--no-captures` omite os argumentos de gravação de PNG e as folhas de contato, mas **não desativa a renderização do jogo**. Os relatórios de batalha e as mensagens capturadas continuam ativos.
+- Novo runner `tools/sweep/Run-X1BattleTextSweep.ps1`, compatível com Windows PowerShell 5.1:
+  - usa por padrão o pack existente `%APPDATA%\\zohar\\data\\x1\\main.zpk` em modo somente leitura;
+  - executa somente as batalhas alcançáveis pela história (`--story`), com piloto v3 e sem capturas/GDB;
+  - apresenta progresso percentual e ETA conforme as batalhas terminam;
+  - toca som e exibe notificação ao terminar;
+  - grava resultados em uma pasta nova sob `D:\\Zohar-LocalExport-Reports\\`.
+- A CI prepara um ZIP separado `x1-battle-text-sweep-windows.zip`, com o app Windows construído, `zscript.exe`, scripts Python e fontes estáticas mínimas de mapa necessárias para a análise da campanha. O artefato Actions `x1-battle-text-sweep-windows` tem retenção de 30 dias.
+- O workflow testa a sintaxe PowerShell 5.1 e o teste Python valida o caminho explícito de `zscript` e a opção de não gravar capturas.
+- **Limite:** o ZIP e o runner ainda não foram executados no Windows do usuário. A compilação e os testes da próxima CI precisam aprovar a geração/empacotamento do kit; depois, o gate local é uma única execução de `Run-X1BattleTextSweep.ps1`. Isso não substitui a comparação visual final no jogo.
+- Os CSVs contêm mensagens do jogo e permanecem localmente no D:. Não enviar ISO, `main.zpk`, logs integrais ou dados de jogo ao GitHub.
+
+#### Próxima ordem
+1. Confirmar a próxima CI: Python do catálogo, teste da opção `--no-captures`/caminho `--zscript`, build/testes Windows e Linux, parser PowerShell e geração do kit ZIP Windows.
+2. Depois de o artefato existir, entregar o ZIP e pedir somente a execução do único runner PowerShell no Windows. O script usa o `main.zpk` já instalado e não pede token, anexos, ZIPs de ISO ou recompilação local.
+3. A partir de `battle-texts-summary.csv`, verificar batalhas sem relatório, mensagens truncadas e eventos descartados; usar `battle-texts.csv` localmente para conferir o texto realmente exibido.
+4. Manter o gate manual ZMOD dos 760 overrides pausado. Não gerar nem instalar ZPK até existir um procedimento simples e aprovado.
+5. Depois do catálogo Think, retomar as demais famílias PT-BR de Episode I, classificando o que já chega automaticamente pelo pack convertido antes de criar novos overrides.
+
+#### Integridade do fork após CI #288
+- HEAD-base desta atualização: `6b58e36ac77fb3642641198b078d079cf6c1a911`.
+- Antes do novo commit, `work/ptbr-compat` estava **625 commits à frente e 0 atrás**; fork `main` continuava em `edad942ec37448c0740d9e282a8aaea24f88583e`. Com esta atualização de código/documentação, a branch passa a 626 commits à frente e 0 atrás.
+- Nenhuma escrita em fork `main` ou upstream, nenhum merge/rebase/force-push, nenhuma release/publicação e nenhum dado real do usuário foi enviado ao repositório.

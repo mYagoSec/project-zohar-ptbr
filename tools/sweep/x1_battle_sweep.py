@@ -71,6 +71,7 @@ Output folder (default: x1-battlesweep in the system temporary folder):
     summary.txt          outcomes and causes, sorted by how many battles each one blocks
     captures/<id>_mid.jpg, <id>_last.jpg   a frame in the middle of the battle and its last frame
     sheets/sheet_NNN.jpg contact sheets, 10 battles per sheet (middle and last frame side by side)
+    (both image outputs are omitted with --no-captures; the game still renders normally)
     logs/<id>.txt        the last lines of the log of each battle that did not end ok
 
 Outcome of a run: ok, fault (the battle met assertion reports, script faults, stand-ins or
@@ -82,7 +83,7 @@ escaped, turn_limit, running (still on at the frame limit), none.
 Usage:
     x1_battle_sweep.py [--out DIR] [--ids 68.0,0.5 | --ids-file FILE | --think 68 | --story] [--redo]
                        [--jobs N] [--frames N] [--turns N] [--timeout S] [--report-only]
-                       [--policy v3 [--level N | --level story] [--escalate N]] [--set KEY=VALUE]
+                       [--no-captures] [--policy v3 [--level N | --level story] [--escalate N]] [--set KEY=VALUE]
 """
 import argparse
 import collections
@@ -259,6 +260,16 @@ def think_map_table():
     return {index: word for index, word in enumerate(words)}
 
 
+def battle_zscript_path(args):
+    """Path to zscript, including an explicit .exe path for packaged Windows runs."""
+    explicit = getattr(args, "zscript", "")
+    if explicit:
+        return os.path.abspath(explicit)
+    candidate = os.path.join(os.path.dirname(args.zohar), "..", "tools", "zscript")
+    if os.name == "nt" and not os.path.isfile(candidate) and os.path.isfile(candidate + ".exe"):
+        candidate += ".exe"
+    return candidate
+
 def read_entry(zscript, pack, key):
     out = subprocess.run([zscript, "cat", pack, key], capture_output=True)
     return out.stdout if out.returncode == 0 else None
@@ -270,7 +281,7 @@ def list_battles(args):
     stage, init, turn start and turn end script offsets) up to a spawn list offset of 0. A
     spawn list has 8-byte entries (character id, position, attack and damage script offsets)
     up to a character id of 0, five at most (entryPhase35)."""
-    zscript = os.path.join(os.path.dirname(args.zohar), "..", "tools", "zscript")
+    zscript = battle_zscript_path(args)
     field_maps = think_map_table()
     battles = []
     for think in range(THINK_FILES):
@@ -528,7 +539,7 @@ class StoryOrder:
 
 def story_battles(args, known):
     """The battles the story reaches (see the module text), {id: {"scenes": [...], "event": N}}."""
-    zscript = os.path.join(os.path.dirname(args.zohar), "..", "tools", "zscript")
+    zscript = battle_zscript_path(args)
     numbers = map_numbers()
     think_map = {word: index for index, word in sorted(think_map_table().items(), reverse=True) if word}
     keys = subprocess.run([zscript, "list", args.pack], capture_output=True, text=True).stdout.split()
@@ -744,6 +755,13 @@ def story_full_party(battle_id, args):
     return ".".join(str(v) for v in max(full)[1]) if full else ""
 
 
+def battle_capture_arguments(args, work):
+    """Saved screenshot options; omitting them does not disable game rendering."""
+    if args.no_captures:
+        return []
+    return ["--capture", os.path.join(work, "f%05d.png"), "--capture-every", str(args.capture_every)]
+
+
 def run_battle_once(battle_def, args, level, party=""):
     battle_id = battle_def["id"]
     work = os.path.join(args.out, "runs", battle_id)
@@ -757,9 +775,8 @@ def run_battle_once(battle_def, args, level, party=""):
             game_arg += f",party={party}"
     command = [args.zohar, "--game", "x1", "--pack", args.pack, "--data-dir", os.path.join(work, "data"),
                "--hidden", "--step", "--frames", str(args.frames), "--replay", args.recording,
-               "--game-arg", game_arg,
-               "--report", os.path.join(work, "report.json"),
-               "--capture", os.path.join(work, "f%05d.png"), "--capture-every", str(args.capture_every)]
+               "--game-arg", game_arg, "--report", os.path.join(work, "report.json")]
+    command += battle_capture_arguments(args, work)
     for setting in args.set:
         command += ["--set", setting]
     record = {"id": battle_id, "think": battle_def["think"], "set": battle_def["set"], "outcome": "ok",
@@ -825,9 +842,10 @@ def run_battle_once(battle_def, args, level, party=""):
                          "running": "running"}.get(battle["outcome"], battle["outcome"])
     record["log_tail"] = x1_sweep.tail(log_path, 40)
     record["report"] = data
-    mid, last = choose_captures(work, battle)
-    os.makedirs(os.path.join(args.out, "captures"), exist_ok=True)
-    if args.policy in PILOT_POLICIES:
+    mid, last = choose_captures(work, battle) if not args.no_captures else (None, None)
+    if not args.no_captures:
+        os.makedirs(os.path.join(args.out, "captures"), exist_ok=True)
+    if args.policy in PILOT_POLICIES and not args.no_captures:
         record["event_captures"] = keep_event_captures(work, battle, args, battle_id)
     record["capture_mid"] = keep_picture(mid, os.path.join(args.out, "captures", battle_id + "_mid.jpg")) if mid else ""
     record["capture_last"] = (keep_picture(last, os.path.join(args.out, "captures", battle_id + "_last.jpg"))
@@ -932,7 +950,7 @@ def gain_record(args, chara):
     """The gain record of an enemy unit read from batdat.bin of the pack (an independent read):
     experience, money, T, E and S points, and the normal and rare drop items."""
     if "data" not in _batdat:
-        zscript = os.path.join(os.path.dirname(args.zohar), "..", "tools", "zscript")
+        zscript = battle_zscript_path(args)
         _batdat["data"] = read_entry(zscript, args.pack, BATDAT_KEY) or b""
     data = _batdat["data"]
     offset = GAIN_TABLE + chara * GAIN_RECORD
@@ -1161,7 +1179,8 @@ def write_outputs(args, battles, records):
             lines.append(f"[{not_ok(hit):4d}] {len(hit):4d}  {key}\n              {sample}")
     with open(os.path.join(args.out, "summary.txt"), "w") as handle:
         handle.write("\n".join(lines) + "\n")
-    contact_sheets(args, ordered)
+    if not args.no_captures:
+        contact_sheets(args, ordered)
     return outcomes, ends
 
 
@@ -1208,6 +1227,7 @@ def contact_sheets(args, records, per_sheet=10, columns=2):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--zohar", default=os.path.join(ROOT, "build", "dev", "app", "zohar"))
+    parser.add_argument("--zscript", default="", help="path to the zscript pack inspection executable")
     parser.add_argument("--pack", default=os.path.join(ROOT, "out", "x1", "main.zpk"))
     parser.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "x1-battlesweep"))
     parser.add_argument("--ids", default="", help="comma separated battle ids (68.0,0.5)")
@@ -1222,6 +1242,7 @@ def main():
     parser.add_argument("--no-gdb", dest="gdb", action="store_false", help="no backtraces")
     parser.add_argument("--policy", default=POLICY_DEFAULT, choices=sorted(POLICIES), help="the input policy")
     parser.add_argument("--report-only", action="store_true", help="only rebuild the tables, summary and sheets")
+    parser.add_argument("--no-captures", action="store_true", help="do not save screenshots/contact sheets; game rendering stays enabled")
     parser.add_argument("--story", dest="story_mode", action="store_true", help="the battles the story reaches (see the module text)")
     parser.add_argument("--level", default="", help="v3: the party level, a number or 'story' (the story's progress)")
     parser.add_argument("--escalate", type=int, default=3, help="v3: new starts 15 levels higher for a battle not won")
@@ -1232,7 +1253,8 @@ def main():
     args.jobs = max(1, min(args.jobs, MAX_JOBS))
     args.out = os.path.abspath(args.out)
     args.pack = os.path.abspath(args.pack)
-    os.makedirs(os.path.join(args.out, "captures"), exist_ok=True)
+    if not args.no_captures:
+        os.makedirs(os.path.join(args.out, "captures"), exist_ok=True)
     args.recording = os.path.join(args.out, "input.zrec")
     write_recording(args.recording, args.frames + 1, args.policy)
 

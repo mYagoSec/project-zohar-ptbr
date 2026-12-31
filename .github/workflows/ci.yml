@@ -108,6 +108,33 @@ jobs:
       - name: Test X1 battle text catalogue
         run: python tools/sweep/test_x1_battle_texts.py
 
+      - name: Test X1 battle sweep capture options
+        run: python tools/sweep/test_x1_battle_sweep_options.py
+
+      - name: Check the PowerShell 5.1 X1 battle sweep runner
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $runnerPath = Join-Path $PWD.Path "tools/sweep/Run-X1BattleTextSweep.ps1"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            $runnerPath,
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_ }
+            exit 1
+          }
+          $runnerSource = [IO.File]::ReadAllText($runnerPath)
+          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell')) {
+            if ($runnerSource.IndexOf($marker, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+              throw "The battle sweep runner is missing marker: $marker"
+            }
+          }
+          Write-Host "PowerShell 5.1 battle sweep runner syntax and required paths OK"
+
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
         shell: powershell
@@ -388,6 +415,87 @@ jobs:
             build/release/package/zohar-*.tar.gz
             build/release/package/zohar-*.zip
           if-no-files-found: error
+
+      - name: Prepare the X1 battle text sweep kit (Windows)
+        if: runner.os == 'Windows' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stageRoot = Join-Path $PWD.Path 'build/release/package/stage'
+          $appSource = Get-ChildItem -LiteralPath $stageRoot -Directory |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'zohar.exe') } |
+            Select-Object -First 1
+          if (-not $appSource) { throw "The staged Windows Zohar application was not found." }
+          $zscript = Join-Path $PWD.Path 'build/release/tools/zscript.exe'
+          if (-not (Test-Path -LiteralPath $zscript -PathType Leaf)) { throw "zscript.exe was not built." }
+          $kitRoot = Join-Path $PWD.Path 'build/release/package/x1-battle-text-sweep-kit'
+          Remove-Item -LiteralPath $kitRoot -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $kitRoot -Force | Out-Null
+          $appRoot = Join-Path $kitRoot 'app'
+          New-Item -ItemType Directory -Path $appRoot -Force | Out-Null
+          Get-ChildItem -LiteralPath $appSource.FullName -Force | Copy-Item -Destination $appRoot -Recurse -Force
+          Copy-Item -LiteralPath $zscript -Destination (Join-Path $appRoot 'zscript.exe') -Force
+          $sweepRoot = Join-Path $kitRoot 'tools/sweep'
+          New-Item -ItemType Directory -Path $sweepRoot -Force | Out-Null
+          foreach ($name in @('x1_battle_sweep.py', 'x1_battle_texts.py', 'x1_sweep.py')) {
+            Copy-Item -LiteralPath (Join-Path $PWD.Path "tools/sweep/$name") -Destination $sweepRoot -Force
+          }
+          foreach ($relative in @(
+            'games/x1/port/x1_think_map.c',
+            'games/x1/src/main/map_1.c',
+            'games/x1/src/main/map_2.c',
+            'games/x1/src/main/maptbl.c'
+          )) {
+            $destination = Join-Path $kitRoot (Split-Path $relative -Parent)
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            Copy-Item -LiteralPath (Join-Path $PWD.Path $relative) -Destination $destination -Force
+          }
+          Copy-Item -LiteralPath (Join-Path $PWD.Path 'tools/sweep/Run-X1BattleTextSweep.ps1') -Destination (Join-Path $kitRoot 'Run-X1BattleTextSweep.ps1') -Force
+          $readme = @'
+          X1 BATTLE TEXT SWEEP KIT
+          ========================
+
+          This kit reads the existing Episode I main.zpk and runs the story-reachable
+          battles in the local Zohar runtime. It exports:
+            battle-texts.csv
+            battle-texts-summary.csv
+            summary.txt
+            results.csv / results.jsonl
+
+          No screenshots are saved. The game still renders internally for the battle
+          simulation. The script does not modify the ISO, main.zpk, render.zpk or the
+          installed Zohar data profile. Temporary battle data and reports are written
+          to a new output folder under D:\Zohar-LocalExport-Reports.
+
+          Requirements:
+            Windows PowerShell 5.1
+            Python 3 installed with the Windows py.exe launcher
+            The user's existing %APPDATA%\zohar\data\x1\main.zpk
+
+          Run in Windows PowerShell 5.1 from this folder:
+            Set-ExecutionPolicy -Scope Process Bypass
+            .\Run-X1BattleTextSweep.ps1
+
+          Optional parameters:
+            .\Run-X1BattleTextSweep.ps1 -PackPath 'D:\path\to\main.zpk'
+            .\Run-X1BattleTextSweep.ps1 -OutputRoot 'D:\reports' -Jobs 2
+
+          The CSV files contain game text. Keep them local unless a later analysis step
+          explicitly needs a small selected subset.
+          '@
+          Set-Content -LiteralPath (Join-Path $kitRoot 'LEIA-ME.txt') -Value $readme -Encoding UTF8
+          $archive = Join-Path $PWD.Path 'build/release/package/x1-battle-text-sweep-windows.zip'
+          Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path (Join-Path $kitRoot '*') -DestinationPath $archive -CompressionLevel Optimal
+
+      - name: Keep the X1 battle text sweep kit (Windows)
+        if: runner.os == 'Windows' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+        uses: actions/upload-artifact@v4
+        with:
+          name: x1-battle-text-sweep-windows
+          path: build/release/package/x1-battle-text-sweep-windows.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Keep the X1 battle sound inspector (Windows)
         if: runner.os == 'Windows' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
