@@ -2,7 +2,7 @@
 
 > **Documento principal de continuidade do projeto.** Leia este arquivo inteiro antes de alterar qualquer coisa. Ele registra a finalidade do fork, as regras que não podem ser quebradas, o histórico técnico relevante, o estado real do código, os testes e a próxima ordem de trabalho.
 >
-> Última atualização: **29/12/2026**  
+> Última atualização: **31/12/2026**  
 > Branch documentada: `work/ptbr-compat`  
 > Repositório: [mYagoSec/project-zohar-ptbr](https://github.com/mYagoSec/project-zohar-ptbr)
 
@@ -5907,3 +5907,51 @@ Metadados redigidos adicionais do registro recusado:
 4. Só então ampliar a tradução para as outras fontes de texto/cenas, além de recursos binários, fontes/glyphs e assets.
 
 A branch work/ptbr-compat continua separada: comparação no registro mostrou 613 commits à frente e 0 atrás; fork main permanece edad942ec37448c0740d9e282a8aaea24f88583e. Nenhuma release, alteração em upstream, alteração em main, merge, rebase ou force-push.
+
+
+### 31/12/2026 — correção de neblina X1 aprovada; pausa do gate manual ZMOD e catálogo de mensagens Think
+
+#### Decisão operacional: não bloquear desenvolvimento com validação manual
+- O usuário pediu explicitamente interromper as tentativas de baixar/extrair artefatos e validar o candidato local via PowerShell/token. O fluxo exigiu token GitHub, apresentou falhas de colagem/CRLF e terminou em HTTP 401 antes de baixar o artefato.
+- O procedimento manual fica **pausado e fora do caminho crítico de desenvolvimento**. Não pedir novos tokens, reexecutar o mesmo runner ou solicitar ZIPs para continuar trabalho de código.
+- O script removeu seus temporários; os resumos locais indicaram que candidato, ISO, packs e dados Zohar não foram alterados. Nenhum ZPK foi criado ou instalado.
+- A pausa não aprova o candidato: as 760 alterações em seis tabelas continuam aguardando validação ZMOD local. Isso será retomado apenas quando houver um caminho de validação mais simples e sem repetir a fricção de autenticação. A pendência não impede continuar desenvolvimento e cobertura do Episode I.
+
+#### Upstream X1 — correção de neblina portada
+- O upstream `OpokXeno/project-zohar` avançou em `main` até `d51117269e85bcfdfbbbd9f73504bc5afd44dcb9` (versionamento no código 0.5.1). A comparação mostrou 40 commits/219 arquivos de diferença em relação ao ponto de referência; **não** foi feito merge/sync integral.
+- A auditoria confirmou que as correções de limites de texto/buffers e leitura de arquivo de archive além do limite do bloco já estavam presentes no fork nos arquivos centrais comparados. Não houve necessidade de sobrescrevê-los.
+- Commit do fork **`1aa774a032e2fd001d87daf67de61c4e36ccce34`** — `x1: reset global fog before logic ticks and battle entry`.
+  - `games/x1/src/main/game.c`: limpa o estado de neblina global depois de uma peça de frame sem tick e imediatamente antes do próximo `x1_FieldStepTick()`, evitando que a atualização da câmera da peça anterior contamine a lógica seguinte.
+  - `games/x1/src/ov01/entry_first_init.c`: limpa neblina global ao entrar no estágio de batalha, depois do corte de câmera.
+  - `tests/test_x1_battle_start.c`: simula a neblina branca de campo ainda ativa na entrada da batalha e verifica que não vaza durante a batalha.
+  - `.github/workflows/ci.yml`: inclui `test_x1_battle_start` no filtro CTest.
+- GitHub Actions **#281**, run ID **52944212769**, head `1aa774a032e2fd001d87daf67de61c4e36ccce34`: conclusão **success**.
+  - Windows x86_64: build success; CTest 18 passed, 3 skipped, 0 failed (21 selecionados).
+  - Linux x86_64: build success; CTest 22 passed, 5 skipped, 0 failed (27 selecionados).
+  - No Linux, `test_x1_battle_start` foi compilado, mas retornou o skip 77 porque os packs de jogo não estão disponíveis no runner hospedado. No Windows esse teste não entrou na seleção efetiva (target dependente dos wrappers/fixtures específicos de teste); build e CTest não falharam.
+  - Job de release não publicou release. A CI valida compilação e testes sintéticos; não constitui teste de batalha real com a ISO local.
+
+#### Nova saída de auditoria para mensagens de batalha Think
+- A documentação do formato confirma que `data\\yamamoto\\think\\thinkNNN.bin` contém os monster sets, scripts de IA/câmera e mensagens do Think; esses arquivos são recursos binários substituídos inteiros em mods, não tabelas CSV comuns.
+- O runtime já reporta as mensagens abertas pela instrução Think `MSG`; o relatório de batalha mantém textos únicos observados por batalha. O limite atual do relatório é 24 textos únicos por batalha, cada um em slot de 240 bytes (até 239 bytes de conteúdo). Isso não equivale a todas as strings literais nem a todos os caminhos condicionais não executados.
+- `tools/sweep/x1_battle_sweep.py` já percorre as definições de batalha dos 100 arquivos Think e produz `results.jsonl`. O novo catálogo usa esses relatórios de execução reais — não decodifica bytes desconhecidos nem inventa traduções.
+- Commit do fork **`6a8f691d3072fde43f92d7a1e2cf492132dd7f38`** — `tools: export observed X1 battle messages for translation audit`.
+  - Acrescenta `tools/sweep/x1_battle_texts.py` e a saída `battle-texts.csv` no battle sweep.
+  - Cada linha identifica a batalha `think.set`, think, set, mapa de campo, estágio de batalha, resultado, índice do texto, quantidade de textos únicos, quantidade total de eventos de mensagem e o texto realmente observado.
+  - O mesmo texto visto em batalhas diferentes permanece em linhas separadas para manter proveniência. Textos repetidos dentro de uma batalha permanecem deduplicados conforme o relatório de runtime.
+  - O arquivo local é produzido pelo sweep/relatório; nenhum texto de jogo foi incluído no repositório.
+  - Teste sintético `tools/sweep/test_x1_battle_texts.py`: verifica ordem, origem por batalha, texto com vírgula/quebra de linha, textos repetidos em batalhas diferentes e CSV sem mensagens. O teste passou em execução isolada durante o desenvolvimento.
+  - A nova verificação foi adicionada à CI; não declara os 93 arquivos Think traduzidos nem substitui a comparação de conteúdo da ISO.
+- GitHub Actions **#282**, run ID **52945834773**, head `6a8f691d3072fde43f92d7a1e2cf492132dd7f38`: estava `in_progress` no momento deste registro. Confirmar seu resultado antes de declarar aprovada a nova saída do catálogo.
+
+#### Estado e próxima ordem
+1. Confirmar CI #282, incluindo execução do novo teste Python do catálogo e CTest/build em Windows/Linux. Corrigir eventuais falhas sem remover gates.
+2. Usar `battle-texts.csv` gerado pelo battle sweep sobre os dados do usuário quando houver uma forma direta de executar o sweep, para identificar mensagens de batalha efetivamente exibidas e rastrear cada uma ao respectivo Think/monster set. Não solicitar neste momento uploads de ZIP ou nova validação por token.
+3. Auditar os 93 caminhos `data\\yamamoto\\think\\thinkNNN.bin` que apareceram no inventário local de recursos diferentes: distinguir texto de batalha de alterações de script/IA e confirmar se o fluxo atual do pack já preserva esses binários da ISO traduzida. Não substituir arquivos inteiros até provar que a diferença é necessária e segura.
+4. Retomar as demais famílias de texto/dados e assets de Episode I pela ordem do inventário, sem afirmar uma porcentagem global sem denominador demonstrável. O inventário de 12.268 linhas/491 tabelas continua sendo uma triagem ampla, não o total comprovado de strings PT-BR.
+5. Antes de gerar/instalar o ZPK final, voltar ao gate ZMOD de 760 overrides por um caminho confiável e mais simples; até lá o candidato permanece não aprovado.
+
+#### Integridade do fork
+- Branch `work/ptbr-compat` após o commit 6a8: **616 commits à frente e 0 atrás** da `main` do fork, cujo SHA verificado continua `edad942ec37448c0740d9e282a8aaea24f88583e`.
+- Nenhuma escrita em `main`, nenhum merge/rebase/force-push, nenhuma alteração em `OpokXeno/project-zohar`, nenhuma release ou publicação no catálogo.
+- Nenhuma alteração na ISO, no candidato local, nos packs existentes ou nos dados do usuário.
