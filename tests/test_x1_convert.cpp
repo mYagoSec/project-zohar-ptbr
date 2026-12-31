@@ -213,7 +213,7 @@ int main(int argc, char **argv) {
     write_file(dir / "disc" / "TEST_000.01", synthetic_iso::pattern(4000, 9));
     std::vector<uint8_t> font = synthetic_iso::pattern(10000, 1), model = wordy(6000, 5),
                          movie = synthetic_iso::pattern(600000, 7), script = synthetic_iso::pattern(3333, 8),
-                         voice = wordy(2500, 6);
+                         voice = wordy(2500, 6), think = synthetic_iso::pattern(4096, 15);
     std::vector<uint8_t> model_packed = zgc::arx_pack(model.data(), model.size());
     std::vector<uint8_t> voice_packed = zgc::arx_pack(voice.data(), voice.size());
     /* A minimal raw XTX whose own size is valid, but whose directory record retains the packed
@@ -231,6 +231,10 @@ int main(int argc, char **argv) {
     g1.add("op.pss", movie, -1);
     dir_record(g1.directory, 1, "sce");
     g1.add("ev01.evt", script, -1);
+    /* Think bytecode is a raw archive resource, not a converted text table or render twin. */
+    dir_record(g1.directory, 1, "yamamoto");
+    dir_record(g1.directory, 0, "think");
+    g1.add("think001.bin", think, -1);
     g1.write(dir / "disc", 1);
     dir_record(g2.directory, 0, "snd");
     g2.add("v.vds", voice_packed, static_cast<int>(voice.size()));
@@ -244,7 +248,7 @@ int main(int argc, char **argv) {
     /* A boot program of no release of the game, whose data the catalog does not name. */
     ZTEST_CHECK(!id.release && !id.complete && !id.missing.empty());
     ZTEST_CHECK(id.variant.empty() && !id.difference.empty());
-    ZTEST_CHECK_EQ(id.file_count[0] + id.file_count[1] + id.file_count[2], 6);
+    ZTEST_CHECK_EQ(id.file_count[0] + id.file_count[1] + id.file_count[2], 7);
 
     x1::ConvertOptions options;
     options.output_dir = (dir / "out").string();
@@ -265,8 +269,8 @@ int main(int argc, char **argv) {
     report = {};
     ZTEST_CHECK_EQ(x1::convert_main_pack(disc, options, report), Z_OK);
     ZTEST_CHECK_EQ(report.files_resumed, 2);
-    ZTEST_CHECK_EQ(report.files_written, 4);
-    ZTEST_CHECK_EQ(progress_calls, 4);
+    ZTEST_CHECK_EQ(report.files_written, 5);
+    ZTEST_CHECK_EQ(progress_calls, 5);
     /* The resumed model is reused; only the remaining packed voice file is expanded now. */
     ZTEST_CHECK_EQ(report.files_expanded, 1);
     ZTEST_CHECK(report.notes.size() == 1 &&
@@ -320,7 +324,7 @@ int main(int argc, char **argv) {
             x1::ConvertReport changed_report;
             ZTEST_CHECK_EQ(x1::convert_main_pack(changed_disc, changed_options, changed_report), Z_OK);
             ZTEST_CHECK_EQ(changed_report.files_resumed, 0);
-            ZTEST_CHECK_EQ(changed_report.files_written, 6);
+            ZTEST_CHECK_EQ(changed_report.files_written, 7);
             ZTEST_CHECK_EQ(changed_report.files_expanded, 2);
             bool restart_note = false;
             bool raw_xtx_note = false;
@@ -500,6 +504,7 @@ int main(int argc, char **argv) {
     ZTEST_CHECK(read_all("data\\chr\\pc01.chr") == model); /* stored expanded */
     ZTEST_CHECK(read_all("data\\mov\\op.pss") == movie);
     ZTEST_CHECK(read_all("data\\sce\\ev01.evt") == script);
+    ZTEST_CHECK(read_all("data\\yamamoto\\think\\think001.bin") == think);
     ZTEST_CHECK(read_all("data\\snd\\v.vds") == voice);
     ZTEST_CHECK(read_all("data\\char\\citi\\bar_m.xtx") == raw_xtx);
     ZfsFile *movie_file = zfs_open(fs, "data\\mov\\op.pss");
@@ -507,7 +512,7 @@ int main(int argc, char **argv) {
     zfs_close(movie_file);
     std::vector<uint8_t> manifest = read_all(".manifest");
     std::string manifest_text(manifest.begin(), manifest.end());
-    ZTEST_CHECK(manifest_text.find("entry_count = 6") != std::string::npos);
+    ZTEST_CHECK(manifest_text.find("entry_count = 7") != std::string::npos);
     ZTEST_CHECK(manifest_text.find("boot_file = \"TEST_000.01\"") != std::string::npos);
     zfs_destroy(fs);
 
