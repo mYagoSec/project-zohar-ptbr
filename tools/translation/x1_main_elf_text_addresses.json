@@ -4,17 +4,16 @@
     "repository": "OpokXeno/xsg-i-decomp",
     "path": "config/symbols/main.renames.json",
     "commit": "5c0dc1cc877a11e797464171b2ce85fbcf2f174d",
-    "method": "The recovered D_<8-hex> address is paired with its recovered source-object name; the name is normalized with the same camelCase-to-snake_case rule used by tools/port/text_pass.py and retained only when it exactly equals a key present in games/x1/text/main.en.txt. No fuzzy text matching is used."
+    "method": "The recovered D_<8-hex> address is paired with its recovered source-object name; the name is normalized with the same camelCase-to-snake_case rule used by tools/port/text_pass.py and retained only when it exactly equals a key present in games/x1/text/main.en.txt. No fuzzy text matching is used. One exact source-owner collision is disambiguated by an explicit C pointer-cell override recorded in address_key_overrides."
   },
   "counts": {
     "source_renames": 3981,
     "addresses": 547,
-    "distinct_keys": 545,
-    "keys_with_multiple_addresses": 2
+    "distinct_keys": 546,
+    "keys_with_multiple_addresses": 1
   },
   "duplicate_keys": [
-    "menu_shop_period_text",
-    "menu_shop_quit_text"
+    "menu_shop_period_text"
   ],
   "addresses": {
     "004c02a8": "movie_seek_error_text",
@@ -476,7 +475,7 @@
     "004db130": "menu_shop_period_text",
     "004db148": "menu_shop_period_text",
     "004db150": "menu_shop_period_end_text",
-    "004db158": "menu_shop_quit_text",
+    "004db158": "menu_shop_quit_text_2",
     "004db160": "menu_shop_yes_no_text",
     "004db168": "menu_shop_menu_tag_text",
     "004db170": "menu_shop_select_tag_text",
@@ -564,5 +563,22 @@
     "004db768": "create_evt_item_get_digit2_text",
     "004db770": "create_evt_item_get_digit1_text",
     "004db778": "create_evt_item_get_digit0_text"
+  },
+  "address_key_overrides": {
+    "004db158": {
+      "from_recovered_symbol": "menu_shop_quit_text",
+      "to": "menu_shop_quit_text_2",
+      "evidence": {
+        "c_source": "games/x1/src/main/menu_shop.c",
+        "pointer_array": "msg00_1_0036DB30",
+        "pointer_slots": [
+          3,
+          7
+        ],
+        "registered_cell": "X1_TEXT_MAIN_MENU_SHOP_QUIT_TEXT_2",
+        "text_table": "games/x1/text/main.en.txt"
+      },
+      "reason": "The msg00.1 owner in the readback is the shop command pointer group. Its source cells explicitly use the distinct _2 key; the recovered object name at 004db158 collides with the generic no-owner Quit. key."
+    }
   }
 }

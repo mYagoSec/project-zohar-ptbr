@@ -879,8 +879,8 @@ class EthNameTableTests(unittest.TestCase):
 
     def test_main_address_map_covers_545_text_keys_at_547_addresses(self):
         self.assertEqual(self.main_address_data["counts"]["addresses"], 547)
-        self.assertEqual(self.main_address_data["counts"]["distinct_keys"], 545)
-        self.assertEqual(self.main_address_data["counts"]["keys_with_multiple_addresses"], 2)
+        self.assertEqual(self.main_address_data["counts"]["distinct_keys"], 546)
+        self.assertEqual(self.main_address_data["counts"]["keys_with_multiple_addresses"], 1)
         self.assertEqual(len(self.main_address_map), 547)
         self.assertEqual(
             set(self.main_address_map.values()) - self.main_valid_keys,
@@ -890,8 +890,49 @@ class EthNameTableTests(unittest.TestCase):
         self.assertEqual(self.main_address_map["004da9d0"], "condition_cu_text")
         self.assertEqual(
             set(self.main_address_data["duplicate_keys"]),
-            {"menu_shop_quit_text", "menu_shop_period_text"},
+            {"menu_shop_period_text"},
         )
+
+    def test_main_shop_quit_addresses_use_the_exact_pointer_owner_keys(self):
+        self.assertEqual(self.main_address_map["004db108"], "menu_shop_quit_text")
+        self.assertEqual(self.main_address_map["004db158"], "menu_shop_quit_text_2")
+        self.assertIn("menu_shop_quit_text_2", self.main_valid_keys)
+        override = self.main_address_data["address_key_overrides"]["004db158"]
+        self.assertEqual(override["evidence"]["pointer_array"], "msg00_1_0036DB30")
+        self.assertEqual(override["evidence"]["pointer_slots"], [3, 7])
+        self.assertEqual(
+            self.main_pointer_arrays["msg00_1_0036DB30"][3:8:4],
+            ["menu_shop_quit_text_2", "menu_shop_quit_text_2"],
+        )
+        rows = [
+            {
+                "id": "ovl:SLUS_204.69:004db108",
+                "grp": "SLUS_204.69 (none)",
+                "ord": int("004db108", 16) & 0xFFFFF,
+                "ctx": "(none)",
+                "src": "Quit.",
+                "font": "field",
+            },
+            {
+                "id": "ovl:SLUS_204.69:004db158",
+                "grp": "SLUS_204.69 msg00.1",
+                "ord": int("004db158", 16) & 0xFFFFF,
+                "ctx": "msg00.1",
+                "src": "Quit",
+                "font": "field",
+            },
+        ]
+        report = bridge.build_report(
+            rows, {}, self.main_valid_keys, self.main_pointer_tables,
+            group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
+            family="main", address_map=self.main_address_map,
+        )
+        self.assertEqual(
+            [(item["source_address"], item["zohar_key"]) for item in report["mappings"]],
+            [("004db108", "menu_shop_quit_text"), ("004db158", "menu_shop_quit_text_2")],
+        )
+        self.assertEqual(report["counts"]["key_conflicts"], 0)
+
 
     def test_main_pointer_arrays_and_registered_cells_from_source_files_are_parsed(self):
         expected = {
@@ -947,7 +988,6 @@ class EthNameTableTests(unittest.TestCase):
             "menu_ether_msg_0_0036_dc00_use_e_pts",
             "menu_ether_msg_0_0036_dc00_evolve",
             "menu_ether_msg_0_0036_dc00_transfer",
-            "menu_shop_quit_text_2",
             "menu_item_msg00_1_0036_d698",
             "game_disk_change_mes00_1",
             "game_disk_change_mes01_2",
@@ -1176,7 +1216,7 @@ class EthNameTableTests(unittest.TestCase):
     def test_duplicate_main_address_key_conflict_is_not_silently_resolved(self):
         addresses = [
             address for address, key in self.main_address_map.items()
-            if key == "menu_shop_quit_text"
+            if key == "menu_shop_period_text"
         ]
         self.assertEqual(len(addresses), 2)
         rows = [{
