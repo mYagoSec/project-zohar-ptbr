@@ -15,7 +15,7 @@ function Show-FinishNotice {
     try {
         $shell = New-Object -ComObject WScript.Shell
         $icon = if ($Success) { 64 } else { 16 }
-        [void]$shell.Popup($Message, 6, 'Project Zohar — auditoria de textos', $icon)
+        [void]$shell.Popup($Message, 6, 'Project Zohar - auditoria de textos', $icon)
     } catch {}
 }
 
@@ -24,12 +24,12 @@ $ZscriptExe = Join-Path $PSScriptRoot 'app\zscript.exe'
 $SweepScript = Join-Path $PSScriptRoot 'tools\sweep\x1_battle_sweep.py'
 $Python = Get-Command 'py.exe' -ErrorAction SilentlyContinue
 if (-not $Python) {
-    Show-FinishNotice -Success $false -Message 'Python Launcher (py.exe) não foi encontrado. Instale Python 3 e execute novamente.'
+    Show-FinishNotice -Success $false -Message 'Python Launcher (py.exe) nao foi encontrado. Instale Python 3 e execute novamente.'
     throw 'Python Launcher py.exe was not found.'
 }
 foreach ($required in @($ZoharExe, $ZscriptExe, $SweepScript, $PackPath)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
-        Show-FinishNotice -Success $false -Message "Arquivo necessário não encontrado: $required"
+        Show-FinishNotice -Success $false -Message "Arquivo necessario nao encontrado: $required"
         throw "Required file not found: $required"
     }
 }
@@ -41,11 +41,11 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $OutputDirectory = Join-Path $OutputRoot "x1-battle-texts-$stamp"
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 Write-Host ''
-Write-Host 'Auditoria de mensagens de batalha — Xenosaga Episode I'
-Write-Host "Executável: $ZoharExe"
+Write-Host 'Auditoria de mensagens de batalha - Xenosaga Episode I'
+Write-Host "Executavel: $ZoharExe"
 Write-Host "Pack existente (somente leitura): $PackPath"
-Write-Host "Saída: $OutputDirectory"
-Write-Host 'Modo: batalhas alcançáveis na campanha; sem capturas de imagem; sem GDB.'
+Write-Host "Saida: $OutputDirectory"
+Write-Host 'Modo: batalhas alcancaveis na campanha; sem capturas de imagem; sem GDB.'
 Write-Host ''
 
 $timer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -64,7 +64,7 @@ $arguments = @(
     '--no-captures',
     '--no-gdb'
 )
-& $Python.Source @arguments 2>&1 | ForEach-Object {
+& $Python.Path @arguments 2>&1 | ForEach-Object {
     $line = $_.ToString()
     Write-Host $line
     if ($line -match '(\d+) battle definitions in the pack, (\d+) asked, (\d+) to run') {
@@ -84,9 +84,9 @@ $arguments = @(
             $remaining = ($timer.Elapsed.TotalSeconds / $script:CompletedBattles) * ($script:TotalBattles - $script:CompletedBattles)
             $etaText = 'ETA ' + ([TimeSpan]::FromSeconds($remaining).ToString('hh\:mm\:ss'))
         } elseif ($script:TotalBattles -gt 0) {
-            $etaText = 'quase concluído'
+            $etaText = 'quase concluido'
         }
-        Write-Progress -Activity 'Auditoria das batalhas de Episode I' -Status "$($script:CompletedBattles)/$($script:TotalBattles) — $etaText" -PercentComplete $percent
+        Write-Progress -Activity 'Auditoria das batalhas de Episode I' -Status "$($script:CompletedBattles)/$($script:TotalBattles) - $etaText" -PercentComplete $percent
     }
 }
 $PythonExitCode = $LASTEXITCODE
@@ -97,7 +97,7 @@ $TextCsv = Join-Path $OutputDirectory 'battle-texts.csv'
 $SummaryCsv = Join-Path $OutputDirectory 'battle-texts-summary.csv'
 $SummaryTxt = Join-Path $OutputDirectory 'summary.txt'
 if ($PythonExitCode -ne 0 -or -not (Test-Path -LiteralPath $SummaryCsv -PathType Leaf)) {
-    $message = "A auditoria terminou com erro (código $PythonExitCode). Consulte a pasta $OutputDirectory"
+    $message = "A auditoria terminou com erro (codigo $PythonExitCode). Consulte a pasta $OutputDirectory"
     Show-FinishNotice -Success $false -Message $message
     throw $message
 }
@@ -114,11 +114,11 @@ $truncated = @($summaryRows | Where-Object { [int]$_.texts_truncated -gt 0 }).Co
 $dropped = @($summaryRows | Where-Object { [int]$_.text_events_dropped -gt 0 }).Count
 
 Write-Host ''
-Write-Host "Batalhas listadas no relatório: $($summaryRows.Count)"
-Write-Host "Batalhas com relatório de runtime: $($battleRows.Count)"
-Write-Host "Mensagens únicas registradas: $totalUniqueTexts"
-Write-Host "Batalhas com prévias truncadas: $truncated"
-Write-Host "Batalhas com eventos de mensagem não registrados: $dropped"
+Write-Host "Batalhas listadas no relatorio: $($summaryRows.Count)"
+Write-Host "Batalhas com relatorio de runtime: $($battleRows.Count)"
+Write-Host "Mensagens unicas registradas: $totalUniqueTexts"
+Write-Host "Batalhas com previas truncadas: $truncated"
+Write-Host "Batalhas com eventos de mensagem nao registrados: $dropped"
 Write-Host "Tempo: $($timer.Elapsed.ToString('hh\:mm\:ss'))"
 Write-Host "CSV de mensagens: $TextCsv"
 Write-Host "Resumo CSV: $SummaryCsv"
@@ -126,5 +126,5 @@ if (Test-Path -LiteralPath $SummaryTxt -PathType Leaf) {
     Write-Host "Resumo geral: $SummaryTxt"
 }
 Write-Host ''
-Write-Host 'Os arquivos CSV contêm mensagens do jogo e ficam somente nesta pasta local.'
-Show-FinishNotice -Success $true -Message "Auditoria concluída. Mensagens: $totalUniqueTexts. Resultado: $OutputDirectory"
+Write-Host 'Os arquivos CSV contem mensagens do jogo e ficam somente nesta pasta local.'
+Show-FinishNotice -Success $true -Message "Auditoria concluida. Mensagens: $totalUniqueTexts. Resultado: $OutputDirectory"

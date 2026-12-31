@@ -108,7 +108,7 @@ jobs:
       - name: Test X1 battle text catalogue
         run: python tools/sweep/test_x1_battle_texts.py
 
-      - name: Test X1 battle sweep capture options
+      - name: Test X1 battle sweep options and process portability
         run: python tools/sweep/test_x1_battle_sweep_options.py
 
       - name: Check the PowerShell 5.1 X1 battle sweep runner
@@ -126,6 +126,11 @@ jobs:
           if ($errors.Count -gt 0) {
             $errors | ForEach-Object { Write-Error $_ }
             exit 1
+          }
+          $runnerBytes = [IO.File]::ReadAllBytes($runnerPath)
+          $nonAsciiByte = $runnerBytes | Where-Object { $_ -gt 127 } | Select-Object -First 1
+          if ($null -ne $nonAsciiByte) {
+            throw "The PowerShell 5.1 battle sweep runner must stay ASCII-only."
           }
           $runnerSource = [IO.File]::ReadAllText($runnerPath)
           foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell')) {

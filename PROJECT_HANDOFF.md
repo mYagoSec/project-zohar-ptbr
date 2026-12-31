@@ -6041,3 +6041,28 @@ A branch work/ptbr-compat continua separada: comparação no registro mostrou 61
 - HEAD-base desta atualização: `6b58e36ac77fb3642641198b078d079cf6c1a911`.
 - Antes do novo commit, `work/ptbr-compat` estava **625 commits à frente e 0 atrás**; fork `main` continuava em `edad942ec37448c0740d9e282a8aaea24f88583e`. Com esta atualização de código/documentação, a branch passa a 626 commits à frente e 0 atrás.
 - Nenhuma escrita em fork `main` ou upstream, nenhum merge/rebase/force-push, nenhuma release/publicação e nenhum dado real do usuário foi enviado ao repositório.
+
+### 31/12/2026 — CI #289: Linux aprovada, correção do runner Windows e processo multiplataforma
+
+- Run #289, ID 52952912342, HEAD `61e0ad44d2c209d4e37ad164f7ae1f8030a327b3`:
+  - Linux x86_64: Configure, Build e Test synthetic disc converters = success.
+  - Windows x86_64: parou na checagem PowerShell 5.1 antes de Configure/Build; o log apontou string sem terminador na última linha do runner, após o parser ler caracteres acentuados de um arquivo UTF-8 sem BOM usando a página de código legacy do Windows PowerShell.
+  - O teste Python do catálogo de mensagens e o teste das opções do sweep passaram antes da etapa PowerShell.
+  - Release = skipped. Não contar a execução #289 como aprovação global.
+- Corrigido o runner `tools/sweep/Run-X1BattleTextSweep.ps1` para conter somente ASCII e usar `$Python.Path` ao invocar o launcher `py.exe`. Essa alteração afeta somente mensagens de status e a chamada do launcher; não modifica o relatório, os bytes dos textos do jogo ou a codificação HEX/Base64.
+- Revisão da função `run_once` revelou outra incompatibilidade real que precisa ser corrigida antes de entregar o kit: o caminho original sempre usava `stdbuf -oL`, `start_new_session=True` e `os.killpg`, todos específicos de POSIX.
+- Nova implementação de `battle_process_launch`/`battle_process_stop`:
+  - POSIX preserva `stdbuf -oL`, `start_new_session=True` e `killpg`.
+  - Windows lança `zohar.exe` diretamente com `CREATE_NEW_PROCESS_GROUP` e usa `Popen.kill()` em timeout ou deteção de upload lento. A leitura antecipada da taxa de upload é desativada no Windows, pois stdout redirecionado pode ficar totalmente bufferizado sem `stdbuf`.
+  - O backtrace GDB no timeout só é chamado quando `--no-gdb` não foi passado; o runner local usa `--no-gdb`, portanto não tenta invocar GDB no Windows.
+- `test_x1_battle_sweep_options.py` agora simula ambos os caminhos de lançamento e testa a terminação Windows através de um Popen fake; no POSIX confirma que o wrapper de line buffering e o isolamento de sessão continuam.
+- A checagem PowerShell da CI agora também rejeita qualquer byte não ASCII no runner, para impedir regressão por encoding legacy.
+- Próxima CI #290 deve verificar o parser Windows PowerShell 5.1, testes Python de opções/processo, builds e CTest, e geração do ZIP autônomo.
+- Kit ZIP e execução real no PC do usuário continuam pendentes; não afirmar que o runner já foi executado localmente.
+
+#### Próxima ordem corrigida
+1. Validar CI #290 inteira, incluindo execução do step de geração/upload do artifact Windows `x1-battle-text-sweep-windows`.
+2. Só após artifact gerado, fornecer um ZIP e um único comando PowerShell 5.1 contra `%APPDATA%\\zohar\\data\\x1\\main.zpk`.
+3. Depois do relatório local, verificar coverage, mensagens truncadas e batalhas sem relatório; manter CSV e textos do jogo locais até selecionar o necessário.
+4. Prosseguir com as próximas famílias PT-BR de Episode I; ZMOD de 760 overrides permanece fora do caminho crítico.
+

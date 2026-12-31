@@ -217,13 +217,35 @@ def upload_rate(log_path):
     return int(match.group(1)) if match else None
 
 
-def run_once(command, work, log_path, timeout, record):
+def battle_process_launch(command, windows=None):
+    """Command and process-group options for a battle run on the current platform."""
+    if windows is None:
+        windows = os.name == "nt"
+    if windows:
+        # Windows has no stdbuf or start_new_session. A new process group allows the
+        # runtime to be managed independently; process.kill() terminates the game on timeout.
+        return list(command), {"creationflags": 0x00000200}  # CREATE_NEW_PROCESS_GROUP
+    return ["stdbuf", "-oL"] + list(command), {"start_new_session": True}
+
+
+def battle_process_stop(process, windows=None):
+    """Stop one battle process without using POSIX-only process-group APIs on Windows."""
+    if windows is None:
+        windows = os.name == "nt"
+    if windows:
+        process.kill()
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
+
+
+def run_once(command, work, log_path, timeout, record, gdb_enabled=True):
     """One start of the program. Returns the exit status, None after the time limit (with a
     backtrace taken through gdb), or "slow" when the program's uploads are in the slow mode: it
     is then stopped at once, since it would crawl through its whole run."""
+    launch_command, launch_options = battle_process_launch(command)
     with open(log_path, "w") as log:
-        process = subprocess.Popen(["stdbuf", "-oL"] + command, stdout=log, stderr=subprocess.STDOUT, cwd=work,
-                                   env=run_env(), start_new_session=True)
+        process = subprocess.Popen(launch_command, stdout=log, stderr=subprocess.STDOUT, cwd=work,
+                                   env=run_env(), **launch_options)
         deadline = time.monotonic() + timeout
         rate = None
         while True:
@@ -232,15 +254,17 @@ def run_once(command, work, log_path, timeout, record):
             except subprocess.TimeoutExpired:
                 pass
             if rate is None:
-                rate = upload_rate(log_path)
-                if rate is not None and rate < SLOW_UPLOAD_LIMIT:
-                    os.killpg(process.pid, signal.SIGKILL)
+                # stdbuf makes the startup rate observable on POSIX. Windows has no
+                # equivalent in the standard runtime, and fully buffered stdout can hide it.
+                rate = upload_rate(log_path) if os.name != "nt" else -1
+                if rate is not None and rate >= 0 and rate < SLOW_UPLOAD_LIMIT:
+                    battle_process_stop(process)
                     process.wait()
                     return "slow"
             if time.monotonic() > deadline:
-                if record is not None:
+                if record is not None and gdb_enabled:
                     record["backtrace"] = gdb_attach_backtrace(process.pid)
-                os.killpg(process.pid, signal.SIGKILL)
+                battle_process_stop(process)
                 process.wait()
                 return None
 
@@ -793,7 +817,7 @@ def run_battle_once(battle_def, args, level, party=""):
         os.makedirs(work)
         record["attempts"] += 1
         start = time.monotonic()
-        status = run_once(command, work, log_path, args.timeout, record)
+        status = run_once(command, work, log_path, args.timeout, record, gdb_enabled=args.gdb)
         record["seconds"] = round(time.monotonic() - start, 1)
         if status is None and any(word in line for line in record["backtrace"] for word in CRAWL_FRAMES):
             status = "slow"  # the time limit found it copying into the slow upload memory: a crawl
