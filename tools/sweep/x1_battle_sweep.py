@@ -56,7 +56,8 @@ battle section: battle {id, think, set, final_set, map, outcome, result_code, en
 turn_limit, begin_frame, first_turn_frame, end_frame, settlement, settlement_frame, turns
 {party, enemies}, units, units_dropped, commands_party, commands_enemies, commands_unknown,
 effects_started, effects_dropped, effects, objects_created, objects_dropped, objects, messages,
-texts, log_dropped, log: [[frame, kind, chara, a, b, c]], asserts, script_faults}. A message
+texts, log_dropped, log: [[frame, kind, chara, a, b, c]], asserts, script_faults}. The texts are unique
+strings observed in that battle, capped at 24 entries and 239 bytes per entry by the runtime report. A message
 or a stand-in counts for the battle by its battle_count or battle_calls (the report's phase
 "battle"), and the report's problems and debug_actions sections tell a run that a debug action
 changed.
@@ -65,6 +66,7 @@ Output folder (default: x1-battlesweep in the system temporary folder):
     battles.csv          the table of all battle definitions, with the result of each
     results.jsonl        one record per battle, the source of everything else (restart point)
     results.csv          one row per battle that ran
+    battle-texts.csv     unique player-visible Think messages observed per battle (report-capped)
     summary.txt          outcomes and causes, sorted by how many battles each one blocks
     captures/<id>_mid.jpg, <id>_last.jpg   a frame in the middle of the battle and its last frame
     sheets/sheet_NNN.jpg contact sheets, 10 battles per sheet (middle and last frame side by side)
@@ -99,6 +101,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import x1_sweep  # noqa: E402  (shared helpers of the scene sweep)
+from x1_battle_texts import write_battle_texts_csv  # noqa: E402
 
 ROOT = x1_sweep.ROOT
 MAX_JOBS = 3  # the mappable video memory window holds the upload blocks of about three programs
@@ -1111,6 +1114,7 @@ def write_outputs(args, battles, records):
             row.update(result_row(record))
             writer.writerow(row)
 
+    battle_text_count = write_battle_texts_csv(os.path.join(args.out, "battle-texts.csv"), ordered, battles)
     outcomes = collections.Counter(r["outcome"] for r in ordered)
     ends = collections.Counter(r["end"] for r in ordered)
     by_cause = collections.defaultdict(list)
@@ -1135,6 +1139,7 @@ def write_outputs(args, battles, records):
         f"turns: party {sum(r['report']['battle']['turns']['party'] for r in reached)} "
         f"enemies {sum(r['report']['battle']['turns']['enemies'] for r in reached)}, "
         f"effects started {total('effects_started')}, battle messages {total('messages')}",
+        f"unique displayed battle text rows: {battle_text_count} (up to 24 per battle)",
         "", "Causes, by the number of battles each one blocks: [battles that met it and did not end ok]",
         "then all battles that met it.", ""]
 

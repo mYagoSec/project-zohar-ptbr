@@ -105,6 +105,9 @@ jobs:
       - name: Test X1 embedded UML image audit
         run: python tools/translation/test_x1_uml_image_audit.py
 
+      - name: Test X1 battle text catalogue
+        run: python tools/sweep/test_x1_battle_texts.py
+
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
         shell: powershell
