@@ -248,7 +248,7 @@ void x1_run_report_battle_event(int event, int a, int b, const char *text) {
         i = battle.text_count++;
         copy_length = text_length < sizeof(battle.texts[i]) ? text_length : sizeof(battle.texts[i]) - 1;
         memcpy(battle.texts[i], text, copy_length);
-        battle.texts[i][copy_length] = '\\0';
+        battle.texts[i][copy_length] = '\0';
         battle.text_hashes[i] = hash;
         battle.text_lengths[i] = (unsigned int)text_length;
         battle.text_truncated[i] = (unsigned char)(copy_length < text_length);
