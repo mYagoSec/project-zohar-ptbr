@@ -23,7 +23,7 @@ def read_rows(path):
 
 
 def main():
-    displayed = "First, displayed\\nmessage"
+    displayed = "First, displayed\nmessage"
     long_displayed = "L" * 260
     battles = [
         {"id": "1.2", "think": 1, "set": 2, "field_map": 36, "stage": 1},
