@@ -916,7 +916,7 @@ class EthNameTableTests(unittest.TestCase):
             {
                 "id": "ovl:SLUS_204.69:004db158",
                 "grp": "SLUS_204.69 msg00.1",
-                "ord": int("004db158", 16) & 0xFFFFF,
+                "ord": 3 * bridge.ORDER_STRIDE + (int("004db158", 16) & 0xFFFFF),
                 "ctx": "msg00.1",
                 "src": "Quit",
                 "font": "field",
@@ -926,13 +926,17 @@ class EthNameTableTests(unittest.TestCase):
             rows, {}, self.main_valid_keys, self.main_pointer_tables,
             group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:",
             family="main", address_map=self.main_address_map,
+            owner_aliases=bridge.MAIN_OWNER_ALIASES,
         )
         self.assertEqual(
             [(item["source_address"], item["zohar_key"]) for item in report["mappings"]],
             [("004db108", "menu_shop_quit_text"), ("004db158", "menu_shop_quit_text_2")],
         )
         self.assertEqual(report["counts"]["key_conflicts"], 0)
-
+        self.assertEqual(report["counts"]["mapped"], 2)
+        shop_mapping = report["mappings"][1]
+        self.assertEqual(shop_mapping["mapping_method"], "elf-address+pointer-index")
+        self.assertEqual(shop_mapping["record_index"], 3)
 
     def test_main_pointer_arrays_and_registered_cells_from_source_files_are_parsed(self):
         expected = {

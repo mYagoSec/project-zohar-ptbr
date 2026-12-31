@@ -73,6 +73,11 @@ OV12_EVENT_WEAPON_RECORD_WORDS = 2
 
 # Retail extractor group labels differ from the decompiled C owners only by
 # punctuation. Keep this allow-list explicit; never normalize arbitrary names.
+# Retail readback labels use dotted owner names; alias only the source group
+# whose exact pointer initializer and registrations prove the C owner.
+MAIN_OWNER_ALIASES = {
+    "msg00.1": "msg00_1_0036DB30",
+}
 OV02_OWNER_ALIASES = {
     "moji00.0": "moji00_0",
     "moji01.1": "moji01_1",
@@ -1532,7 +1537,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             report = build_report(
                 raw_rows, {}, main_valid_keys, main_pointer_tables,
                 group_prefix="SLUS_204.69 ", source_id_prefix="ovl:SLUS_204.69:", family="main",
-                address_map=main_address_map,
+                address_map=main_address_map, owner_aliases=MAIN_OWNER_ALIASES,
             )
         elif args.family == "ov02":
             ov02_source_paths = args.source_ov02_c or OV02_POINTER_SOURCES
