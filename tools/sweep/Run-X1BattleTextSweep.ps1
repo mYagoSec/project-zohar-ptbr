@@ -112,15 +112,14 @@ foreach ($argument in $arguments) {
 $pythonArgumentLine = [string]::Join(' ', $quotedArguments)
 $batchLines = @(
     '@echo off',
-    ('"' + $Python.Path + '" ' + $pythonArgumentLine),
+    ('"' + $Python.Path + '" ' + $pythonArgumentLine + ' 1> "' + $PythonOutputPath + '" 2> "' + $PythonErrorPath + '"'),
     'set "ZOHAR_PYTHON_EXIT=%ERRORLEVEL%"',
     ('>"' + $PythonExitCodePath + '" echo %ZOHAR_PYTHON_EXIT%'),
     'exit /b %ZOHAR_PYTHON_EXIT%'
 )
 [System.IO.File]::WriteAllLines($PythonBatchPath, $batchLines, [System.Text.Encoding]::ASCII)
 $cmdArgumentLine = '/d /c ""' + $PythonBatchPath + '""'
-$pythonProcess = Start-Process -FilePath $env:ComSpec -ArgumentList $cmdArgumentLine `
-    -RedirectStandardOutput $PythonOutputPath -RedirectStandardError $PythonErrorPath -NoNewWindow -PassThru
+$pythonProcess = Start-Process -FilePath $env:ComSpec -ArgumentList $cmdArgumentLine -NoNewWindow -PassThru
 $stdoutStream = $null
 $stdoutReader = $null
 try {

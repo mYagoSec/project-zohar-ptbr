@@ -147,8 +147,11 @@ jobs:
           if (-not $runnerSource.Contains('$pythonProcess = Start-Process -FilePath $env:ComSpec -ArgumentList $cmdArgumentLine')) {
             throw "The runner must launch the local batch wrapper through Start-Process."
           }
-          if (-not $runnerSource.Contains('-RedirectStandardOutput $PythonOutputPath -RedirectStandardError $PythonErrorPath')) {
-            throw "The runner must redirect native stdout and stderr to separate diagnostic logs."
+          if (-not $runnerSource.Contains(' 1> "') -or -not $runnerSource.Contains(' 2> "')) {
+            throw "The batch wrapper must redirect Python stdout and stderr directly to separate logs."
+          }
+          if ($runnerSource.Contains('-RedirectStandardOutput $PythonOutputPath -RedirectStandardError $PythonErrorPath')) {
+            throw "Python stream files must be redirected by the batch wrapper, not Start-Process."
           }
           if (-not $runnerSource.Contains('set "ZOHAR_PYTHON_EXIT=%ERRORLEVEL%"')) {
             throw "The batch wrapper must preserve the Python process exit code."
@@ -172,9 +175,7 @@ jobs:
             $ErrorActionPreference = "Stop"
             $probeBatchLines = @(
               "@echo off",
-              "echo stdout-probe",
-              "echo stderr-probe 1>&2",
-              "ping -n 3 127.0.0.1 >nul",
+              ('cmd.exe /d /c "echo stdout-probe & echo stderr-probe 1>&2 & ping -n 3 127.0.0.1 >nul" 1> "' + $stdoutProbe + '" 2> "' + $stderrProbe + '"'),
               "cmd.exe /d /c exit 7",
               'set "ZOHAR_TEST_EXIT=%ERRORLEVEL%"',
               ('>"' + $exitCodeProbe + '" echo %ZOHAR_TEST_EXIT%'),
@@ -182,13 +183,13 @@ jobs:
             )
             [IO.File]::WriteAllLines($batchProbe, $probeBatchLines, [Text.Encoding]::ASCII)
             $probeArgumentLine = '/d /c ""' + $batchProbe + '""'
-            $probe = Start-Process -FilePath $env:ComSpec -ArgumentList $probeArgumentLine -RedirectStandardOutput $stdoutProbe -RedirectStandardError $stderrProbe -NoNewWindow -PassThru
+            $probe = Start-Process -FilePath $env:ComSpec -ArgumentList $probeArgumentLine -NoNewWindow -PassThru
             $deadline = [DateTime]::UtcNow.AddSeconds(10)
             while (-not (Test-Path -LiteralPath $stdoutProbe -PathType Leaf) -and -not $probe.HasExited -and [DateTime]::UtcNow -lt $deadline) {
               $probe.Refresh()
               Start-Sleep -Milliseconds 100
             }
-            if (-not (Test-Path -LiteralPath $stdoutProbe -PathType Leaf)) { throw "Start-Process did not create the stdout probe log." }
+            if (-not (Test-Path -LiteralPath $stdoutProbe -PathType Leaf)) { throw "The batch redirect did not create the stdout probe log." }
             $probeStream = [IO.File]::Open($stdoutProbe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
             $probeReader = New-Object IO.StreamReader($probeStream, [Text.Encoding]::Default, $true)
             while ($true) {
@@ -208,7 +209,11 @@ jobs:
             $probeExitText = [string]((Get-Content -LiteralPath $exitCodeProbe -Raw).Trim())
             if ($probeExitText -ne "7") { throw "The batch wrapper did not preserve the expected non-zero exit code 7: $probeExitText" }
             $probeErrors = @(Get-Content -LiteralPath $stderrProbe)
-            if ($probeErrors -notcontains "stderr-probe") { throw "Start-Process did not preserve native stderr in its diagnostic log." }
+            if ($probeErrors -notcontains "stderr-probe") {
+              $stdoutDump = [string]::Join("|", @(Get-Content -LiteralPath $stdoutProbe))
+              $stderrDump = [string]::Join("|", $probeErrors)
+              throw "The batch stderr capture missed its marker. stdout=[$stdoutDump] stderr=[$stderrDump]"
+            }
           }
           finally {
             $ErrorActionPreference = $previousPreference
@@ -223,7 +228,7 @@ jobs:
             Remove-Item -LiteralPath $exitCodeProbe -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $batchProbe -Force -ErrorAction SilentlyContinue
           }
-          Write-Host "PowerShell 5.1 battle sweep runner syntax, Start-Process stream capture, live stdout tail and explicit exit-code sentinel OK"
+          Write-Host "PowerShell 5.1 runner probe OK: CMD stdout/stderr files, live stdout tail and explicit exit-code sentinel"
 
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
