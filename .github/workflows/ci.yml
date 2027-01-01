@@ -133,7 +133,7 @@ jobs:
             throw "The PowerShell 5.1 battle sweep runner must stay ASCII-only."
           }
           $runnerSource = [IO.File]::ReadAllText($runnerPath)
-          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell', 'python-stderr.log', '2> $PythonErrorPath')) {
+          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell', 'python-stdout.log', 'python-stderr.log', 'Quote-ProcessArgument', 'RedirectStandardOutput', 'RedirectStandardError')) {
             if ($runnerSource.IndexOf($marker, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
               throw "The battle sweep runner is missing marker: $marker"
             }
@@ -145,20 +145,52 @@ jobs:
             throw "The runner must capture Python stderr to its diagnostic log while streaming stdout."
           }
           $previousPreference = $ErrorActionPreference
+          $stdoutProbe = Join-Path $env:TEMP "zohar-native-stdout-probe.txt"
           $stderrProbe = Join-Path $env:TEMP "zohar-native-stderr-probe.txt"
+          $probe = $null
+          $probeStream = $null
+          $probeReader = $null
+          $stdoutObserved = $false
           try {
             $ErrorActionPreference = "Stop"
-            & $env:ComSpec /d /c "echo stderr-probe 1>&2" 2> $stderrProbe | ForEach-Object { Write-Host $_ }
-            $probeExitCode = $LASTEXITCODE
-            if ($probeExitCode -ne 0) { throw "The native stderr probe returned exit code $probeExitCode." }
-            $probeLines = @(Get-Content -LiteralPath $stderrProbe)
-            if ($probeLines -notcontains "stderr-probe") { throw "PowerShell did not preserve the native stderr probe in its log." }
+            $probe = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c "echo stdout-probe & echo stderr-probe 1>&2 & ping -n 3 127.0.0.1 >nul"' -RedirectStandardOutput $stdoutProbe -RedirectStandardError $stderrProbe -NoNewWindow -PassThru
+            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            while (-not (Test-Path -LiteralPath $stdoutProbe -PathType Leaf) -and -not $probe.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+              $probe.Refresh()
+              Start-Sleep -Milliseconds 100
+            }
+            if (-not (Test-Path -LiteralPath $stdoutProbe -PathType Leaf)) { throw "Start-Process did not create the stdout probe log." }
+            $probeStream = [IO.File]::Open($stdoutProbe, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            $probeReader = New-Object IO.StreamReader($probeStream, [Text.Encoding]::Default, $true)
+            while ($true) {
+              while ($null -ne ($probeLine = $probeReader.ReadLine())) {
+                if ($probeLine -eq "stdout-probe") { $stdoutObserved = $true }
+              }
+              $probe.Refresh()
+              if ($probe.HasExited) { break }
+              Start-Sleep -Milliseconds 100
+            }
+            while ($null -ne ($probeLine = $probeReader.ReadLine())) {
+              if ($probeLine -eq "stdout-probe") { $stdoutObserved = $true }
+            }
+            $probe.WaitForExit()
+            if ($probe.ExitCode -ne 0) { throw "The Start-Process stderr probe returned exit code $($probe.ExitCode)." }
+            if (-not $stdoutObserved) { throw "The stdout log could not be tailed while the native process was running." }
+            $probeErrors = @(Get-Content -LiteralPath $stderrProbe)
+            if ($probeErrors -notcontains "stderr-probe") { throw "Start-Process did not preserve native stderr in its diagnostic log." }
           }
           finally {
             $ErrorActionPreference = $previousPreference
+            if ($null -ne $probeReader) { $probeReader.Dispose() }
+            elseif ($null -ne $probeStream) { $probeStream.Dispose() }
+            if ($null -ne $probe) {
+              $probe.Refresh()
+              if (-not $probe.HasExited) { $probe.Kill(); $probe.WaitForExit() }
+            }
+            Remove-Item -LiteralPath $stdoutProbe -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $stderrProbe -Force -ErrorAction SilentlyContinue
           }
-          Write-Host "PowerShell 5.1 battle sweep runner syntax, stderr capture and required paths OK"
+          Write-Host "PowerShell 5.1 battle sweep runner syntax, Start-Process stream capture and live stdout tail OK"
 
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'

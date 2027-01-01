@@ -6124,3 +6124,10 @@ O nome da pasta de extração pode ser escolhido pelo usuário, ajustando apenas
 4. Após o sweep gerar relatórios, revisar batalhas sem relatório, mensagens truncadas e eventos perdidos antes de usar o catálogo para orientar a próxima família de trabalho do Episode I.
 
 Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. Nenhuma alteração em fork main ou upstream, sem merge/rebase/force-push, sem release e sem publicação no catálogo RecompLauncher.
+
+### 01/01/2027 — CI #291 rejeitou o primeiro método de redirecionamento
+
+- A CI #291 (run 53207496702, commit 35158b8a9e5d5583662c5570376edf1c624a599c) confirmou no Windows PowerShell 5.1 que até a tentativa de enviar stderr de cmd.exe para um arquivo por meio de 2> gerou NativeCommandError com ErrorActionPreference = Stop. A verificação sintética falhou no passo de runner; portanto, a correção desse commit não foi aprovada e não deve ser usada.
+- Esse resultado corrige a hipótese anterior: a saída de erro de um processo nativo não foi isolada por 2> nesse ambiente. A falha não foi ignorada nem marcada como aprovada; a CI detectou o problema antes de produzir um novo kit.
+- A estratégia substituta usa Start-Process com RedirectStandardOutput e RedirectStandardError, redirecionando os handles nativos do processo diretamente para python-stdout.log e python-stderr.log. O runner acompanha stdout por FileStream compartilhado para manter progresso e ETA, lê stderr completo depois da saída e obtém ExitCode diretamente do objeto Process.
+- A CI testa a captura dos dois canais e a leitura incremental de stdout enquanto cmd.exe ainda está ativo. A nova estratégia ainda precisa passar no workflow completo; nenhum resultado foi presumido.
