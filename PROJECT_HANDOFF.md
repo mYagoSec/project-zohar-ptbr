@@ -6178,3 +6178,26 @@ Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. N
 - A CI #299 (run 53209211281, commit d256db11562eb2c62e9be8d5defde777771e4013) falhou no passo PowerShell porque o probe com um CMD filho não deixou o marcador `stdout-probe` visível no arquivo acompanhado. O teste parou antes de validar o sentinel e o stderr nessa execução. A job Windows falhou; estado observado das jobs: windows-x86_64=completed/failure, linux-x86_64=in_progress/null.
 - Para remover a ambiguidade de quoting entre dois shells CMD, o probe foi simplificado para executar diretamente o `python.exe` disponibilizado pelo setup-python da CI. O próprio Python escreve, com flush explícito, em stdout e stderr, espera dois segundos e sai com código 7; o batch redireciona cada canal para o arquivo correspondente e grava o ERRORLEVEL no sentinel.
 - Isso valida o mesmo formato de processo nativo que o runner precisa capturar, com marcador stdout disponível durante a execução. A CI seguinte é a primeira execução deste probe simplificado; nenhum artifact foi liberado.
+
+### 01/01/2027 — CI #300: validação do runner concluída; build ainda em execução
+
+#### Alteração do runner e prova Windows PowerShell 5.1
+- Commit testado: `7a26c45056d0576b4d32cd9b2d1d647bf057dbe9` (run #300, ID `53209414049`).
+- O runner não redireciona `stderr` nativo para uma pipeline PowerShell. Ele cria um `.cmd` dentro da pasta exclusiva da execução; o `.cmd` chama `py.exe -3` com argumentos escapados, redireciona a saída do Python diretamente para `python-stdout.log` e `python-stderr.log`, grava `%ERRORLEVEL%` em `python-exit-code.txt` e retorna o mesmo código.
+- O PowerShell acompanha o arquivo stdout com `FileShare.ReadWrite`, preservando o progresso percentual e a ETA. O arquivo de erro é impresso integralmente depois que o processo termina; o sentinel é validado como inteiro e o gate de saída não zero permanece ativo.
+- A etapa `Check the PowerShell 5.1 X1 battle sweep runner` da job Windows da CI #300 concluiu com `success`. O probe executou o `python.exe` da CI, escreveu marcadores com flush explícito em stdout e stderr, permaneceu ativo por dois segundos e terminou deliberadamente com código 7. O teste confirmou a leitura incremental de stdout enquanto o processo estava ativo, o marcador stderr no arquivo correto e o código 7 no sentinel.
+- Todos os testes prévios à compilação na job Windows também concluíram sem falha: testes Python de recursos, catálogo de mensagens de batalha, portabilidade do sweep e demais verificações PowerShell 5.1 (incluindo auditorias visuais/OV02).
+
+#### Estado da execução Actions no momento deste registro
+- Run #300: `https://github.com/mYagoSec/project-zohar-ptbr/actions/runs/53209414049`, HEAD `7a26c45056d0576b4d32cd9b2d1d647bf057dbe9`.
+- Estado observado: linux-x86_64: job=in_progress/sem conclusão, Configure=success, Build=in_progress, testes=pending, archive=pending, kit=pending, falhas=[]; windows-x86_64: job=in_progress/sem conclusão, Configure=success, Build=in_progress, testes=pending, archive=pending, kit=pending, falhas=[].
+- Linux e Windows já concluíram `Configure` com sucesso e estavam executando `Build` quando esta nota foi escrita. Nenhuma falha de build havia sido reportada; os testes CTest, o archive de CI e a preparação/upload do kit X1 ainda não tinham iniciado. Não declarar a CI completa nem o artefato como aprovado até o estado final do run.
+- A última CI inteiramente aprovada ainda é a #290 (run `52954528465`), que gerou o artifact Windows anterior `18325063196`; esse kit é anterior à correção de captura e não deve ser reutilizado para esta tentativa.
+
+#### Próximo passo e limites
+1. Acompanhar a CI #300 até ambos os builds, os testes sintéticos e o upload do kit Windows concluírem; registrar os resultados reais e o ID/expiração do artifact.
+2. Se a CI #300 terminar com sucesso e produzir o kit, baixar somente o artifact `x1-battle-text-sweep-windows` dessa execução, extrair em uma pasta nova em D: e executar uma única vez. Não sobrescrever nem apagar a pasta da tentativa anterior.
+3. Conferir `python-stderr.log` e `python-exit-code.txt`; a exceção interna Python da tentativa de 01/01 ainda é desconhecida. O probe CI valida o mecanismo de captura, não prova que o sweep real termina com sucesso.
+4. Depois da execução local, analisar os relatórios de cobertura, batalhas não executadas, resultados incompletos/truncados e eventos perdidos antes de mudar para a próxima família de texto/dados do Episode I.
+
+Nenhum dado protegido do jogo, ISO, pack, texto traduzido, CSV ou dump foi enviado ao repositório. `main.zpk` continua somente leitura. Não houve merge/rebase/force-push, alteração de `main`, mudança no upstream, release publicada ou submissão ao catálogo público RecompLauncher.
