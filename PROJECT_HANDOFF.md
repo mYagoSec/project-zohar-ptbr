@@ -6144,3 +6144,9 @@ Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. N
 - A revisão de origem após o commit da7f0e0 encontrou uma duplicação estrutural no arquivo PowerShell produzido durante a montagem da alteração. Essa versão foi identificada antes da conclusão da CI #292 e não foi disponibilizada ao usuário.
 - O runner foi reconstruído diretamente da versão limpa do commit 35158b8, por substituição de linhas delimitadas; a nova checagem local de estrutura confirma apenas uma diretiva CmdletBinding, uma função Show-FinishNotice, uma função de quoting e uma chamada Start-Process.
 - A nova CI #292 é a primeira validação válida do runner reconstruído. Até a conclusão, o kit permanece bloqueado para distribuição.
+
+### CI #294 — correção da asserção estática do runner
+
+- A CI #294 (run 53208015874, commit 11b57ba87f462367a546b96e60842796a18560ed) passou pelos testes Python anteriores e pela análise sintática/ASCII do runner, mas falhou no passo PowerShell porque o workflow ainda exigia a string do comando antigo com 2> $PythonErrorPath. O runner já havia migrado para Start-Process; a asserção do workflow ficou desatualizada.
+- O teste real de Start-Process (stdout/stderr separados e leitura incremental do arquivo enquanto o processo está ativo) não chegou a executar nessa run. Portanto, a captura por handles do processo ainda não está validada por CI.
+- A asserção estática foi atualizada para exigir Start-Process, RedirectStandardOutput, RedirectStandardError e FileShare.ReadWrite, além de rejeitar as formas antigas de chamada nativa. A próxima CI é o gate que deve executar o probe completo.

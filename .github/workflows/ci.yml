@@ -141,8 +141,17 @@ jobs:
           if ($runnerSource.Contains('& $Python.Path @arguments 2>&1')) {
             throw "The runner must not merge native Python stderr into the PowerShell error pipeline."
           }
-          if (-not $runnerSource.Contains('& $Python.Path @arguments 2> $PythonErrorPath | ForEach-Object')) {
-            throw "The runner must capture Python stderr to its diagnostic log while streaming stdout."
+          if ($runnerSource.Contains('& $Python.Path @arguments 2>&1') -or $runnerSource.Contains('& $Python.Path @arguments 2>')) {
+            throw "The runner must not launch Python through a native stderr redirection pipeline."
+          }
+          if (-not $runnerSource.Contains('$pythonProcess = Start-Process -FilePath $Python.Path -ArgumentList $pythonArgumentLine')) {
+            throw "The runner must launch Python through Start-Process."
+          }
+          if (-not $runnerSource.Contains('-RedirectStandardOutput $PythonOutputPath -RedirectStandardError $PythonErrorPath')) {
+            throw "The runner must redirect native stdout and stderr to separate diagnostic logs."
+          }
+          if (-not $runnerSource.Contains('[System.IO.FileShare]::ReadWrite')) {
+            throw "The runner must tail the stdout file with shared read/write access to preserve live progress."
           }
           $previousPreference = $ErrorActionPreference
           $stdoutProbe = Join-Path $env:TEMP "zohar-native-stdout-probe.txt"
