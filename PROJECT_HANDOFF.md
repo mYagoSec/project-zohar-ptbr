@@ -6138,3 +6138,9 @@ Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. N
 - A CI #291 (run 53207496702, commit 35158b8a9e5d5583662c5570376edf1c624a599c) falhou no Windows PowerShell 5.1: o teste sintético de cmd.exe confirmou que a tentativa 2> ainda gerava NativeCommandError com ErrorActionPreference = Stop. A primeira correção foi rejeitada; nenhum artifact novo foi produzido a partir dela.
 - A estratégia substituta usa Start-Process com RedirectStandardOutput e RedirectStandardError, redirecionando handles nativos diretamente para python-stdout.log e python-stderr.log. O runner acompanha stdout por FileStream com FileShare.ReadWrite para manter progresso percentual e ETA, lê stderr integral depois da saída e obtém ExitCode diretamente do objeto Process.
 - O workflow verifica sintaxe/ASCII, testa a captura dos dois canais e testa a leitura incremental de stdout enquanto cmd.exe ainda está ativo. A CI #292 desta revisão ainda precisa ser concluída antes de disponibilizar o novo kit.
+
+### Revisão da montagem do runner — commit da7f0e0
+
+- A revisão de origem após o commit da7f0e0 encontrou uma duplicação estrutural no arquivo PowerShell produzido durante a montagem da alteração. Essa versão foi identificada antes da conclusão da CI #292 e não foi disponibilizada ao usuário.
+- O runner foi reconstruído diretamente da versão limpa do commit 35158b8, por substituição de linhas delimitadas; a nova checagem local de estrutura confirma apenas uma diretiva CmdletBinding, uma função Show-FinishNotice, uma função de quoting e uma chamada Start-Process.
+- A nova CI #292 é a primeira validação válida do runner reconstruído. Até a conclusão, o kit permanece bloqueado para distribuição.
