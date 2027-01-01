@@ -49,6 +49,8 @@ $OutputDirectory = Join-Path $OutputRoot "x1-battle-texts-$stamp"
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $PythonOutputPath = Join-Path $OutputDirectory "python-stdout.log"
 $PythonErrorPath = Join-Path $OutputDirectory "python-stderr.log"
+$PythonBatchPath = Join-Path $OutputDirectory "run-x1-battle-text-sweep.cmd"
+$PythonExitCodePath = Join-Path $OutputDirectory "python-exit-code.txt"
 Write-Host ''
 Write-Host 'Auditoria de mensagens de batalha - Xenosaga Episode I'
 Write-Host "Executavel: $ZoharExe"
@@ -56,6 +58,8 @@ Write-Host "Pack existente (somente leitura): $PackPath"
 Write-Host "Saida: $OutputDirectory"
 Write-Host "Log de saida Python: $PythonOutputPath"
 Write-Host "Log de erro Python: $PythonErrorPath"
+Write-Host "Launcher local: $PythonBatchPath"
+Write-Host "Codigo de saida Python: $PythonExitCodePath"
 Write-Host 'Modo: batalhas alcancaveis na campanha; sem capturas de imagem; sem GDB.'
 Write-Host ''
 
@@ -106,7 +110,16 @@ foreach ($argument in $arguments) {
     $quotedArguments += (Quote-ProcessArgument -Value $argument)
 }
 $pythonArgumentLine = [string]::Join(' ', $quotedArguments)
-$pythonProcess = Start-Process -FilePath $Python.Path -ArgumentList $pythonArgumentLine `
+$batchLines = @(
+    '@echo off',
+    ('"' + $Python.Path + '" ' + $pythonArgumentLine),
+    'set "ZOHAR_PYTHON_EXIT=%ERRORLEVEL%"',
+    ('>"' + $PythonExitCodePath + '" echo %ZOHAR_PYTHON_EXIT%'),
+    'exit /b %ZOHAR_PYTHON_EXIT%'
+)
+[System.IO.File]::WriteAllLines($PythonBatchPath, $batchLines, [System.Text.Encoding]::ASCII)
+$cmdArgumentLine = '/d /c ""' + $PythonBatchPath + '""'
+$pythonProcess = Start-Process -FilePath $env:ComSpec -ArgumentList $cmdArgumentLine `
     -RedirectStandardOutput $PythonOutputPath -RedirectStandardError $PythonErrorPath -NoNewWindow -PassThru
 $stdoutStream = $null
 $stdoutReader = $null
@@ -132,10 +145,13 @@ try {
         }
     }
     $pythonProcess.WaitForExit()
-    $pythonProcess.Refresh()
-    $PythonExitCode = $pythonProcess.ExitCode
-    if ($null -eq $PythonExitCode) {
-        throw 'The Python process exited without exposing an exit code.'
+    if (-not (Test-Path -LiteralPath $PythonExitCodePath -PathType Leaf)) {
+        throw "The Python launcher did not create its exit-code file: $PythonExitCodePath"
+    }
+    $exitCodeText = [string]((Get-Content -LiteralPath $PythonExitCodePath -Raw).Trim())
+    $PythonExitCode = 0
+    if (-not [int]::TryParse($exitCodeText, [ref]$PythonExitCode)) {
+        throw "The Python launcher wrote an invalid exit code: $exitCodeText"
     }
 }
 finally {

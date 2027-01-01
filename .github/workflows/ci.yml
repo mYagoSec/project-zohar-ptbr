@@ -133,7 +133,7 @@ jobs:
             throw "The PowerShell 5.1 battle sweep runner must stay ASCII-only."
           }
           $runnerSource = [IO.File]::ReadAllText($runnerPath)
-          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell', 'python-stdout.log', 'python-stderr.log', 'Quote-ProcessArgument', 'RedirectStandardOutput', 'RedirectStandardError')) {
+          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell', 'python-stdout.log', 'python-stderr.log', 'python-exit-code.txt', 'run-x1-battle-text-sweep.cmd', 'Quote-ProcessArgument', 'RedirectStandardOutput', 'RedirectStandardError')) {
             if ($runnerSource.IndexOf($marker, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
               throw "The battle sweep runner is missing marker: $marker"
             }
@@ -144,11 +144,17 @@ jobs:
           if ($runnerSource.Contains('& $Python.Path @arguments 2>&1') -or $runnerSource.Contains('& $Python.Path @arguments 2>')) {
             throw "The runner must not launch Python through a native stderr redirection pipeline."
           }
-          if (-not $runnerSource.Contains('$pythonProcess = Start-Process -FilePath $Python.Path -ArgumentList $pythonArgumentLine')) {
-            throw "The runner must launch Python through Start-Process."
+          if (-not $runnerSource.Contains('$pythonProcess = Start-Process -FilePath $env:ComSpec -ArgumentList $cmdArgumentLine')) {
+            throw "The runner must launch the local batch wrapper through Start-Process."
           }
           if (-not $runnerSource.Contains('-RedirectStandardOutput $PythonOutputPath -RedirectStandardError $PythonErrorPath')) {
             throw "The runner must redirect native stdout and stderr to separate diagnostic logs."
+          }
+          if (-not $runnerSource.Contains('set "ZOHAR_PYTHON_EXIT=%ERRORLEVEL%"')) {
+            throw "The batch wrapper must preserve the Python process exit code."
+          }
+          if ($runnerSource.Contains('$pythonProcess.ExitCode')) {
+            throw "The runner must read its explicit exit-code sentinel instead of relying on Start-Process ExitCode."
           }
           if (-not $runnerSource.Contains('[System.IO.FileShare]::ReadWrite')) {
             throw "The runner must tail the stdout file with shared read/write access to preserve live progress."
@@ -156,13 +162,27 @@ jobs:
           $previousPreference = $ErrorActionPreference
           $stdoutProbe = Join-Path $env:TEMP "zohar-native-stdout-probe.txt"
           $stderrProbe = Join-Path $env:TEMP "zohar-native-stderr-probe.txt"
+          $exitCodeProbe = Join-Path $env:TEMP "zohar-native-exit-code-probe.txt"
+          $batchProbe = Join-Path $env:TEMP "zohar-native-process-probe.cmd"
           $probe = $null
           $probeStream = $null
           $probeReader = $null
           $stdoutObserved = $false
           try {
             $ErrorActionPreference = "Stop"
-            $probe = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c "echo stdout-probe & echo stderr-probe 1>&2 & ping -n 3 127.0.0.1 >nul"' -RedirectStandardOutput $stdoutProbe -RedirectStandardError $stderrProbe -NoNewWindow -PassThru
+            $probeBatchLines = @(
+              "@echo off",
+              "echo stdout-probe",
+              "echo stderr-probe 1>&2",
+              "ping -n 3 127.0.0.1 >nul",
+              "cmd.exe /d /c exit 7",
+              'set "ZOHAR_TEST_EXIT=%ERRORLEVEL%"',
+              ('>"' + $exitCodeProbe + '" echo %ZOHAR_TEST_EXIT%'),
+              "exit /b %ZOHAR_TEST_EXIT%"
+            )
+            [IO.File]::WriteAllLines($batchProbe, $probeBatchLines, [Text.Encoding]::ASCII)
+            $probeArgumentLine = '/d /c ""' + $batchProbe + '""'
+            $probe = Start-Process -FilePath $env:ComSpec -ArgumentList $probeArgumentLine -RedirectStandardOutput $stdoutProbe -RedirectStandardError $stderrProbe -NoNewWindow -PassThru
             $deadline = [DateTime]::UtcNow.AddSeconds(10)
             while (-not (Test-Path -LiteralPath $stdoutProbe -PathType Leaf) -and -not $probe.HasExited -and [DateTime]::UtcNow -lt $deadline) {
               $probe.Refresh()
@@ -183,11 +203,10 @@ jobs:
               if ($probeLine -eq "stdout-probe") { $stdoutObserved = $true }
             }
             $probe.WaitForExit()
-            $probe.Refresh()
-            $probeExitCode = $probe.ExitCode
-            if ($null -eq $probeExitCode) { throw "Start-Process did not expose the completed process exit code." }
-            if ($probeExitCode -ne 0) { throw "The Start-Process stderr probe returned exit code $probeExitCode." }
             if (-not $stdoutObserved) { throw "The stdout log could not be tailed while the native process was running." }
+            if (-not (Test-Path -LiteralPath $exitCodeProbe -PathType Leaf)) { throw "The batch wrapper did not create the exit-code sentinel." }
+            $probeExitText = [string]((Get-Content -LiteralPath $exitCodeProbe -Raw).Trim())
+            if ($probeExitText -ne "7") { throw "The batch wrapper did not preserve the expected non-zero exit code 7: $probeExitText" }
             $probeErrors = @(Get-Content -LiteralPath $stderrProbe)
             if ($probeErrors -notcontains "stderr-probe") { throw "Start-Process did not preserve native stderr in its diagnostic log." }
           }
@@ -201,8 +220,10 @@ jobs:
             }
             Remove-Item -LiteralPath $stdoutProbe -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $stderrProbe -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $exitCodeProbe -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $batchProbe -Force -ErrorAction SilentlyContinue
           }
-          Write-Host "PowerShell 5.1 battle sweep runner syntax, Start-Process stream capture and live stdout tail OK"
+          Write-Host "PowerShell 5.1 battle sweep runner syntax, Start-Process stream capture, live stdout tail and explicit exit-code sentinel OK"
 
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
