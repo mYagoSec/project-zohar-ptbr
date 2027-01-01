@@ -46,12 +46,12 @@ $OutputDirectory = Join-Path $OutputRoot "x1-battle-texts-$stamp"
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $PythonOutputPath = Join-Path $OutputDirectory "python-stdout.log"
 $PythonErrorPath = Join-Path $OutputDirectory "python-stderr.log"
+$PythonErrorPath = Join-Path $OutputDirectory "python-stderr.log"
 Write-Host ''
 Write-Host 'Auditoria de mensagens de batalha - Xenosaga Episode I'
 Write-Host "Executavel: $ZoharExe"
 Write-Host "Pack existente (somente leitura): $PackPath"
 Write-Host "Saida: $OutputDirectory"
-Write-Host "Log de saida Python: $PythonOutputPath"
 Write-Host "Log de erro Python: $PythonErrorPath"
 Write-Host 'Modo: batalhas alcancaveis na campanha; sem capturas de imagem; sem GDB.'
 Write-Host ''
@@ -222,12 +222,12 @@ $OutputDirectory = Join-Path $OutputRoot "x1-battle-texts-$stamp"
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $PythonOutputPath = Join-Path $OutputDirectory "python-stdout.log"
 $PythonErrorPath = Join-Path $OutputDirectory "python-stderr.log"
+$PythonErrorPath = Join-Path $OutputDirectory "python-stderr.log"
 Write-Host ''
 Write-Host 'Auditoria de mensagens de batalha - Xenosaga Episode I'
 Write-Host "Executavel: $ZoharExe"
 Write-Host "Pack existente (somente leitura): $PackPath"
 Write-Host "Saida: $OutputDirectory"
-Write-Host "Log de saida Python: $PythonOutputPath"
 Write-Host "Log de erro Python: $PythonErrorPath"
 Write-Host 'Modo: batalhas alcancaveis na campanha; sem capturas de imagem; sem GDB.'
 Write-Host ''

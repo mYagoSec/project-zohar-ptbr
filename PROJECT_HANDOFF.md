@@ -6131,3 +6131,10 @@ Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. N
 - Esse resultado corrige a hipótese anterior: a saída de erro de um processo nativo não foi isolada por 2> nesse ambiente. A falha não foi ignorada nem marcada como aprovada; a CI detectou o problema antes de produzir um novo kit.
 - A estratégia substituta usa Start-Process com RedirectStandardOutput e RedirectStandardError, redirecionando os handles nativos do processo diretamente para python-stdout.log e python-stderr.log. O runner acompanha stdout por FileStream compartilhado para manter progresso e ETA, lê stderr completo depois da saída e obtém ExitCode diretamente do objeto Process.
 - A CI testa a captura dos dois canais e a leitura incremental de stdout enquanto cmd.exe ainda está ativo. A nova estratégia ainda precisa passar no workflow completo; nenhum resultado foi presumido.
+
+
+### CI #291 — falha confirmada no redirecionamento 2> e reconstrução do runner
+
+- A CI #291 (run 53207496702, commit 35158b8a9e5d5583662c5570376edf1c624a599c) falhou no Windows PowerShell 5.1: o teste sintético de cmd.exe confirmou que a tentativa 2> ainda gerava NativeCommandError com ErrorActionPreference = Stop. A primeira correção foi rejeitada; nenhum artifact novo foi produzido a partir dela.
+- A estratégia substituta usa Start-Process com RedirectStandardOutput e RedirectStandardError, redirecionando handles nativos diretamente para python-stdout.log e python-stderr.log. O runner acompanha stdout por FileStream com FileShare.ReadWrite para manter progresso percentual e ETA, lê stderr integral depois da saída e obtém ExitCode diretamente do objeto Process.
+- O workflow verifica sintaxe/ASCII, testa a captura dos dois canais e testa a leitura incremental de stdout enquanto cmd.exe ainda está ativo. A CI #292 desta revisão ainda precisa ser concluída antes de disponibilizar o novo kit.
