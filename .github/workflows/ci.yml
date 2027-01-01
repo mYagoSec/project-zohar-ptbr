@@ -183,7 +183,10 @@ jobs:
               if ($probeLine -eq "stdout-probe") { $stdoutObserved = $true }
             }
             $probe.WaitForExit()
-            if ($probe.ExitCode -ne 0) { throw "The Start-Process stderr probe returned exit code $($probe.ExitCode)." }
+            $probe.Refresh()
+            $probeExitCode = $probe.ExitCode
+            if ($null -eq $probeExitCode) { throw "Start-Process did not expose the completed process exit code." }
+            if ($probeExitCode -ne 0) { throw "The Start-Process stderr probe returned exit code $probeExitCode." }
             if (-not $stdoutObserved) { throw "The stdout log could not be tailed while the native process was running." }
             $probeErrors = @(Get-Content -LiteralPath $stderrProbe)
             if ($probeErrors -notcontains "stderr-probe") { throw "Start-Process did not preserve native stderr in its diagnostic log." }

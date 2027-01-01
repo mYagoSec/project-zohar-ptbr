@@ -132,7 +132,11 @@ try {
         }
     }
     $pythonProcess.WaitForExit()
+    $pythonProcess.Refresh()
     $PythonExitCode = $pythonProcess.ExitCode
+    if ($null -eq $PythonExitCode) {
+        throw 'The Python process exited without exposing an exit code.'
+    }
 }
 finally {
     if ($null -ne $stdoutReader) { $stdoutReader.Dispose() }

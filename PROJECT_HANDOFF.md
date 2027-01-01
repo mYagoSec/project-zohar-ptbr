@@ -6150,3 +6150,9 @@ Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. N
 - A CI #294 (run 53208015874, commit 11b57ba87f462367a546b96e60842796a18560ed) passou pelos testes Python anteriores e pela análise sintática/ASCII do runner, mas falhou no passo PowerShell porque o workflow ainda exigia a string do comando antigo com 2> $PythonErrorPath. O runner já havia migrado para Start-Process; a asserção do workflow ficou desatualizada.
 - O teste real de Start-Process (stdout/stderr separados e leitura incremental do arquivo enquanto o processo está ativo) não chegou a executar nessa run. Portanto, a captura por handles do processo ainda não está validada por CI.
 - A asserção estática foi atualizada para exigir Start-Process, RedirectStandardOutput, RedirectStandardError e FileShare.ReadWrite, além de rejeitar as formas antigas de chamada nativa. A próxima CI é o gate que deve executar o probe completo.
+
+### CI #295 — Start-Process chegou à leitura ao vivo; exit code pendente
+
+- A CI #295 (run 53208156024, commit 449ac9af9dfb2fc4b312b0209d4a18223f546bbb) passou pelos testes Python anteriores e pela análise sintática/ASCII. O passo Windows iniciou Start-Process, criou o arquivo de stdout e abriu o fluxo para leitura enquanto cmd.exe estava ativo; o teste parou ao consultar ExitCode, que veio vazio no objeto retornado naquele ponto.
+- Por causa da ordem das asserções, a CI #295 não confirmou ainda a presença da linha esperada no stdout nem a gravação do marcador no stderr. A captura dos dois canais segue não aprovada.
+- O runner e o probe agora chamam Refresh() após WaitForExit(), capturam ExitCode em variável e rejeitam explicitamente valor nulo. A próxima CI deve validar essa leitura antes de testar os marcadores de stdout/stderr.
