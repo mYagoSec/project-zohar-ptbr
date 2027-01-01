@@ -133,7 +133,7 @@ jobs:
             throw "The PowerShell 5.1 battle sweep runner must stay ASCII-only."
           }
           $runnerSource = [IO.File]::ReadAllText($runnerPath)
-          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell', 'python-stdout.log', 'python-stderr.log', 'python-exit-code.txt', 'run-x1-battle-text-sweep.cmd', 'Quote-ProcessArgument', 'RedirectStandardOutput', 'RedirectStandardError')) {
+          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell', 'python-stdout.log', 'python-stderr.log', 'python-exit-code.txt', 'run-x1-battle-text-sweep.cmd', 'Quote-ProcessArgument')) {
             if ($runnerSource.IndexOf($marker, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
               throw "The battle sweep runner is missing marker: $marker"
             }

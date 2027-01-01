@@ -6168,3 +6168,8 @@ Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. N
 - A estratégia foi ajustada para que o próprio CMD redirecione a chamada de py.exe (`1>` e `2>`) diretamente aos arquivos python-stdout.log e python-stderr.log. Start-Process acompanha somente a vida do shell wrapper, sem fazer o redirecionamento dos fluxos do Python.
 - O novo probe cria um batch que executa um CMD filho produtor dos dois canais e redireciona os handles no nível do shell, enquanto o processo externo continua acompanhado com FileShare.ReadWrite. Em caso de falha, a mensagem inclui o conteúdo observado dos dois arquivos para diagnóstico.
 - O teste ainda precisa passar no Windows PowerShell 5.1 e o workflow completo precisa terminar com sucesso antes de gerar novo kit Windows.
+### CI #298 — alinhar marcadores estáticos ao redirecionamento feito pelo CMD
+
+- A revisão `2b777733` moveu a captura dos canais Python para os operadores `1>` e `2>` dentro do arquivo `.cmd`; por isso, `RedirectStandardOutput` e `RedirectStandardError` deixaram de ser componentes do runner Python e não devem ser exigidos pela lista de marcadores.
+- A etapa PowerShell da CI foi atualizada para exigir os nomes reais dos logs, o sentinel e o wrapper batch, enquanto verifica explicitamente os redirecionamentos dentro do batch e rejeita o uso antigo de `Start-Process` para os arquivos de fluxo Python.
+- A CI associada ao commit `2b777733` ainda não é considerada aprovada; o job precisa executar o probe e terminar o build Windows.
