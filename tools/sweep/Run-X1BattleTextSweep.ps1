@@ -40,11 +40,13 @@ if (-not (Test-Path -LiteralPath $OutputRoot -PathType Container)) {
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $OutputDirectory = Join-Path $OutputRoot "x1-battle-texts-$stamp"
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+$PythonErrorPath = Join-Path $OutputDirectory "python-stderr.log"
 Write-Host ''
 Write-Host 'Auditoria de mensagens de batalha - Xenosaga Episode I'
 Write-Host "Executavel: $ZoharExe"
 Write-Host "Pack existente (somente leitura): $PackPath"
 Write-Host "Saida: $OutputDirectory"
+Write-Host "Log de erro Python: $PythonErrorPath"
 Write-Host 'Modo: batalhas alcancaveis na campanha; sem capturas de imagem; sem GDB.'
 Write-Host ''
 
@@ -64,7 +66,7 @@ $arguments = @(
     '--no-captures',
     '--no-gdb'
 )
-& $Python.Path @arguments 2>&1 | ForEach-Object {
+& $Python.Path @arguments 2> $PythonErrorPath | ForEach-Object {
     $line = $_.ToString()
     Write-Host $line
     if ($line -match '(\d+) battle definitions in the pack, (\d+) asked, (\d+) to run') {
@@ -91,6 +93,16 @@ $arguments = @(
 }
 $PythonExitCode = $LASTEXITCODE
 $timer.Stop()
+if (Test-Path -LiteralPath $PythonErrorPath -PathType Leaf) {
+    $PythonErrorLines = @(Get-Content -LiteralPath $PythonErrorPath)
+    if ($PythonErrorLines.Count -gt 0) {
+        Write-Host ''
+        Write-Host 'Saida de erro do Python:'
+        foreach ($errorLine in $PythonErrorLines) {
+            Write-Host $errorLine
+        }
+    }
+}
 Write-Progress -Activity 'Auditoria das batalhas de Episode I' -Completed
 
 $TextCsv = Join-Path $OutputDirectory 'battle-texts.csv'

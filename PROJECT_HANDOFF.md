@@ -6094,3 +6094,33 @@ O nome da pasta de extração pode ser escolhido pelo usuário, ajustando apenas
 - HEAD antes desta atualização documental: `8a51c3d055c69872a6777970b54e740d224856bc`.
 - Fork `main` permaneceu em `edad942ec37448c0740d9e282a8aaea24f88583e`; branch `work/ptbr-compat` estava 627 commits à frente e 0 atrás.
 - Nenhuma escrita em `main`/upstream, nenhum merge/rebase/force-push, release ou publicação.
+
+
+### 01/01/2027 — captura integral de traceback no runner do catálogo Think
+
+#### Execução local e diagnóstico do wrapper
+- O usuário executou o kit Windows gerado pela CI #290. O runner identificou o executável, o main.zpk padrão em modo somente leitura e criou a pasta de saída D:\Zohar-LocalExport-Reports\x1-battle-texts-20270101-190459.
+- O console mostrou apenas o início de um traceback Python (Traceback (most recent call last):) e apontou a linha do runner que executava Python com stderr mesclado por 2>&1. O trecho recebido não contém a exceção nem as linhas finais do traceback; a causa interna do Python permanece desconhecida.
+- Causa confirmada da perda de diagnóstico: o runner define ErrorActionPreference = Stop e mesclava stderr nativo do Python à pipeline PowerShell. A primeira linha de stderr pode ser tratada como NativeCommandError e interromper a pipeline antes das linhas seguintes. Isso explica a saída incompleta, mas não prova que a causa do processo Python seja o PowerShell.
+- Preservar a pasta de saída dessa tentativa como evidência. Não inferir que battle-texts.csv, battle-texts-summary.csv ou os resultados de runtime foram gerados sem verificar os arquivos. Não apagar nem reutilizar essa pasta.
+
+#### Correção implementada nesta branch (aguardando CI)
+- O runner redireciona somente stderr do Python para python-stderr.log dentro da nova pasta da execução; stdout continua na pipeline que atualiza progresso percentual e ETA.
+- Depois da saída do processo, captura imediatamente LASTEXITCODE, imprime o log Python completo no console e mantém a verificação de código de saída e da existência de battle-texts-summary.csv. A captura não remove nem relaxa qualquer gate.
+- A checagem Windows PowerShell 5.1 da CI verifica que a forma antiga 2>&1 não voltou, exige o novo arquivo de log e executa um probe sintético de stderr nativo com ErrorActionPreference = Stop.
+- A alteração não modifica x1_battle_sweep.py, a lógica de leitura do pack, os dados do usuário ou o conteúdo de mensagens. Ainda não foi executada localmente; a exceção Python subjacente só poderá ser diagnosticada após uma nova execução com o traceback completo.
+- A última CI aprovada do código anterior é a #290, run 52954528465, HEAD 8a51c3d055c69872a6777970b54e740d224856bc. A CI desta correção está pendente e não deve ser declarada aprovada até existir uma execução concluída.
+
+#### Revisão upstream 0.5.1
+- A última GitHub Release publicada continua sendo 0.5.0. A tag 0.5.1 existe e aponta para d51117269e85bcfdfbbbd9f73504bc5afd44dcb9, que também é o HEAD atual do upstream main. A comparação 0.5.0...0.5.1 contém 13 commits.
+- A correção upstream de neblina X1 (ecabeca170a0df14cd36a56574677a2b11ddb945) já está representada no fork pelo commit 1aa774a032e2fd001d87daf67de61c4e36ccce34; não foi reaplicada.
+- O commit upstream 84eab72182b94de670d20fa9aca598a59241b16e adiciona ao ZMOD suporte às variantes de imagens de botão #xbox, #swap e #xbox-swap, inclusive twins de fonte e assets DDS/PNG. É relevante antes da futura etapa de mods de imagens, mas não altera o catálogo atual de mensagens Think; fica registrado como port técnico pendente antes de começar essa etapa visual.
+- Os outros commits de 0.5.1 tratam, entre outros pontos, de autoset opcional, sincronização de áudio/vídeo e ajustes de renderização. Nenhum deles muda a rotina atual de leitura de mensagens Think. Não foi feito merge/sync amplo do upstream.
+
+#### Próximos passos
+1. Confirmar a CI da correção do runner.
+2. Baixar o novo artifact Windows gerado pela CI e executar o runner atualizado uma única vez, preservando a saída em D:.
+3. Ler o traceback completo de python-stderr.log para identificar a causa interna; corrigir apenas a causa comprovada, sem alterar o main.zpk e sem enfraquecer verificações de cobertura/truncamento.
+4. Após o sweep gerar relatórios, revisar batalhas sem relatório, mensagens truncadas e eventos perdidos antes de usar o catálogo para orientar a próxima família de trabalho do Episode I.
+
+Nenhuma ISO, string de jogo, CSV, pack ou dump foi adicionado ao repositório. Nenhuma alteração em fork main ou upstream, sem merge/rebase/force-push, sem release e sem publicação no catálogo RecompLauncher.

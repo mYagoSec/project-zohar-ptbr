@@ -133,12 +133,32 @@ jobs:
             throw "The PowerShell 5.1 battle sweep runner must stay ASCII-only."
           }
           $runnerSource = [IO.File]::ReadAllText($runnerPath)
-          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell')) {
+          foreach ($marker in @('--zscript', '--no-captures', 'battle-texts-summary.csv', 'Write-Progress', 'WScript.Shell', 'python-stderr.log', '2> $PythonErrorPath')) {
             if ($runnerSource.IndexOf($marker, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
               throw "The battle sweep runner is missing marker: $marker"
             }
           }
-          Write-Host "PowerShell 5.1 battle sweep runner syntax and required paths OK"
+          if ($runnerSource.Contains('& $Python.Path @arguments 2>&1')) {
+            throw "The runner must not merge native Python stderr into the PowerShell error pipeline."
+          }
+          if (-not $runnerSource.Contains('& $Python.Path @arguments 2> $PythonErrorPath | ForEach-Object')) {
+            throw "The runner must capture Python stderr to its diagnostic log while streaming stdout."
+          }
+          $previousPreference = $ErrorActionPreference
+          $stderrProbe = Join-Path $env:TEMP "zohar-native-stderr-probe.txt"
+          try {
+            $ErrorActionPreference = "Stop"
+            & $env:ComSpec /d /c "echo stderr-probe 1>&2" 2> $stderrProbe | ForEach-Object { Write-Host $_ }
+            $probeExitCode = $LASTEXITCODE
+            if ($probeExitCode -ne 0) { throw "The native stderr probe returned exit code $probeExitCode." }
+            $probeLines = @(Get-Content -LiteralPath $stderrProbe)
+            if ($probeLines -notcontains "stderr-probe") { throw "PowerShell did not preserve the native stderr probe in its log." }
+          }
+          finally {
+            $ErrorActionPreference = $previousPreference
+            Remove-Item -LiteralPath $stderrProbe -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host "PowerShell 5.1 battle sweep runner syntax, stderr capture and required paths OK"
 
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
