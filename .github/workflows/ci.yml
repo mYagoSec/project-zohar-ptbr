@@ -167,16 +167,17 @@ jobs:
           $stderrProbe = Join-Path $env:TEMP "zohar-native-stderr-probe.txt"
           $exitCodeProbe = Join-Path $env:TEMP "zohar-native-exit-code-probe.txt"
           $batchProbe = Join-Path $env:TEMP "zohar-native-process-probe.cmd"
+          $pythonProbe = Join-Path $env:pythonLocation "python.exe"
           $probe = $null
           $probeStream = $null
           $probeReader = $null
           $stdoutObserved = $false
           try {
             $ErrorActionPreference = "Stop"
+            if (-not (Test-Path -LiteralPath $pythonProbe -PathType Leaf)) { throw "The CI Python executable was not found: $pythonProbe" }
             $probeBatchLines = @(
               "@echo off",
-              ('cmd.exe /d /c "echo stdout-probe & echo stderr-probe 1>&2 & ping -n 3 127.0.0.1 >nul" 1> "' + $stdoutProbe + '" 2> "' + $stderrProbe + '"'),
-              "cmd.exe /d /c exit 7",
+              ('"' + $pythonProbe + '" -c "import sys,time;print(''stdout-probe'',flush=True);print(''stderr-probe'',file=sys.stderr,flush=True);time.sleep(2);sys.exit(7)" 1> "' + $stdoutProbe + '" 2> "' + $stderrProbe + '"' ),
               'set "ZOHAR_TEST_EXIT=%ERRORLEVEL%"',
               ('>"' + $exitCodeProbe + '" echo %ZOHAR_TEST_EXIT%'),
               "exit /b %ZOHAR_TEST_EXIT%"
@@ -204,15 +205,17 @@ jobs:
               if ($probeLine -eq "stdout-probe") { $stdoutObserved = $true }
             }
             $probe.WaitForExit()
-            if (-not $stdoutObserved) { throw "The stdout log could not be tailed while the native process was running." }
+            if (-not $stdoutObserved) {
+              $stdoutDump = [string]::Join("|", @(Get-Content -LiteralPath $stdoutProbe))
+              throw "The stdout log could not be tailed/read from the Python child. Contents=[$stdoutDump]"
+            }
             if (-not (Test-Path -LiteralPath $exitCodeProbe -PathType Leaf)) { throw "The batch wrapper did not create the exit-code sentinel." }
             $probeExitText = [string]((Get-Content -LiteralPath $exitCodeProbe -Raw).Trim())
             if ($probeExitText -ne "7") { throw "The batch wrapper did not preserve the expected non-zero exit code 7: $probeExitText" }
             $probeErrors = @(Get-Content -LiteralPath $stderrProbe)
             if ($probeErrors -notcontains "stderr-probe") {
-              $stdoutDump = [string]::Join("|", @(Get-Content -LiteralPath $stdoutProbe))
               $stderrDump = [string]::Join("|", $probeErrors)
-              throw "The batch stderr capture missed its marker. stdout=[$stdoutDump] stderr=[$stderrDump]"
+              throw "The Python child stderr capture missed its marker. Contents=[$stderrDump]"
             }
           }
           finally {
@@ -228,7 +231,7 @@ jobs:
             Remove-Item -LiteralPath $exitCodeProbe -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $batchProbe -Force -ErrorAction SilentlyContinue
           }
-          Write-Host "PowerShell 5.1 runner probe OK: CMD stdout/stderr files, live stdout tail and explicit exit-code sentinel"
+          Write-Host "PowerShell 5.1 runner probe OK: Python stdout/stderr redirection, live stdout tail and explicit exit-code sentinel"
 
       - name: Check the PowerShell 5.1 diagnostic script
         if: runner.os == 'Windows'
